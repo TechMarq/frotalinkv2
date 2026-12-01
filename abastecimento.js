@@ -37,7 +37,8 @@ let state = {
         data_fim: null
     },
     imports: [],
-    compMode: 'veiculo'
+    compMode: 'veiculo',
+    compRecords: null
 };
 
 // --- Global Utilities ---
@@ -52,19 +53,19 @@ const generateUUID = () => {
 const cleanNumber = (val) => {
     if (typeof val === 'number') return val;
     if (!val) return 0;
-    
+
     let s = String(val).replace('R$', '').trim();
-    
+
     // Se tiver vírgula e ponto (ex: 1.250,50), remove o ponto e troca vírgula por ponto
     if (s.includes(',') && s.includes('.')) {
         s = s.replace(/\./g, '').replace(',', '.');
-    } 
+    }
     // Se tiver apenas vírgula (ex: 57,30), troca por ponto
     else if (s.includes(',')) {
         s = s.replace(',', '.');
     }
     // Se tiver apenas ponto (ex: 57.30), o parseFloat já entende corretamente, não mexemos.
-    
+
     return parseFloat(s) || 0;
 };
 
@@ -115,17 +116,17 @@ window.openFuelModal = (id = null) => {
                 if (document.getElementById('fuel_posto_categoria')) document.getElementById('fuel_posto_categoria').value = f.categoria_id || '';
                 if (document.getElementById('fuel_combustivel')) document.getElementById('fuel_combustivel').value = f.tipo_combustivel || '';
                 if (document.getElementById('fuel_obs')) document.getElementById('fuel_obs').value = f.observacoes || '';
-                
+
                 if (window.handleFuelPostoChange) window.handleFuelPostoChange();
             }
         } else {
             if (document.getElementById('fuel_data')) document.getElementById('fuel_data').value = new Date().toISOString().split('T')[0];
             if (document.getElementById('fuel_horario')) document.getElementById('fuel_horario').value = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
         }
-        
+
         modal.classList.add('active');
         if (window.handleFuelVehicleChange) window.handleFuelVehicleChange();
-        
+
     } catch (err) {
         console.error('Falha ao abrir modal:', err);
     }
@@ -150,9 +151,9 @@ window.triggerFuelImport = () => {
 window.exportFuelToPDF = () => {
     const { jsPDF } = window.jspdf;
     const doc = jsPDF('l', 'mm', 'a4'); // Landscape
-    
+
     const records = getFilteredRecords();
-    
+
     if (records.length === 0) {
         showToast('Nenhum registro para exportar!', 'warning');
         return;
@@ -162,12 +163,12 @@ window.exportFuelToPDF = () => {
     doc.setFontSize(18);
     doc.setTextColor(40, 40, 40);
     doc.text('Relatório de Abastecimentos - FrotaLink', 14, 20);
-    
+
     doc.setFontSize(10);
     doc.setTextColor(100, 100, 100);
     const dateStr = new Date().toLocaleString('pt-BR');
     doc.text(`Gerado em: ${dateStr}`, 14, 28);
-    
+
     if (state.activeAlertFilter) {
         doc.setFont('helvetica', 'bold');
         doc.text(`Filtro Ativo: ${state.activeAlertFilter}`, 14, 34);
@@ -178,7 +179,7 @@ window.exportFuelToPDF = () => {
             .filter(pr => pr.veiculo_id === r.veiculo_id && pr.id !== r.id)
             .sort((a, b) => smartParseDate(b.data, b.horario) - smartParseDate(a.data, a.horario))
             .find(pr => smartParseDate(pr.data, pr.horario) < smartParseDate(r.data, r.horario));
-        
+
         const kmRodado = prev ? (r.km_atual - prev.km_atual) : 0;
         const media = (kmRodado > 0 && r.litros > 0) ? (kmRodado / r.litros).toFixed(2) : '0.00';
 
@@ -225,7 +226,7 @@ window.exportFuelToPDF = () => {
 // Helper to parse dates safely (handles YYYY-MM-DD and DD/MM/YYYY)
 window.filterByPlate = (plate) => {
     if (!plate) return;
-    
+
     // 1. Update search input
     const searchInput = document.getElementById('fuelSearch');
     if (searchInput) searchInput.value = plate;
@@ -240,7 +241,7 @@ window.filterByPlate = (plate) => {
 function smartParseDate(dateStr, timeStr = '00:00:00') {
     if (!dateStr) return new Date(0);
     if (dateStr instanceof Date) return dateStr;
-    
+
     // Normalize date to YYYY-MM-DD
     let normalizedDate = String(dateStr).trim();
     if (normalizedDate.includes('/')) {
@@ -259,10 +260,10 @@ function smartParseDate(dateStr, timeStr = '00:00:00') {
         if (!isPM && h === 12) h = 0;
         normalizedTime = `${String(h).padStart(2, '0')}:${m || '00'}:${s || '00'}`;
     }
-    
+
     // Fix: if date is YYYY-MM-DD and time is HH:MM, append :00
     if (normalizedTime.split(':').length === 2) normalizedTime += ':00';
-    
+
     const parsed = new Date(`${normalizedDate}T${normalizedTime}`);
     return isNaN(parsed.getTime()) ? new Date(0) : parsed;
 }
@@ -281,7 +282,7 @@ function formatTime24h(dateStr, timeStr) {
 window.switchMainTab = (tab) => {
     // Reset all tabs components
     document.querySelectorAll('.tab-item').forEach(t => t.classList.remove('active'));
-    
+
     // Sync mobile bottom navigation items
     document.querySelectorAll('.mob-nav-item').forEach(b => {
         b.classList.remove('active');
@@ -311,7 +312,7 @@ window.switchMainTab = (tab) => {
     if (sectionEl) {
         sectionEl.classList.add('active');
         const statsRow = document.getElementById('statsRow');
-        
+
         if (tab === 'dashboard') {
             initDashboard();
             if (statsRow) statsRow.style.display = 'none';
@@ -383,12 +384,12 @@ window.switchSetupTab = (tab) => {
 function initDashboard() {
     const dashStart = document.getElementById('dash_start');
     const dashEnd = document.getElementById('dash_end');
-    
+
     if (dashStart && !dashStart.value) {
         const now = new Date();
         const start = new Date(now.getFullYear(), now.getMonth(), 1);
         const end = new Date(now.getFullYear(), now.getMonth() + 1, 0); // Last day of month
-        
+
         // Se preferir que o 'end' seja hoje em vez do último dia do mês:
         // const end = now;
 
@@ -396,7 +397,7 @@ function initDashboard() {
         dashEnd.value = now.toISOString().split('T')[0]; // Set end to today
         updatePresetUI('preset_curr');
     }
-    
+
     updateDashboard();
 }
 
@@ -446,13 +447,13 @@ window.setDashRange = async (days) => {
     const end = new Date();
     const start = new Date();
     start.setDate(end.getDate() - days);
-    
+
     const startStr = start.toISOString().split('T')[0];
     const endStr = end.toISOString().split('T')[0];
 
     document.getElementById('dash_start').value = startStr;
     document.getElementById('dash_end').value = endStr;
-    
+
     updatePresetUI(`preset_${days}`);
 
     const fetched = await fetchAbastecimentosRange(startStr, endStr);
@@ -466,13 +467,13 @@ window.setDashPreviousMonth = async () => {
     const now = new Date();
     const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const end = new Date(now.getFullYear(), now.getMonth(), 0);
-    
+
     const startStr = start.toISOString().split('T')[0];
     const endStr = end.toISOString().split('T')[0];
 
     document.getElementById('dash_start').value = startStr;
     document.getElementById('dash_end').value = endStr;
-    
+
     updatePresetUI('preset_prev');
 
     const fetched = await fetchAbastecimentosRange(startStr, endStr);
@@ -485,13 +486,13 @@ window.setDashPreviousMonth = async () => {
 window.setDashCurrentMonth = async () => {
     const now = new Date();
     const start = new Date(now.getFullYear(), now.getMonth(), 1);
-    
+
     const startStr = start.toISOString().split('T')[0];
     const endStr = now.toISOString().split('T')[0];
 
     document.getElementById('dash_start').value = startStr;
     document.getElementById('dash_end').value = endStr;
-    
+
     updatePresetUI('preset_curr');
 
     const fetched = await fetchAbastecimentosRange(startStr, endStr);
@@ -508,7 +509,7 @@ window.updateDashboard = (manualChange = false) => {
 
     const startStr = document.getElementById('dash_start').value;
     const endStr = document.getElementById('dash_end').value;
-    
+
     // 1. Get filter values
     const filterVeiculo = document.getElementById('dash_filter_veiculo').value;
     const filterMotorista = document.getElementById('dash_filter_motorista').value;
@@ -518,7 +519,7 @@ window.updateDashboard = (manualChange = false) => {
     const filterModelo = document.getElementById('dash_filter_modelo').value;
     const startDate = startStr ? new Date(startStr + 'T00:00:00') : null;
     const endDate = endStr ? new Date(endStr + 'T23:59:59') : null;
-    
+
     // 2. Filter records
     const filters = {
         veiculo: document.getElementById('dash_filter_veiculo').value,
@@ -534,13 +535,13 @@ window.updateDashboard = (manualChange = false) => {
         const d = smartParseDate(f.data, f.horario);
         if (startDate && d < startDate) return false;
         if (endDate && d > endDate) return false;
-        
+
         if (filters.veiculo && f.veiculo_id !== filters.veiculo) return false;
         if (filters.motorista && f.motorista_id !== filters.motorista) return false;
         if (filters.combustivel && f.tipo_combustivel?.toUpperCase() !== filters.combustivel.toUpperCase()) return false;
-        if (filters.posto && f.posto_id !== filters.posto) return false; 
+        if (filters.posto && f.posto_id !== filters.posto) return false;
         if (filters.categoria && f.categoria_id !== filters.categoria) return false;
-        
+
         if (filters.modelo) {
             const vehicle = state.vehicles.find(v => v.id === f.veiculo_id);
             const vModel = vehicle ? `${vehicle.marca} ${vehicle.modelo}`.trim().toUpperCase() : '';
@@ -551,7 +552,7 @@ window.updateDashboard = (manualChange = false) => {
             const vehicle = state.vehicles.find(v => v.id === f.veiculo_id);
             if (vehicle?.classificacao?.toUpperCase() !== filters.classificacao.toUpperCase()) return false;
         }
-        
+
         return true;
     });
 
@@ -565,36 +566,36 @@ window.updateDashboard = (manualChange = false) => {
     let totalM3 = 0;
     let totalKm = 0;
     let totalLitrosParaMedia = 0;
-    
+
     // Group by vehicle for KM calc across result set
     const vehicleGroups = {};
     records.forEach(r => {
         totalSpent += r.valor_total || 0;
-        
+
         const fuel = (r.tipo_combustivel || '').toUpperCase();
         const isGas = fuel === 'GNV' || fuel === 'GÁS' || fuel.includes('GÁS NATURAL') || fuel.includes('GAS NATURAL');
-        
+
         if (isGas) {
             totalM3 += r.litros || 0;
         } else {
             totalLitros += r.litros || 0;
         }
-        
+
         if (!vehicleGroups[r.veiculo_id]) vehicleGroups[r.veiculo_id] = [];
         vehicleGroups[r.veiculo_id].push(r);
     });
-    
+
     let sumAveragesForDash = 0;
     let validEntriesCountForDash = 0;
 
     Object.values(vehicleGroups).forEach(group => {
         if (group.length < 2) return;
-        group.sort((a,b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
-        
+        group.sort((a, b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
+
         const vId = group[0].veiculo_id;
         const vehicle = state.vehicles.find(v => v.id === vId);
         const isIgnored = vehicle?.ignorar_media || group[0].veiculo_ignorar_media;
-        if (isIgnored) return; 
+        if (isIgnored) return;
 
         // Total KM for the group (KPI still needs this)
         const kmGroup = group[group.length - 1].km_atual - group[0].km_atual;
@@ -606,7 +607,7 @@ window.updateDashboard = (manualChange = false) => {
             if (prev) {
                 const diff = parseFloat(curr.km_atual) - parseFloat(prev.km_atual);
                 const litros = parseFloat(curr.litros) || 0;
-                
+
                 if (diff > 0 && litros > 0) {
                     const entryAvg = diff / litros;
                     const vehicleFuel = (curr.veiculo_tipo_combustivel || vehicle?.tipo_combustivel || '').trim().toLowerCase();
@@ -616,7 +617,7 @@ window.updateDashboard = (manualChange = false) => {
                         sumAveragesForDash += entryAvg;
                         validEntriesCountForDash++;
                     }
-                    
+
                     // Always add to total spent/liters para media de custo se não for ignorado
                     totalLitrosParaMedia += litros;
                     totalSpentParaMedia += (parseFloat(curr.valor_total) || 0);
@@ -638,7 +639,7 @@ window.updateDashboard = (manualChange = false) => {
 
 window.renderDashboardCharts = (records) => {
     if (!window.Chart) return;
-    
+
     // Register the plugin globally for this function
     Chart.register(ChartDataLabels);
 
@@ -694,20 +695,20 @@ window.renderDashboardCharts = (records) => {
                 interaction: { mode: 'index', intersect: false },
                 scales: {
                     x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
-                    y: { 
-                        type: 'linear', 
-                        position: 'left', 
+                    y: {
+                        type: 'linear',
+                        position: 'left',
                         grid: { color: 'rgba(255,255,255,0.05)' },
                         ticks: { color: '#94a3b8', callback: (val) => 'R$ ' + val }
                     },
-                    y1: { 
-                        type: 'linear', 
-                        position: 'right', 
+                    y1: {
+                        type: 'linear',
+                        position: 'right',
                         grid: { drawOnChartArea: false },
                         ticks: { color: '#ec4899' }
                     }
                 },
-                plugins: { 
+                plugins: {
                     datalabels: { display: false },
                     legend: { labels: { color: '#e2e8f0', usePointStyle: true } },
                     tooltip: { backgroundColor: 'rgba(15, 23, 42, 0.9)', padding: 12 }
@@ -738,7 +739,7 @@ window.renderDashboardCharts = (records) => {
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                plugins: { 
+                plugins: {
                     legend: { position: 'right', labels: { color: '#e2e8f0' } },
                     datalabels: {
                         color: '#fff',
@@ -782,7 +783,7 @@ window.renderDashboardCharts = (records) => {
                 indexAxis: 'y',
                 responsive: true,
                 maintainAspectRatio: false,
-                scales: { 
+                scales: {
                     x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8' } },
                     y: { ticks: { color: '#cbd5e1' } }
                 },
@@ -807,7 +808,7 @@ window.renderDashboardCharts = (records) => {
     });
 
     const sortedDrivers = Object.entries(driverSpend)
-        .sort((a,b) => b[1] - a[1])
+        .sort((a, b) => b[1] - a[1])
         .slice(0, 10);
 
     const ctxDri = document.getElementById('rankingDriversChart')?.getContext('2d');
@@ -827,7 +828,7 @@ window.renderDashboardCharts = (records) => {
                 indexAxis: 'y',
                 responsive: true,
                 maintainAspectRatio: false,
-                scales: { 
+                scales: {
                     x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8' } },
                     y: { ticks: { color: '#cbd5e1' } }
                 },
@@ -857,13 +858,13 @@ window.renderDashboardCharts = (records) => {
         Object.keys(vehicleGroups).forEach(vid => {
             const grp = vehicleGroups[vid];
             if (grp.length < 2) return;
-            
+
             // --- Ignorar veículos marcados para não controlar média ---
             const vehicle = state.vehicles.find(v => v.id === vid);
             const isIgnored = vehicle?.ignorar_media || grp[0].veiculo_ignorar_media;
-            if (isIgnored) return; 
+            if (isIgnored) return;
 
-            grp.sort((a,b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
+            grp.sort((a, b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
             const km = grp[grp.length - 1].km_atual - grp[0].km_atual;
             const qty = grp.reduce((acc, curr) => acc + curr.litros, 0);
             if (km > 0 && qty > 0) {
@@ -874,15 +875,15 @@ window.renderDashboardCharts = (records) => {
             }
         });
 
-        const topEff = efficiencyList.sort((a,b) => b.media - a.media).slice(0, 5);
-        
+        const topEff = efficiencyList.sort((a, b) => b.media - a.media).slice(0, 5);
+
         if (topEff.length === 0) {
             container.innerHTML = '<div style="opacity: 0.5; text-align: center; padding: 2rem;">Dados insuficientes para ranking de eficiência</div>';
         } else {
             container.innerHTML = topEff.map((item, idx) => `
                 <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.6rem 0; border-bottom: 1px solid rgba(255,255,255,0.05);">
                     <div style="display: flex; align-items: center; gap: 0.8rem;">
-                        <span style="width: 25px; height: 25px; display: flex; align-items: center; justify-content: center; background: rgba(16, 185, 129, 0.1); color: #10b981; border-radius: 50%; font-size: 0.7rem; font-weight: 800;">${idx+1}º</span>
+                        <span style="width: 25px; height: 25px; display: flex; align-items: center; justify-content: center; background: rgba(16, 185, 129, 0.1); color: #10b981; border-radius: 50%; font-size: 0.7rem; font-weight: 800;">${idx + 1}º</span>
                         <span style="font-weight: 600;">${item.placa}</span>
                     </div>
                     <span style="color: var(--success); font-weight: 800;">${item.media.toFixed(2)} km/L</span>
@@ -1004,13 +1005,13 @@ function renderPostoAnalyst(records) {
     // 3. Cards de Recomendação Estratégica
     const totalGlobalVolume = stationBenefits.reduce((sum, s) => sum + s.volume, 0) || 1;
     stationBenefits.sort((a, b) => b.score - a.score);
-    
+
     const topStation = stationBenefits.find(s => s.score > 0.01);
-    
+
     // Para o alerta, focamos em postos "não costumeiros" (volume < 20%) que são caros
     const smallStations = stationBenefits.filter(s => (s.volume / totalGlobalVolume) * 100 < 20);
     const worstStation = [...smallStations].sort((a, b) => a.score - b.score).find(s => s.score < -0.01);
-    
+
     let recommendationHtml = '';
 
     if (topStation) {
@@ -1069,7 +1070,7 @@ function renderPostoAnalyst(records) {
 
     analystContainer.innerHTML = tableHtml;
     recommendationContainer.innerHTML = recommendationHtml;
-    
+
     if (window.lucide) lucide.createIcons();
 }
 
@@ -1104,7 +1105,7 @@ window.handleFuelImport = (event) => {
     const reader = new FileReader();
     reader.onload = async (e) => {
         const data = new Uint8Array(e.target.result);
-        const workbook = XLSX.read(data, { 
+        const workbook = XLSX.read(data, {
             type: 'array',
             cellDates: true,
             dateNF: 'yyyy-mm-dd'
@@ -1224,7 +1225,7 @@ window.handleFuelImport = (event) => {
                 km_atual: cleanNumber(getVal(row, ['KM Atual', 'KM', 'Odômetro', 'Odom']) || 0),
                 litros: cleanNumber(getVal(row, ['Litros', 'Quantidade', 'Volume']) || 0),
                 valor_total: cleanNumber(getVal(row, ['Valor Total', 'Total', 'Valor', 'Importe']) || 0),
-                valor_unitario: 0, 
+                valor_unitario: 0,
                 cidade_posto: getVal(row, ['Cidade', 'Localidade']) || (posto ? posto.cidade : ''),
                 estado_posto: getVal(row, ['Estado', 'UF']) || (posto ? posto.estado : ''),
                 tipo_combustivel: fuelType ? fuelType.descricao : (getVal(row, ['Tipo Combustível', 'Combustível', 'Combustivel']) || 'N/A'),
@@ -1237,14 +1238,14 @@ window.handleFuelImport = (event) => {
             if (recordData.litros > 0) {
                 recordData.valor_unitario = recordData.valor_total / recordData.litros;
             }
-            
+
             totalVal += recordData.valor_total;
             toProcess.push(recordData);
         }
 
         // --- PASS 3: INSERTION ---
         showToast(`Importando ${toProcess.length} registros...`, 'info');
-        
+
         let importId = null;
         let displayId = 'IMP-00000';
 
@@ -1287,7 +1288,7 @@ window.handleFuelImport = (event) => {
             // Local Mode
             importId = generateUUID();
             displayId = `IMP-${String(state.imports.length + 1).padStart(5, '0')}`;
-            
+
             const newImp = {
                 id: importId,
                 display_id: displayId,
@@ -1304,7 +1305,7 @@ window.handleFuelImport = (event) => {
                 const motorista = state.drivers.find(d => d.id === r.motorista_id);
                 const posto = state.posts.find(p => p.id === r.posto_id);
                 const categoria = state.postCategories.find(c => c.id === r.categoria_id);
-                
+
                 state.fuelingRecords.unshift({
                     ...r,
                     importacao_id: importId,
@@ -1320,7 +1321,7 @@ window.handleFuelImport = (event) => {
 
         showToast(`Sucesso! ${toProcess.length} registros importados sob ID ${displayId}`, 'success');
         event.target.value = ''; // Reset input
-        
+
         if (window.registrarLog) {
             window.registrarLog('abastecimento', 'IMPORTAÇÃO', `Importou ${toProcess.length} registros sob o lote ${displayId}`);
         }
@@ -1338,10 +1339,10 @@ window.renderImportsTable = () => {
     if (!tbody) return;
 
     const searchTerm = document.getElementById('importSearch')?.value.toLowerCase() || '';
-    
+
     let filtered = state.imports.filter(imp => {
-        return (imp.display_id || '').toLowerCase().includes(searchTerm) || 
-               (imp.nome_arquivo && imp.nome_arquivo.toLowerCase().includes(searchTerm));
+        return (imp.display_id || '').toLowerCase().includes(searchTerm) ||
+            (imp.nome_arquivo && imp.nome_arquivo.toLowerCase().includes(searchTerm));
     });
 
     // Ordenação decrescente por data/id
@@ -1354,14 +1355,14 @@ window.renderImportsTable = () => {
                 <td style="font-weight: 700; color: var(--primary-light);">${imp.display_id}</td>
                 <td>
                     <div style="font-weight: 600;">${date.toLocaleDateString('pt-BR')}</div>
-                    <div style="font-size: 0.7rem; color: var(--text-muted);">${date.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'})}</div>
+                    <div style="font-size: 0.7rem; color: var(--text-muted);">${date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div>
                 </td>
                 <td style="font-size: 0.85rem; max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${imp.nome_arquivo || ''}">
                     ${imp.nome_arquivo || '---'}
                 </td>
                 <td style="text-align: center; font-weight: 600;">${imp.total_registros}</td>
                 <td style="text-align: center; font-weight: 600; color: var(--primary-light);">
-                    ${(imp.total_valor || 0).toLocaleString('pt-BR', {style:'currency', currency:'BRL'})}
+                    ${(imp.total_valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                 </td>
                 <td style="text-align: center;">
                     <div style="display: flex; gap: 0.5rem; justify-content: center;">
@@ -1383,7 +1384,7 @@ window.renderImportsTable = () => {
 window.viewImportRecords = (importId) => {
     // Limpar filtros e busca para mostrar apenas o lote
     state.fuelFilters = { categoria: '', posto: '', veiculo: '', combustivel: '', importacao_id: importId };
-    
+
     const searchInput = document.getElementById('fuelSearch');
     if (searchInput) searchInput.value = '';
 
@@ -1405,7 +1406,7 @@ window.deleteImportBatch = async (importId, displayId) => {
     }
     const verificationCode = Math.floor(1000 + Math.random() * 9000);
     const userInput = prompt(`⚠️ AVISO CRÍTICO ⚠️\n\nVocê está prestes a excluir PERMANENTEMENTE todos os registros vinculados à importação ${displayId}.\n\nPara confirmar esta ação, digite o código de segurança abaixo:\n\nCÓDIGO: ${verificationCode}`);
-    
+
     if (userInput === null) return; // Usuário cancelou
 
     if (userInput !== String(verificationCode)) {
@@ -1465,9 +1466,9 @@ const MOCK_DATA = {
         { id: 's2', nome: 'Auto Posto Shell Central', categoria: 'POSTO', cidade: 'Campinas', estado: 'SP' }
     ],
     fuelingRecords: [
-        { id: 'f1', veiculo_id: 'v1', data: new Date(Date.now() - 86400000 * 15).toISOString(), km_atual: 10500, litros: 42.5, valor_total: 235.50, posto_id: 's1', tipo_combustivel: 'Gasolina Comum', cidade_posto: 'São Paulo', estado_posto: 'SP', veiculos: {placa: 'ABC-1234', modelo: 'Gol G8', classificacao: 'PROPRIO'}, fornecedores: {nome: 'Posto Ipiranga Rota 10'} },
-        { id: 'f2', veiculo_id: 'v1', data: new Date(Date.now() - 86400000 * 7).toISOString(), km_atual: 11200, litros: 45.0, valor_total: 248.85, posto_id: 's2', tipo_combustivel: 'Gasolina Aditivada', cidade_posto: 'Campinas', estado_posto: 'SP', veiculos: {placa: 'ABC-1234', modelo: 'Gol G8', classificacao: 'PROPRIO'}, fornecedores: {nome: 'Auto Posto Shell Central'} },
-        { id: 'f3', veiculo_id: 'v2', data: new Date(Date.now() - 86400000 * 10).toISOString(), km_atual: 45200, litros: 75.0, valor_total: 465.00, posto_id: 's1', tipo_combustivel: 'Diesel S10', cidade_posto: 'São Paulo', estado_posto: 'SP', veiculos: {placa: 'XYZ-9876', modelo: 'Hilux SRV', classificacao: 'ALUGADO'}, fornecedores: {nome: 'Posto Ipiranga Rota 10'} }
+        { id: 'f1', veiculo_id: 'v1', data: new Date(Date.now() - 86400000 * 15).toISOString(), km_atual: 10500, litros: 42.5, valor_total: 235.50, posto_id: 's1', tipo_combustivel: 'Gasolina Comum', cidade_posto: 'São Paulo', estado_posto: 'SP', veiculos: { placa: 'ABC-1234', modelo: 'Gol G8', classificacao: 'PROPRIO' }, fornecedores: { nome: 'Posto Ipiranga Rota 10' } },
+        { id: 'f2', veiculo_id: 'v1', data: new Date(Date.now() - 86400000 * 7).toISOString(), km_atual: 11200, litros: 45.0, valor_total: 248.85, posto_id: 's2', tipo_combustivel: 'Gasolina Aditivada', cidade_posto: 'Campinas', estado_posto: 'SP', veiculos: { placa: 'ABC-1234', modelo: 'Gol G8', classificacao: 'PROPRIO' }, fornecedores: { nome: 'Auto Posto Shell Central' } },
+        { id: 'f3', veiculo_id: 'v2', data: new Date(Date.now() - 86400000 * 10).toISOString(), km_atual: 45200, litros: 75.0, valor_total: 465.00, posto_id: 's1', tipo_combustivel: 'Diesel S10', cidade_posto: 'São Paulo', estado_posto: 'SP', veiculos: { placa: 'XYZ-9876', modelo: 'Hilux SRV', classificacao: 'ALUGADO' }, fornecedores: { nome: 'Posto Ipiranga Rota 10' } }
     ]
 };
 
@@ -1494,8 +1495,8 @@ function loadMockData() {
     // Check if we have modified local data
     const localData = JSON.parse(localStorage.getItem('frotalink_local_mock_data'));
     if (localData) {
-        state = { 
-            ...state, 
+        state = {
+            ...state,
             ...localData,
             sort: localData.sort || state.sort,
             // Garantir que carregamos os alertas ignorados mais recentes, mesmo se o mock estiver desatualizado
@@ -1507,7 +1508,7 @@ function loadMockData() {
         state.dismissedAlerts = JSON.parse(localStorage.getItem('frotalink_dismissedAlerts') || '[]');
         saveLocalData();
     }
-    
+
     refreshUI();
 }
 
@@ -1517,7 +1518,7 @@ function saveLocalData() {
 
 async function saveDismissedAlerts() {
     localStorage.setItem('frotalink_dismissedAlerts', JSON.stringify(state.dismissedAlerts || []));
-    
+
     // Persistir no Supabase se disponível
     if (supabaseClient && state.dismissedAlerts && state.dismissedAlerts.length > 0) {
         try {
@@ -1531,17 +1532,15 @@ async function saveDismissedAlerts() {
 }
 
 function refreshUI() {
-    renderFuelTable();
-    calculateStats();
     populateDropdowns();
     applyColumnPrefs();
-    checkFuelAlerts();
+    renderFuelTable();
 }
 
 function updateStatus(text, type) {
     const statusDiv = document.getElementById('connectionStatus');
     if (!statusDiv) return;
-    
+
     statusDiv.innerHTML = `
         <div class="status-indicator ${type}"></div>
         <span>${text}</span>
@@ -1552,7 +1551,7 @@ async function loadInitialData() {
     if (!supabaseClient) return;
     try {
         console.log('Iniciando carregamento de dados do Supabase...');
-        
+
         // Carregar dados de suporte
         const baseResults = await Promise.all([
             supabaseClient.from('veiculos').select('id, placa, modelo, marca, classificacao, ignorar_media, tipo_combustivel').order('placa'),
@@ -1567,11 +1566,11 @@ async function loadInitialData() {
         state.posts = baseResults[2].data || [];
         state.postCategories = baseResults[3].data || [];
         state.fuelTypes = baseResults[4].data || [];
-        
+
         // Carregar Histórico de Importações
         const { data: impData } = await supabaseClient.from('importacoes_abastecimento').select('*').order('created_at', { ascending: false });
         state.imports = impData || [];
-        
+
         // Carregar alertas ignorados persistidos localmente e no Supabase
         let localDismissed = JSON.parse(localStorage.getItem('frotalink_dismissedAlerts') || '[]');
         try {
@@ -1587,8 +1586,17 @@ async function loadInitialData() {
         // Cada lote usa .range() para paginar e combinamos client-side
         const now = new Date();
         const firstDayOfMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+        const lastDayDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+        const lastDayOfMonth = `${lastDayDate.getFullYear()}-${String(lastDayDate.getMonth() + 1).padStart(2, '0')}-${String(lastDayDate.getDate()).padStart(2, '0')}`;
+
+        state.fuelFilters.periodo = 'current_month';
+        state.fuelFilters.data_inicio = firstDayOfMonth;
+        state.fuelFilters.data_fim = lastDayOfMonth;
+        const pSelInit = document.getElementById('fuel_filter_periodo');
+        if (pSelInit) pSelInit.value = 'current_month';
+
         const BATCH_SIZE = 1000;
-        const MAX_REGISTROS = 2000;
+        const MAX_REGISTROS = 5000;
         let allAbastecimentos = [];
 
         for (let offset = 0; offset < MAX_REGISTROS; offset += BATCH_SIZE) {
@@ -1596,6 +1604,7 @@ async function loadInitialData() {
                 .from('view_abastecimentos_completo')
                 .select('*')
                 .gte('data', firstDayOfMonth)
+                .lte('data', lastDayOfMonth)
                 .order('km_atual', { ascending: false })
                 .range(offset, offset + BATCH_SIZE - 1);
 
@@ -1604,17 +1613,6 @@ async function loadInitialData() {
 
             allAbastecimentos = allAbastecimentos.concat(batchData);
             if (batchData.length < BATCH_SIZE) break; // Não há mais registros
-        }
-
-        // Se o mês atual não tiver registros (ex: início de mês), carregar os últimos 2000 mais recentes
-        if (allAbastecimentos.length === 0) {
-            const [batch1, batch2] = await Promise.all([
-                supabaseClient.from('view_abastecimentos_completo').select('*')
-                    .order('created_at', { ascending: false }).range(0, 999),
-                supabaseClient.from('view_abastecimentos_completo').select('*')
-                    .order('created_at', { ascending: false }).range(1000, 1999),
-            ]);
-            allAbastecimentos = [...(batch1.data || []), ...(batch2.data || [])];
         }
 
         console.log(`Total de abastecimentos carregados (mês atual): ${allAbastecimentos.length}`);
@@ -1631,7 +1629,7 @@ async function loadInitialData() {
                     .eq('modulo', 'abastecimento')
                     .eq('acao', 'ALTERAÇÃO');
                 logsAlteracao = logsData || [];
-                
+
                 const { data: usersData } = await supabaseClient
                     .from('user_access')
                     .select('email, nome_completo');
@@ -1650,11 +1648,9 @@ async function loadInitialData() {
         state.alterationLogs = logsAlteracao;
         state.userMap = userMap;
 
-        renderFuelTable();
-        calculateStats();
         populateDropdowns();
+        renderFuelTable();
         // renderSetupTables() removido do init — só carrega quando o usuário clicar na aba Setup (lazy loading)
-        checkFuelAlerts();
 
     } catch (err) {
         console.error('Falha crítica ao carregar dados:', err);
@@ -1664,11 +1660,11 @@ async function loadInitialData() {
 
 function populateDropdowns() {
     const vSelects = [
-        document.getElementById('fuel_veiculo'), 
+        document.getElementById('fuel_veiculo'),
         document.getElementById('dash_filter_veiculo')
     ];
     const dSelects = [
-        document.getElementById('fuel_motorista'), 
+        document.getElementById('fuel_motorista'),
         document.getElementById('dash_filter_motorista')
     ];
     const sFuelSelects = [
@@ -1703,12 +1699,12 @@ function populateDropdowns() {
     });
 
     if (catSelect) {
-        catSelect.innerHTML = '<option value="">Selecione...</option>' + 
+        catSelect.innerHTML = '<option value="">Selecione...</option>' +
             state.postCategories.map(c => `<option value="${c.id}">${c.descricao}</option>`).join('');
     }
 
     if (fuelTypeSelect) {
-        fuelTypeSelect.innerHTML = '<option value="">Selecione...</option>' + 
+        fuelTypeSelect.innerHTML = '<option value="">Selecione...</option>' +
             state.fuelTypes.map(f => `<option value="${f.descricao}">${f.descricao}</option>`).join('');
     }
 
@@ -1803,7 +1799,7 @@ window.calculateFuelPrices = () => {
     const litros = parseFloat(document.getElementById('fuel_litros').value) || 0;
     const total = parseFloat(document.getElementById('fuel_total').value) || 0;
     const unitarioInput = document.getElementById('fuel_unitario');
-    
+
     if (litros > 0 && total > 0) {
         const unitario = total / litros;
         unitarioInput.value = unitario.toFixed(3);
@@ -1844,16 +1840,17 @@ window.calculateFuelMedia = () => {
     }
 };
 
-function getFilteredRecords() {
+function getFilteredRecords(options = {}) {
+    const { ignoreAlertFilter = false } = options;
     const searchTerm = document.getElementById('fuelSearch')?.value.toLowerCase() || '';
     let filteredRecords = [...state.fuelingRecords];
-    
+
     if (searchTerm) {
         const matchingImportIds = state.imports
             .filter(imp => (imp.display_id || '').toLowerCase().includes(searchTerm))
             .map(imp => imp.id);
 
-        filteredRecords = filteredRecords.filter(f => 
+        filteredRecords = filteredRecords.filter(f =>
             (f.veiculo_placa || '').toLowerCase().includes(searchTerm) ||
             (f.veiculo_id || '').toLowerCase().includes(searchTerm) ||
             (f.motorista_nome || '').toLowerCase().includes(searchTerm) ||
@@ -1867,7 +1864,7 @@ function getFilteredRecords() {
         );
     }
 
-    if (state.activeAlertFilter) {
+    if (!ignoreAlertFilter && state.activeAlertFilter) {
         // Filtrar apenas pelos alertas ATIVOS (não ignorados)
         const activeAlerts = checkFuelAlerts(false);
         const targetIds = activeAlerts
@@ -1905,7 +1902,7 @@ function getFilteredRecords() {
     if (ff.data_inicio || ff.data_fim) {
         const start = ff.data_inicio ? new Date(ff.data_inicio + 'T00:00:00') : null;
         const end = ff.data_fim ? new Date(ff.data_fim + 'T23:59:59') : null;
-        
+
         filteredRecords = filteredRecords.filter(f => {
             const d = smartParseDate(f.data, f.horario);
             if (start && d < start) return false;
@@ -1972,7 +1969,7 @@ window.handleIntelligentFilter = (origin) => {
         if (ff.motorista) matchingForPost = matchingForPost.filter(r => r.motorista_id === ff.motorista);
 
         const availablePostIds = [...new Set(matchingForPost.map(r => r.posto_id).filter(Boolean))];
-        
+
         let filteredPosts = state.posts;
         if (ff.categoria || ff.veiculo || ff.motorista) {
             filteredPosts = state.posts.filter(p => availablePostIds.includes(p.id) || (ff.categoria && String(p.categoria_id || '') === String(ff.categoria)));
@@ -1981,7 +1978,7 @@ window.handleIntelligentFilter = (origin) => {
         const currentPosto = postEl.value;
         postEl.innerHTML = '<option value="">Todos os Postos</option>' +
             '<option value="NULL_POSTO" ' + (currentPosto === 'NULL_POSTO' ? 'selected' : '') + '>NÃO INFORMADO</option>' +
-            filteredPosts.sort((a,b) => (a.nome || '').localeCompare(b.nome || '')).map(p => `<option value="${p.id}" ${String(p.id) === String(currentPosto) ? 'selected' : ''}>${p.nome}</option>`).join('');
+            filteredPosts.sort((a, b) => (a.nome || '').localeCompare(b.nome || '')).map(p => `<option value="${p.id}" ${String(p.id) === String(currentPosto) ? 'selected' : ''}>${p.nome}</option>`).join('');
 
         if (ff.posto && ff.posto !== 'NULL_POSTO' && !filteredPosts.find(p => String(p.id) === String(ff.posto))) {
             state.fuelFilters.posto = '';
@@ -2061,22 +2058,22 @@ window.handleIntelligentFilter = (origin) => {
 };
 
 window.clearFuelFilters = () => {
-    state.fuelFilters = { 
-        categoria: '', 
-        posto: '', 
-        veiculo: '', 
+    state.fuelFilters = {
+        categoria: '',
+        posto: '',
+        veiculo: '',
         motorista: '',
-        combustivel: '', 
+        combustivel: '',
         importacao_id: '',
         periodo: 'current_month',
         data_inicio: null,
         data_fim: null
     };
-    
+
     // Reset search if any
     const search = document.getElementById('fuelSearch');
     if (search) search.value = '';
-    
+
     // Reset dropdowns
     if (document.getElementById('fuel_filter_categoria')) document.getElementById('fuel_filter_categoria').value = '';
     if (document.getElementById('fuel_filter_posto')) document.getElementById('fuel_filter_posto').value = '';
@@ -2084,30 +2081,34 @@ window.clearFuelFilters = () => {
     if (document.getElementById('fuel_filter_motorista')) document.getElementById('fuel_filter_motorista').value = '';
     if (document.getElementById('fuel_filter_combustivel')) document.getElementById('fuel_filter_combustivel').value = '';
     if (document.getElementById('fuel_filter_periodo')) document.getElementById('fuel_filter_periodo').value = 'current_month';
-    
+
     const customRange = document.getElementById('custom_date_range');
     if (customRange) customRange.style.display = 'none';
+    const specMonthRange = document.getElementById('specific_month_range');
+    if (specMonthRange) specMonthRange.style.display = 'none';
+    const specMonthInput = document.getElementById('fuel_filter_month');
+    if (specMonthInput) specMonthInput.value = '';
 
     handlePeriodChange('current_month');
-    
+
     // Repopulate dropdowns to full lists
     const postoSel = document.getElementById('fuel_filter_posto');
     if (postoSel) {
-        postoSel.innerHTML = '<option value="">Todos os Postos</option>' + 
+        postoSel.innerHTML = '<option value="">Todos os Postos</option>' +
             state.posts.map(p => `<option value="${p.id}">${p.nome}</option>`).join('');
     }
-    
+
     const vehSel = document.getElementById('fuel_filter_veiculo');
     if (vehSel) {
         const sortedVeh = [...state.vehicles].sort((a, b) => (a.placa || '').localeCompare(b.placa || ''));
-        vehSel.innerHTML = '<option value="">Todas as Placas</option>' + 
+        vehSel.innerHTML = '<option value="">Todas as Placas</option>' +
             sortedVeh.map(v => `<option value="${v.id}">${v.placa}</option>`).join('');
     }
 
     const driverSel = document.getElementById('fuel_filter_motorista');
     if (driverSel) {
         const sortedDrivers = [...state.drivers].sort((a, b) => (a.nome_completo || '').localeCompare(b.nome_completo || ''));
-        driverSel.innerHTML = '<option value="">Todos os Condutores</option>' + 
+        driverSel.innerHTML = '<option value="">Todos os Condutores</option>' +
             sortedDrivers.map(d => `<option value="${d.id}">${d.nome_completo}</option>`).join('');
     }
 
@@ -2116,20 +2117,53 @@ window.clearFuelFilters = () => {
         fuelSel.innerHTML = '<option value="">Todos os Tipos</option>' +
             state.fuelTypes.map(f => `<option value="${f.descricao}">${f.descricao}</option>`).join('');
     }
-    
+
     state.currentPage = 1;
     renderFuelTable();
 };
 
+function formatLocalDateStr(d) {
+    if (!d) return null;
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+}
+
+function getMonthDateRange(monthVal) {
+    if (!monthVal || !monthVal.includes('-')) return null;
+    const [yyyy, mm] = monthVal.split('-').map(Number);
+    if (!yyyy || !mm) return null;
+    const startStr = `${yyyy}-${String(mm).padStart(2, '0')}-01`;
+    const lastDay = new Date(yyyy, mm, 0).getDate();
+    const endStr = `${yyyy}-${String(mm).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+    return { startStr, endStr };
+}
+
 window.handlePeriodChange = async (period) => {
     state.fuelFilters.periodo = period;
     const customRange = document.getElementById('custom_date_range');
-    
+    const specMonthRange = document.getElementById('specific_month_range');
+
     if (period === 'custom') {
+        if (specMonthRange) specMonthRange.style.display = 'none';
         if (customRange) customRange.style.display = 'flex';
         return; // Don't render until dates are picked
+    } else if (period === 'specific_month') {
+        if (customRange) customRange.style.display = 'none';
+        if (specMonthRange) specMonthRange.style.display = 'flex';
+        const monthInput = document.getElementById('fuel_filter_month');
+        if (monthInput) {
+            if (!monthInput.value) {
+                const now = new Date();
+                monthInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            }
+            await handleSpecificMonthChange(monthInput.value);
+        }
+        return;
     } else {
         if (customRange) customRange.style.display = 'none';
+        if (specMonthRange) specMonthRange.style.display = 'none';
     }
 
     let start = null;
@@ -2156,16 +2190,8 @@ window.handlePeriodChange = async (period) => {
         end = null;
     }
 
-    const formatLocalDate = (d) => {
-        if (!d) return null;
-        const yyyy = d.getFullYear();
-        const mm = String(d.getMonth() + 1).padStart(2, '0');
-        const dd = String(d.getDate()).padStart(2, '0');
-        return `${yyyy}-${mm}-${dd}`;
-    };
-
-    const startStr = formatLocalDate(start);
-    const endStr = formatLocalDate(end);
+    const startStr = formatLocalDateStr(start);
+    const endStr = formatLocalDateStr(end);
 
     state.fuelFilters.data_inicio = startStr;
     state.fuelFilters.data_fim = endStr;
@@ -2180,6 +2206,31 @@ window.handlePeriodChange = async (period) => {
             }
         } catch (err) {
             console.error('Erro ao buscar abastecimentos do período:', err);
+        } finally {
+            if (typeof window.hideLoader === 'function') window.hideLoader();
+        }
+    }
+
+    state.currentPage = 1;
+    renderFuelTable();
+};
+
+window.handleSpecificMonthChange = async (monthVal) => {
+    const range = getMonthDateRange(monthVal);
+    if (!range) return;
+
+    state.fuelFilters.data_inicio = range.startStr;
+    state.fuelFilters.data_fim = range.endStr;
+
+    if (supabaseClient) {
+        if (typeof window.showLoader === 'function') window.showLoader();
+        try {
+            const fetched = await fetchAbastecimentosRange(range.startStr, range.endStr);
+            if (fetched) {
+                state.fuelingRecords = fetched;
+            }
+        } catch (err) {
+            console.error('Erro ao buscar abastecimentos do mês específico:', err);
         } finally {
             if (typeof window.hideLoader === 'function') window.hideLoader();
         }
@@ -2216,7 +2267,7 @@ window.handleDateChange = async () => {
 
 function findAlterationLogForRecord(record, logs, userMap) {
     if (!logs || logs.length === 0) return null;
-    
+
     const formatarDataBR = (d) => {
         if (!d) return '';
         const pts = d.split('-');
@@ -2234,7 +2285,7 @@ function findAlterationLogForRecord(record, logs, userMap) {
         const hasPlate = recordPlaca && desc.includes(`veículo ${recordPlaca}`);
         const hasDate = recordDataBR && desc.includes(`na data ${recordDataBR}`);
         const hasHorario = recordHorario && desc.includes(`às ${recordHorario}`);
-        
+
         if (hasPlate && hasDate && hasHorario) {
             return log;
         }
@@ -2253,10 +2304,10 @@ function getAlterationText(log, userMap) {
             userDisplay = emailParts[0];
         }
     }
-    
+
     const desc = log.descricao || '';
     let changesText = '';
-    
+
     if (desc.includes('ALTERACAO:')) {
         const parts = desc.split('ALTERACAO:');
         if (parts.length > 1) {
@@ -2267,11 +2318,11 @@ function getAlterationText(log, userMap) {
             changesText = changePart;
         }
     }
-    
+
     if (!changesText) {
         changesText = 'registro alterado';
     }
-    
+
     return `[${userDisplay}] - alterou ${changesText}`;
 }
 
@@ -2279,15 +2330,22 @@ function renderFuelTable() {
     const tbody = document.getElementById('fuelList');
     if (!tbody) return;
 
-    const activeAlerts = checkFuelAlerts(false);
-
     const searchTerm = document.getElementById('fuelSearch')?.value.toLowerCase() || '';
-    
+
     // Toggle clear button visibility
     const btnClear = document.getElementById('clearFuelSearch');
     if (btnClear) btnClear.style.display = searchTerm ? 'flex' : 'none';
 
-    let filteredRecords = getFilteredRecords();
+    const baseRecordsForAlerts = getFilteredRecords({ ignoreAlertFilter: true });
+    const activeAlerts = checkFuelAlerts(false, baseRecordsForAlerts);
+
+    if (state.activeAlertFilter && !activeAlerts.some(a => a.title === state.activeAlertFilter)) {
+        state.activeAlertFilter = null;
+    }
+
+    let filteredRecords = state.activeAlertFilter
+        ? baseRecordsForAlerts.filter(f => activeAlerts.some(a => a.id === f.id && a.title === state.activeAlertFilter))
+        : [...baseRecordsForAlerts];
 
     // Sync search state for pagination reset
     if (searchTerm) {
@@ -2336,7 +2394,7 @@ function renderFuelTable() {
                 .filter(r => r.veiculo_id === b.veiculo_id && r.id !== b.id)
                 .sort((x, y) => smartParseDate(y.data, y.horario) - smartParseDate(x.data, x.horario))
                 .find(r => smartParseDate(r.data, r.horario) < smartParseDate(b.data, b.horario));
-            
+
             valA = prevA ? (a.km_atual - prevA.km_atual) : 0;
             valB = prevB ? (b.km_atual - prevB.km_atual) : 0;
         } else {
@@ -2355,11 +2413,11 @@ function renderFuelTable() {
     const totalRecords = filteredRecords.length;
     const totalPages = Math.ceil(totalRecords / state.pageSize) || 1;
     if (state.currentPage > totalPages) state.currentPage = totalPages;
-    
+
     const startIdx = (state.currentPage - 1) * state.pageSize;
     const endIdx = startIdx + state.pageSize;
     const pageRecords = filteredRecords.slice(startIdx, endIdx);
-    
+
     updatePaginationUI(totalRecords, startIdx, endIdx);
 
     // Reset bulk selection UI on render
@@ -2374,7 +2432,7 @@ function renderFuelTable() {
             .filter(r => r.veiculo_id === f.veiculo_id && r.id !== f.id)
             .sort((a, b) => smartParseDate(b.data, b.horario) - smartParseDate(a.data, a.horario))
             .find(r => smartParseDate(r.data, r.horario) < fDate);
-            
+
         // Buscar display_id da importação
         const importRecord = state.imports.find(i => i.id === f.importacao_id);
         const importDisplayId = importRecord ? importRecord.display_id : null;
@@ -2391,7 +2449,7 @@ function renderFuelTable() {
         }
 
         const isOutlier = avgValue > 0 && (avgValue < 8 || avgValue > 18);
-        
+
         const unitVal = parseFloat(f.valor_unitario) || (f.litros > 0 ? (parseFloat(f.valor_total) / parseFloat(f.litros)) : 0);
 
         const recordAlerts = activeAlerts.filter(a => a.id === f.id);
@@ -2400,7 +2458,7 @@ function renderFuelTable() {
             let severityColor = '#3b82f6';
             let iconName = 'info';
             let tooltipText = recordAlerts.map(a => a.title.replace(/[^\w\s\(\)\[\]\u00C0-\u00FF]/g, '').trim()).join(', ');
-            
+
             if (recordAlerts.some(a => a.type === 'danger')) {
                 severityColor = '#ef4444';
                 iconName = 'alert-triangle';
@@ -2408,7 +2466,7 @@ function renderFuelTable() {
                 severityColor = '#f59e0b';
                 iconName = 'alert-circle';
             }
-            
+
             alertIconHtml = `
                 <span class="row-alert-icon" title="${tooltipText}" style="color: ${severityColor}; display: inline-flex; align-items: center; margin-right: 0.35rem; cursor: help;" onclick="event.stopPropagation(); toggleFuelNotiPanel();">
                     <i data-lucide="${iconName}" style="width: 15px; height: 15px; stroke-width: 2.5;"></i>
@@ -2482,8 +2540,8 @@ function renderFuelTable() {
                     </div>
                 </td>
                 <td class="desktop-cell" data-label="Posto / Local" data-column="posto">
-                    <div style="font-weight: 600; font-size: 0.85rem;">${f.posto_nome || 'Não inf.' }</div>
-                    <div style="font-size: 0.7rem; color: var(--text-muted);">${f.cidade_posto || ''} ${f.estado_posto ? '- '+f.estado_posto : ''}</div>
+                    <div style="font-weight: 600; font-size: 0.85rem;">${f.posto_nome || 'Não inf.'}</div>
+                    <div style="font-size: 0.7rem; color: var(--text-muted);">${f.cidade_posto || ''} ${f.estado_posto ? '- ' + f.estado_posto : ''}</div>
                     <div style="margin-top: 4px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
                         <span class="type-badge" style="background: rgba(255,255,255,0.03); color: var(--text-muted); border: 1px solid rgba(255,255,255,0.08); font-size: 0.6rem; padding: 0.1rem 0.4rem;">
                             ${f.categoria_posto_descricao || 'N/I'}
@@ -2522,7 +2580,7 @@ function renderFuelTable() {
                     .filter(r => r.veiculo_id === f.veiculo_id && r.id !== f.id)
                     .sort((a, b) => smartParseDate(b.data, b.horario) - smartParseDate(a.data, a.horario))
                     .find(r => smartParseDate(r.data, r.horario) < fDate);
-                    
+
                 const importRecord = state.imports.find(i => i.id === f.importacao_id);
                 const importDisplayId = importRecord ? importRecord.display_id : null;
 
@@ -2641,7 +2699,7 @@ function renderFuelTable() {
             }).join('');
         }
     }
-    
+
     if (window.lucide) lucide.createIcons();
     calculateStats(filteredRecords);
 }
@@ -2660,7 +2718,7 @@ function calculateStats(filteredRecords = null) {
     const calcAvg = (records) => {
         let sumAverages = 0;
         let validEntriesCount = 0;
-        
+
         const vehicleGroups = {};
         records.forEach(r => {
             if (!vehicleGroups[r.veiculo_id]) vehicleGroups[r.veiculo_id] = [];
@@ -2669,7 +2727,7 @@ function calculateStats(filteredRecords = null) {
 
         for (const vid in vehicleGroups) {
             const group = vehicleGroups[vid].sort((a, b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
-            
+
             // Check if vehicle is ignored
             const vehicle = state.vehicles.find(v => v.id === vid);
             const isIgnored = vehicle?.ignorar_media || group[0]?.veiculo_ignorar_media;
@@ -2680,13 +2738,13 @@ function calculateStats(filteredRecords = null) {
                 if (prev) {
                     const diff = parseFloat(curr.km_atual) - parseFloat(prev.km_atual);
                     const litros = parseFloat(curr.litros) || 0;
-                    
+
                     if (diff > 0 && litros > 0) {
                         const entryAvg = diff / litros;
-                        
+
                         const vehicleFuel = (curr.veiculo_tipo_combustivel || '').trim().toLowerCase();
                         const entryFuel = (curr.tipo_combustivel || '').trim().toLowerCase();
-                        
+
                         if (vehicleFuel && entryFuel === vehicleFuel) {
                             sumAverages += entryAvg;
                             validEntriesCount++;
@@ -2726,7 +2784,7 @@ function setupFormListeners() {
                 }
             }
             const existing = isEditing ? state.fuelingRecords.find(r => r.id === state.editingId) : null;
-            
+
             let motivoAlteracao = "";
             if (isEditing) {
                 const motivo = prompt("Por favor, informe o motivo da alteração deste registro de abastecimento:");
@@ -2737,7 +2795,7 @@ function setupFormListeners() {
                 }
                 motivoAlteracao = motivo.trim();
             }
-            
+
             const data = {
                 id: isEditing ? state.editingId : crypto.randomUUID ? crypto.randomUUID() : generateUUID(),
                 veiculo_id: document.getElementById('fuel_veiculo').value,
@@ -2784,10 +2842,10 @@ function setupFormListeners() {
 
 
             if (supabaseClient) {
-                const { error } = isEditing 
+                const { error } = isEditing
                     ? await supabaseClient.from('abastecimentos').update(data).eq('id', data.id)
                     : await supabaseClient.from('abastecimentos').insert([data]);
-                
+
                 if (error) {
                     showToast('Erro ao salvar no Supabase: ' + error.message, 'error');
                     return;
@@ -2798,7 +2856,7 @@ function setupFormListeners() {
                 const motorista = state.drivers.find(d => d.id === data.motorista_id);
                 const posto = state.posts.find(p => p.id === data.posto_id);
                 const categoria = state.postCategories.find(c => c.id === data.categoria_id);
-                
+
                 const richData = {
                     ...data,
                     veiculos: veiculo ? { placa: veiculo.placa, modelo: veiculo.modelo, classificacao: veiculo.classificacao } : null,
@@ -2806,7 +2864,7 @@ function setupFormListeners() {
                     postos: posto ? { nome: posto.nome } : null,
                     categorias_posto: categoria ? { descricao: categoria.descricao } : null
                 };
-                
+
                 if (isEditing) {
                     const idx = state.fuelingRecords.findIndex(r => r.id === data.id);
                     if (idx !== -1) state.fuelingRecords[idx] = richData;
@@ -2818,12 +2876,12 @@ function setupFormListeners() {
             }
 
             showToast(isEditing ? 'Abastecimento atualizado!' : 'Abastecimento registrado!', 'success');
-            
+
             if (window.registrarLog) {
                 const vObj = state.vehicles.find(v => v.id === data.veiculo_id);
                 const placaStr = vObj ? vObj.placa : (data.veiculo_id || '');
                 const acao = isEditing ? 'ALTERAÇÃO' : 'INCLUSÃO';
-                
+
                 let changes = [];
                 if (isEditing && existing) {
                     if (existing.veiculo_id !== data.veiculo_id) {
@@ -2962,7 +3020,7 @@ window.renderSetupTables = () => {
             </tr>
         `).join('');
     }
-    
+
     if (window.lucide) lucide.createIcons();
 };
 
@@ -2975,7 +3033,7 @@ window.openPostModal = (id = null) => {
     form.reset();
     document.getElementById('post_id').value = id || '';
     document.getElementById('postModalTitle').innerText = id ? 'Editar Posto' : 'Cadastrar Posto';
-    
+
     if (id) {
         const p = state.posts.find(x => x.id === id);
         if (p) {
@@ -2996,7 +3054,7 @@ window.openCategoryModal = (id = null) => {
     form.reset();
     document.getElementById('category_id').value = id || '';
     document.getElementById('categoryModalTitle').innerText = id ? 'Editar Categoria' : 'Cadastrar Categoria';
-    
+
     if (id) {
         const c = state.postCategories.find(x => x.id === id);
         if (c) document.getElementById('category_desc').value = c.descricao;
@@ -3013,7 +3071,7 @@ window.openFuelTypeModal = (id = null) => {
     form.reset();
     document.getElementById('fuelType_id').value = id || '';
     document.getElementById('fuelTypeModalTitle').innerText = id ? 'Editar Tipo de Combustível' : 'Cadastrar Tipo de Combustível';
-    
+
     if (id) {
         const f = state.fuelTypes.find(x => x.id === id);
         if (f) {
@@ -3046,10 +3104,10 @@ async function handleSetupSubmit(e, table, modalId) {
     }
 
     if (supabaseClient) {
-        const { error } = isEditing 
+        const { error } = isEditing
             ? await supabaseClient.from(table).update(data).eq('id', id)
             : await supabaseClient.from(table).insert([data]);
-        
+
         if (error) {
             showToast('Erro: ' + error.message, 'error');
             return;
@@ -3059,7 +3117,7 @@ async function handleSetupSubmit(e, table, modalId) {
         // Local Mode
         const newItem = { id: id || crypto.randomUUID ? crypto.randomUUID() : generateUUID(), ...data };
         const listName = table === 'postos' ? 'posts' : (table === 'categorias_posto' ? 'postCategories' : 'fuelTypes');
-        
+
         if (isEditing) {
             const idx = state[listName].findIndex(x => x.id === id);
             if (idx !== -1) state[listName][idx] = newItem;
@@ -3080,7 +3138,7 @@ window.deleteSetupRecord = async (table, id) => {
         return;
     }
     if (!confirm('Deseja realmente excluir este cadastro?')) return;
-    
+
     if (supabaseClient) {
         const { error } = await supabaseClient.from(table).delete().eq('id', id);
         if (error) {
@@ -3103,11 +3161,11 @@ window.deleteSetupRecord = async (table, id) => {
 window.toggleColumnPanel = (type) => {
     const panels = document.querySelectorAll('.column-toggle-panel');
     const targetId = 'columnPanelFuel';
-    
+
     panels.forEach(p => {
         if (p.id !== targetId) p.classList.remove('active');
     });
-    
+
     const target = document.getElementById(targetId);
     if (target) {
         target.classList.toggle('active');
@@ -3133,13 +3191,13 @@ function applyColumnPrefs() {
     const prefsKey = `frotalink_cols_fuel`;
     const prefs = JSON.parse(localStorage.getItem(prefsKey) || '{}');
     const panel = document.getElementById('columnPanelFuel');
-    
+
     if (panel) {
         Object.keys(prefs).forEach(colName => {
             const isVisible = prefs[colName];
             const checkbox = panel.querySelector(`input[onchange*="'${colName}'"]`);
             if (checkbox) checkbox.checked = isVisible;
-            
+
             const table = document.getElementById('fuelTable');
             if (table) {
                 const cells = table.querySelectorAll(`[data-column="${colName}"]`);
@@ -3160,7 +3218,7 @@ window.handleSort = (type, column) => {
     } else {
         state.sort.fuel = { col: column, dir: 'desc' };
     }
-    
+
     renderFuelTable();
 };
 
@@ -3170,14 +3228,14 @@ function updateSortIcons(type) {
 
     const current = state.sort.fuel;
     const headers = table.querySelectorAll('th[data-col]');
-    
+
     headers.forEach(h => {
         h.classList.remove('active-sort');
         const iconContainer = h.querySelector('.sort-icon');
         if (iconContainer) {
             iconContainer.innerHTML = '<i data-lucide="chevrons-up-down" style="width: 14px;"></i>';
         }
-        
+
         if (h.getAttribute('data-col') === current.col) {
             h.classList.add('active-sort');
             if (iconContainer) {
@@ -3186,7 +3244,7 @@ function updateSortIcons(type) {
             }
         }
     });
-    
+
     if (window.lucide) lucide.createIcons();
 }
 
@@ -3209,20 +3267,20 @@ window.deleteRecord = async (table, id) => {
         return;
     }
     const motivoTxt = motivo.trim();
-    
+
     const formatarDataBR = (d) => {
         if (!d) return '';
         const pts = d.split('-');
         return pts.length === 3 ? `${pts[2]}/${pts[1]}/${pts[0]}` : d;
     };
-    
+
     const rec = state.fuelingRecords.find(r => r.id === id);
     const dataBR = rec ? formatarDataBR(rec.data) : '';
     const horarioBR = rec ? (rec.horario || '') : '';
     const placaStr = rec ? (rec.veiculo_placa || rec.veiculo_id || '') : '';
     const valorStr = rec ? (rec.valor_total || 0) : '';
 
-    const descLog = rec 
+    const descLog = rec
         ? `DETALHE: Excluiu abastecimento do veículo ${placaStr} na data ${dataBR} às ${horarioBR} no valor de R$ ${valorStr} | MOTIVO: ${motivoTxt}`
         : `DETALHE: Excluiu abastecimento ID: ${id} | MOTIVO: ${motivoTxt}`;
 
@@ -3262,13 +3320,13 @@ window.updateSelectedUI = () => {
     const btn = document.getElementById('btnBulkDelete');
     const countSpan = document.getElementById('selectedCount');
     const selectAllCb = document.getElementById('selectAllFuel');
-    
+
     const total = document.querySelectorAll('.fuel-checkbox').length;
-    
+
     if (selectAllCb) {
         selectAllCb.checked = selected.length === total && total > 0;
     }
-    
+
     if (btn && countSpan) {
         if (selected.length > 0) {
             btn.style.display = 'flex';
@@ -3282,7 +3340,7 @@ window.updateSelectedUI = () => {
 window.deleteSelectedRecords = async () => {
     // Regex para validar se a string é um UUID válido
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    
+
     const allSelected = Array.from(document.querySelectorAll('.fuel-checkbox:checked')).map(cb => cb.value);
     const selected = allSelected.filter(id => uuidRegex.test(id));
     const rejected = allSelected.filter(id => !uuidRegex.test(id));
@@ -3320,10 +3378,10 @@ window.deleteSelectedRecords = async () => {
 
             if (error) {
                 console.warn('Falha na exclusão em massa, tentando individualmente...', error);
-                
+
                 let successCount = 0;
                 let failCount = 0;
-                
+
                 for (const id of selected) {
                     const { error: singleError } = await supabaseClient.from('abastecimentos').delete().eq('id', id);
                     if (!singleError) {
@@ -3373,7 +3431,7 @@ function showToast(msg, type) {
 
     toastMsg.innerText = msg;
     toast.className = `toast active ${type}`;
-    
+
     setTimeout(() => {
         toast.classList.remove('active');
     }, 4000);
@@ -3386,10 +3444,29 @@ window.toggleFuelNotiPanel = () => {
     if (panel) panel.classList.toggle('active');
 };
 
-window.checkFuelAlerts = (includeDismissed = false) => {
+function normalizeFuelName(val) {
+    return String(val || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toUpperCase();
+}
+
+function isFuelCompatibleWithVehicle(vehicleFuelType, entryFuelType) {
+    const allowedList = String(vehicleFuelType || '')
+        .split(/[,;|]+/)
+        .map(normalizeFuelName)
+        .filter(Boolean);
+    const entryNorm = normalizeFuelName(entryFuelType);
+    if (!allowedList.length || !entryNorm) return true;
+    return allowedList.includes(entryNorm);
+}
+
+window.checkFuelAlerts = (includeDismissed = false, recordsOverride = null) => {
     const alerts = [];
-    const records = [...state.fuelingRecords].sort((a, b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
-    
+    const baseRecords = Array.isArray(recordsOverride) ? recordsOverride : getFilteredRecords({ ignoreAlertFilter: true });
+    const records = [...baseRecords].sort((a, b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
+
     const vehicleGroups = {};
     records.forEach(r => {
         if (!vehicleGroups[r.veiculo_id]) vehicleGroups[r.veiculo_id] = [];
@@ -3405,19 +3482,19 @@ window.checkFuelAlerts = (includeDismissed = false) => {
             const previousRecord = group[idx - 1];
             const plate = f.veiculo_placa || 'Veículo';
 
-            // 1. Incompatible Fuel Alert
+            // 1. Incompatible Fuel Alert (suporta múltiplos combustíveis selecionados no cadastro do veículo)
             const vehicleFuelType = vehicle?.tipo_combustivel || f.veiculo_tipo_combustivel;
-            if (vehicleFuelType && f.tipo_combustivel && vehicleFuelType.trim().toUpperCase() !== f.tipo_combustivel.trim().toUpperCase()) {
+            if (vehicleFuelType && f.tipo_combustivel && !isFuelCompatibleWithVehicle(vehicleFuelType, f.tipo_combustivel)) {
                 alerts.push({
                     type: 'danger',
                     title: 'Combustível Incompatível ⛽',
-                    desc: `${plate}: Registrado (${vehicleFuelType}) vs Abastecido (${f.tipo_combustivel})`,
+                    desc: `${plate}: Permitidos (${vehicleFuelType}) vs Abastecido (${f.tipo_combustivel})`,
                     date: smartParseDate(f.data, f.horario).toLocaleDateString('pt-BR'),
                     id: f.id,
                     field: 'combustivel'
                 });
             }
-            
+
             if (previousRecord) {
                 const kmDiff = f.km_atual - previousRecord.km_atual;
                 if (kmDiff > 0 && f.litros > 0) {
@@ -3442,7 +3519,7 @@ window.checkFuelAlerts = (includeDismissed = false) => {
                         });
                     }
                 }
-                
+
                 if (f.km_atual < previousRecord.km_atual && !isIgnored) {
                     alerts.push({
                         type: 'danger',
@@ -3455,10 +3532,10 @@ window.checkFuelAlerts = (includeDismissed = false) => {
                 }
             }
 
-            const duplicates = group.filter(r => 
-                r.data === f.data && 
-                r.horario === f.horario && 
-                r.km_atual === f.km_atual && 
+            const duplicates = group.filter(r =>
+                r.data === f.data &&
+                r.horario === f.horario &&
+                r.km_atual === f.km_atual &&
                 r.id !== f.id
             );
             if (duplicates.length > 0) {
@@ -3487,7 +3564,7 @@ window.checkFuelAlerts = (includeDismissed = false) => {
                 alerts.push({
                     type: 'danger',
                     title: 'Valor Unitário Baixo ⚠️',
-                    desc: `${plate}: Preço unitário de R$ ${f.valor_unitario.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 3})}`,
+                    desc: `${plate}: Preço unitário de R$ ${f.valor_unitario.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 3 })}`,
                     date: smartParseDate(f.data, f.horario).toLocaleDateString('pt-BR'),
                     id: f.id,
                     field: 'unitario'
@@ -3508,15 +3585,15 @@ window.checkFuelAlerts = (includeDismissed = false) => {
         total: activeAlerts.length
     };
 
-    renderAlertFilterBar(activeAlerts);
+    renderAlertFilterBar(activeAlerts, baseRecords.length);
     updateFuelNotiUI(activeAlerts);
-    
+
     // Se includeDismissed for true, retornamos a lista COMPLETA (incluindo os ignorados)
     // Se for false (padrão), retornamos apenas os ATIVOS.
     return includeDismissed ? alerts : activeAlerts;
 };
 
-window.renderAlertFilterBar = (alerts) => {
+window.renderAlertFilterBar = (alerts, totalCount = null) => {
     const container = document.getElementById('alertFilterBar');
     if (!container) return;
 
@@ -3524,6 +3601,8 @@ window.renderAlertFilterBar = (alerts) => {
         container.innerHTML = '';
         return;
     }
+
+    const totalDisplay = totalCount !== null ? totalCount : state.fuelingRecords.length;
 
     // Agrupar por título para contar
     const counts = {};
@@ -3548,7 +3627,7 @@ window.renderAlertFilterBar = (alerts) => {
         <div class="alert-chip ${!state.activeAlertFilter ? 'active' : ''}" onclick="setAlertFilter(null)">
             <i data-lucide="layout-grid"></i>
             <span>Todos</span>
-            <span class="count">${state.fuelingRecords.length}</span>
+            <span class="count">${totalDisplay}</span>
         </div>
     `;
 
@@ -3574,10 +3653,10 @@ window.setAlertFilter = (title) => {
     } else {
         state.activeAlertFilter = title;
     }
-    
+
     renderFuelTable();
     // Render bar again to update active state
-    checkFuelAlerts(); 
+    checkFuelAlerts();
 };
 
 function updateFuelNotiUI(alerts) {
@@ -3627,11 +3706,11 @@ window.dismissAlert = async (id, title) => {
     }
 
     if (!confirm('Deseja realmente remover este alerta? (Ele não aparecerá novamente para este registro)')) return;
-    
+
     const key = `${id}_${title}`;
     if (!state.dismissedAlerts) state.dismissedAlerts = [];
     state.dismissedAlerts.push(key);
-    
+
     await saveDismissedAlerts();
     if (!supabaseClient) saveLocalData(); // Persistir a exclusão no mock se necessário
     if (window.registrarLog) {
@@ -3643,9 +3722,9 @@ window.dismissAlert = async (id, title) => {
 
 window.dismissAllVisibleAlerts = async () => {
     // Pegar alertas que ESTÃO aparecendo no painel (respeitando o filtro de chip atual)
-    const activeAlerts = checkFuelAlerts(false); 
-    
-    const toDismiss = state.activeAlertFilter 
+    const activeAlerts = checkFuelAlerts(false);
+
+    const toDismiss = state.activeAlertFilter
         ? activeAlerts.filter(a => a.title === state.activeAlertFilter)
         : activeAlerts;
 
@@ -3654,14 +3733,14 @@ window.dismissAllVisibleAlerts = async () => {
         return;
     }
 
-    const msg = state.activeAlertFilter 
+    const msg = state.activeAlertFilter
         ? `Deseja remover todos os ${toDismiss.length} alertas do tipo "${state.activeAlertFilter}"?`
         : `Deseja remover TODOS os ${toDismiss.length} alertas ativos?`;
 
     if (!confirm(msg)) return;
 
     if (!state.dismissedAlerts) state.dismissedAlerts = [];
-    
+
     toDismiss.forEach(a => {
         const key = `${a.id}_${a.title}`;
         if (!state.dismissedAlerts.includes(key)) {
@@ -3683,15 +3762,15 @@ window.dismissAllVisibleAlerts = async () => {
 window.focusFuelItem = (id, field = null) => {
     const searchInput = document.getElementById('fuelSearch');
     const record = state.fuelingRecords.find(r => r.id === id);
-    
+
     state.highlightId = id;
     state.highlightField = field;
     state.activeAlertFilter = null; // Clear filter to show the focused item
-    
+
     if (record && searchInput) {
         searchInput.value = record.veiculo_placa || record.veiculo_id;
         renderFuelTable();
-        
+
         // Scroll até a informação grifada
         setTimeout(() => {
             const el = document.querySelector('.highlight-alert');
@@ -3700,14 +3779,14 @@ window.focusFuelItem = (id, field = null) => {
             }
         }, 100);
     }
-    
+
     // Remover o highlight após 5 segundos
     setTimeout(() => {
         state.highlightId = null;
         state.highlightField = null;
         renderFuelTable();
     }, 5000);
-    
+
     toggleFuelNotiPanel();
 };
 
@@ -3738,16 +3817,16 @@ function updatePaginationUI(total, start, end) {
     const pEnd = document.getElementById('pageEnd');
     const pTotal = document.getElementById('pageTotal');
     const pNumbers = document.getElementById('pageNumbers');
-    
+
     if (!pStart || !pEnd || !pTotal || !pNumbers) return;
-    
+
     pStart.innerText = total > 0 ? start + 1 : 0;
     pEnd.innerText = Math.min(end, total);
     pTotal.innerText = total;
-    
+
     const totalPages = Math.ceil(total / state.pageSize) || 1;
     let html = '';
-    
+
     // Limit page numbers shown if too many
     if (totalPages <= 10) {
         for (let i = 1; i <= totalPages; i++) {
@@ -3757,8 +3836,8 @@ function updatePaginationUI(total, start, end) {
     } else {
         // Show current, first, last and ellipses
         const pages = [1, state.currentPage - 1, state.currentPage, state.currentPage + 1, totalPages];
-        const uniquePages = [...new Set(pages)].filter(p => p > 0 && p <= totalPages).sort((a,b) => a - b);
-        
+        const uniquePages = [...new Set(pages)].filter(p => p > 0 && p <= totalPages).sort((a, b) => a - b);
+
         let lastP = 0;
         uniquePages.forEach(p => {
             if (lastP && p - lastP > 1) html += '<span style="color:var(--text-muted);">...</span>';
@@ -3767,7 +3846,7 @@ function updatePaginationUI(total, start, end) {
             lastP = p;
         });
     }
-    
+
     pNumbers.innerHTML = html;
 
     // Mobile compact indicator
@@ -3803,20 +3882,20 @@ window.clearDashFilters = () => {
     document.getElementById('dash_filter_categoria').value = '';
     document.getElementById('dash_filter_modelo').value = '';
     document.getElementById('dash_filter_classificacao').value = '';
-    
+
     // Reset dates to current month
     const now = new Date();
     const start = new Date(now.getFullYear(), now.getMonth(), 1);
     document.getElementById('dash_start').value = start.toISOString().split('T')[0];
     document.getElementById('dash_end').value = now.toISOString().split('T')[0];
-    
+
     updatePresetUI('preset_curr');
     updateDashboard();
 };
 
 function updateFilterOptionsDynamically(currentRecords, currentFilters) {
     // Intelligent filtering: each dropdown shows only options available based on the OTHER filters
-    
+
     const selects = {
         veiculo: { el: document.getElementById('dash_filter_veiculo'), label: 'Todas as Placas', key: 'veiculo_id' },
         classificacao: { el: document.getElementById('dash_filter_classificacao'), label: 'Todas', key: 'classificacao' },
@@ -3861,7 +3940,7 @@ function updateFilterOptionsDynamically(currentRecords, currentFilters) {
 
         const currentValue = item.el.value;
         let availableOptions = [];
-        
+
         if (key === 'modelo') {
             availableOptions = [...new Set(otherRecords.map(r => {
                 const v = state.vehicles.find(veh => veh.id === r.veiculo_id);
@@ -3879,16 +3958,16 @@ function updateFilterOptionsDynamically(currentRecords, currentFilters) {
         // Rebuild options
         let html = `<option value="">${item.label}</option>`;
         if (key === 'veiculo') {
-            const list = state.vehicles.filter(v => availableOptions.includes(v.id)).sort((a,b) => a.placa.localeCompare(b.placa));
+            const list = state.vehicles.filter(v => availableOptions.includes(v.id)).sort((a, b) => a.placa.localeCompare(b.placa));
             html += list.map(v => `<option value="${v.id}" ${v.id === currentValue ? 'selected' : ''}>${v.placa} - ${v.modelo}</option>`).join('');
         } else if (key === 'motorista') {
-            const list = state.drivers.filter(d => availableOptions.includes(d.id)).sort((a,b) => a.nome_completo.localeCompare(b.nome_completo));
+            const list = state.drivers.filter(d => availableOptions.includes(d.id)).sort((a, b) => a.nome_completo.localeCompare(b.nome_completo));
             html += list.map(d => `<option value="${d.id}" ${d.id === currentValue ? 'selected' : ''}>${d.nome_completo}</option>`).join('');
         } else if (key === 'posto') {
-            const list = state.posts.filter(p => availableOptions.includes(p.id)).sort((a,b) => a.nome.localeCompare(b.nome));
+            const list = state.posts.filter(p => availableOptions.includes(p.id)).sort((a, b) => a.nome.localeCompare(b.nome));
             html += list.map(p => `<option value="${p.id}" ${p.id === currentValue ? 'selected' : ''}>${p.nome}</option>`).join('');
         } else if (key === 'categoria') {
-            const list = state.postCategories.filter(c => availableOptions.includes(c.id)).sort((a,b) => a.descricao.localeCompare(b.descricao));
+            const list = state.postCategories.filter(c => availableOptions.includes(c.id)).sort((a, b) => a.descricao.localeCompare(b.descricao));
             html += list.map(c => `<option value="${c.id}" ${c.id === currentValue ? 'selected' : ''}>${c.descricao}</option>`).join('');
         } else {
             const list = availableOptions.sort();
@@ -3898,7 +3977,7 @@ function updateFilterOptionsDynamically(currentRecords, currentFilters) {
         item.el.innerHTML = html;
         item.el.value = currentValue; // Ensure selection persists
     });
-    
+
     if (window.lucide) lucide.createIcons();
 }
 
@@ -3906,10 +3985,10 @@ window.clearFuelSearch = () => {
     const searchInput = document.getElementById('fuelSearch');
     if (searchInput) {
         searchInput.value = '';
-        
+
         // Also clear intelligent filters to ensure "consequentemente limpar o filtro"
         state.fuelFilters = { categoria: '', posto: '', veiculo: '', motorista: '', combustivel: '', importacao_id: '' };
-        
+
         // Reset dropdowns in UI
         ['categoria', 'posto', 'veiculo', 'motorista', 'combustivel'].forEach(id => {
             const el = document.getElementById('fuel_filter_' + id);
@@ -3951,23 +4030,41 @@ window.switchCustosSubTab = (tab) => {
     updateComparativo();
 };
 
-window.initComparativo = () => {
-    // Inicializar datas se não existirem
+window.initComparativo = async () => {
     const endInput = document.getElementById('comp_filter_end');
     const startInput = document.getElementById('comp_filter_start');
-    
-    if (!endInput.value || !startInput.value) {
-        window.handleCompPeriodChange('30');
+    const periodVal = document.getElementById('comp_filter_periodo')?.value || '30';
+
+    if (!endInput?.value || !startInput?.value || !Array.isArray(state.compRecords)) {
+        await window.handleCompPeriodChange(periodVal);
     } else {
         updateComparativo();
     }
 };
 
-window.handleCompPeriodChange = (period) => {
+async function fetchAndUpdateComparativoRange(startStr, endStr) {
+    if (supabaseClient) {
+        if (typeof window.showLoader === 'function') window.showLoader();
+        try {
+            const fetched = await fetchAbastecimentosRange(startStr || null, endStr || null);
+            if (fetched) {
+                state.compRecords = fetched;
+            }
+        } catch (err) {
+            console.error('Erro ao buscar abastecimentos para comparativo:', err);
+        } finally {
+            if (typeof window.hideLoader === 'function') window.hideLoader();
+        }
+    }
+    updateComparativo();
+}
+
+window.handleCompPeriodChange = async (period) => {
     const customRange = document.getElementById('comp_custom_date_range');
+    const specMonthRange = document.getElementById('comp_specific_month_range');
     const startInput = document.getElementById('comp_filter_start');
     const endInput = document.getElementById('comp_filter_end');
-    
+
     const now = new Date();
     let startDate = new Date();
     let endDate = new Date();
@@ -3975,15 +4072,29 @@ window.handleCompPeriodChange = (period) => {
     if (period === 'all' || period.startsWith('km_')) {
         startInput.value = '';
         endInput.value = '';
-        customRange.style.display = 'none';
-        updateComparativo();
+        if (customRange) customRange.style.display = 'none';
+        if (specMonthRange) specMonthRange.style.display = 'none';
+        await fetchAndUpdateComparativoRange(null, null);
         return;
     } else if (period === 'custom') {
-        customRange.style.display = 'flex';
-        return; // wait for user to select dates and click update
+        if (specMonthRange) specMonthRange.style.display = 'none';
+        if (customRange) customRange.style.display = 'flex';
+        return; // wait for user to select dates
+    } else if (period === 'specific_month') {
+        if (customRange) customRange.style.display = 'none';
+        if (specMonthRange) specMonthRange.style.display = 'flex';
+        const monthEl = document.getElementById('comp_filter_month');
+        if (monthEl) {
+            if (!monthEl.value) {
+                monthEl.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            }
+            await handleCompSpecificMonthChange(monthEl.value);
+        }
+        return;
     }
 
-    customRange.style.display = 'none';
+    if (customRange) customRange.style.display = 'none';
+    if (specMonthRange) specMonthRange.style.display = 'none';
 
     if (period === '7') {
         startDate.setDate(now.getDate() - 7);
@@ -3993,15 +4104,40 @@ window.handleCompPeriodChange = (period) => {
         startDate.setDate(now.getDate() - 30);
     } else if (period === 'current_month') {
         startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+        endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
     } else if (period === 'last_month') {
         startDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
         endDate = new Date(now.getFullYear(), now.getMonth(), 0);
     }
 
-    startInput.value = startDate.toISOString().split('T')[0];
-    endInput.value = endDate.toISOString().split('T')[0];
-    
-    updateComparativo();
+    const startStr = formatLocalDateStr(startDate);
+    const endStr = formatLocalDateStr(endDate);
+    startInput.value = startStr;
+    endInput.value = endStr;
+
+    await fetchAndUpdateComparativoRange(startStr, endStr);
+};
+
+window.handleCompSpecificMonthChange = async (monthVal) => {
+    const range = getMonthDateRange(monthVal);
+    if (!range) return;
+
+    const startInput = document.getElementById('comp_filter_start');
+    const endInput = document.getElementById('comp_filter_end');
+    if (startInput) startInput.value = range.startStr;
+    if (endInput) endInput.value = range.endStr;
+
+    await fetchAndUpdateComparativoRange(range.startStr, range.endStr);
+};
+
+window.handleCompCustomDateChange = async () => {
+    const startStr = document.getElementById('comp_filter_start')?.value || null;
+    const endStr = document.getElementById('comp_filter_end')?.value || null;
+    if (startStr || endStr) {
+        await fetchAndUpdateComparativoRange(startStr, endStr);
+    } else {
+        updateComparativo();
+    }
 };
 
 window.setCompMode = (mode) => {
@@ -4025,11 +4161,11 @@ window.handleCompTipoChange = (col, skipUpdate = false) => {
 
     if (tipo === 'veiculo') {
         label.innerText = 'Selecione a Placa';
-        const sortedVeh = [...state.vehicles].sort((a,b) => a.placa.localeCompare(b.placa));
+        const sortedVeh = [...state.vehicles].sort((a, b) => a.placa.localeCompare(b.placa));
         html += sortedVeh.map(v => `<option value="${v.id}">${v.placa} - ${v.modelo}</option>`).join('');
     } else if (tipo === 'motorista') {
         label.innerText = 'Selecione o Condutor';
-        const sortedD = [...state.drivers].sort((a,b) => a.nome_completo.localeCompare(b.nome_completo));
+        const sortedD = [...state.drivers].sort((a, b) => a.nome_completo.localeCompare(b.nome_completo));
         html += sortedD.map(d => `<option value="${d.id}">${d.nome_completo}</option>`).join('');
     } else if (tipo === 'modelo') {
         label.innerText = 'Selecione o Modelo';
@@ -4075,7 +4211,7 @@ window.renderCustoTotalList = (baseRecords, mode, maxKmDiff) => {
     }
 
     const sortConfig = state.custoTotalSort;
-    
+
     const getSortIcon = (key) => {
         if (sortConfig.key === key) {
             return `<i data-lucide="chevron-${sortConfig.dir === 'asc' ? 'up' : 'down'}" style="width: 14px; color: var(--primary);"></i>`;
@@ -4136,13 +4272,13 @@ window.renderCustoTotalList = (baseRecords, mode, maxKmDiff) => {
                 </thead>
                 <tbody>
     `;
-    
+
     let hasData = false;
     const computedRows = [];
 
     Object.keys(groups).forEach(key => {
         let vRecords = groups[key];
-        vRecords.sort((a,b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
+        vRecords.sort((a, b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
 
         if (maxKmDiff !== null) {
             const byVeh = {};
@@ -4163,7 +4299,7 @@ window.renderCustoTotalList = (baseRecords, mode, maxKmDiff) => {
                 });
             }
             vRecords = filtered;
-            vRecords.sort((a,b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
+            vRecords.sort((a, b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
         }
 
         if (vRecords.length === 0) return;
@@ -4233,7 +4369,7 @@ window.renderCustoTotalList = (baseRecords, mode, maxKmDiff) => {
                 vehiclesMap[r.veiculo_id].push(r);
             });
             for (const v_id in vehiclesMap) {
-                const recs = vehiclesMap[v_id].sort((a,b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
+                const recs = vehiclesMap[v_id].sort((a, b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
                 if (recs.length >= 2) {
                     kmRodado += recs[recs.length - 1].km_atual - recs[0].km_atual;
                 }
@@ -4248,13 +4384,13 @@ window.renderCustoTotalList = (baseRecords, mode, maxKmDiff) => {
         }
 
         const fuelHtml = Object.entries(fuelBreakdown)
-            .sort((a,b) => b[1] - a[1])
-            .map(([k,v]) => `<div style="font-size: 0.75rem; color: var(--text-muted);"><span style="color: var(--text-main); font-weight: 600;">${k}:</span> ${v.toLocaleString('pt-BR')} L</div>`)
+            .sort((a, b) => b[1] - a[1])
+            .map(([k, v]) => `<div style="font-size: 0.75rem; color: var(--text-muted);"><span style="color: var(--text-main); font-weight: 600;">${k}:</span> ${v.toLocaleString('pt-BR')} L</div>`)
             .join('');
 
         const driverHtml = Object.values(driverBreakdown)
-            .sort((a,b) => b.litros - a.litros)
-            .map(d => `<div style="font-size: 0.75rem; color: var(--text-muted);"><span style="color: var(--text-main); font-weight: 600;" title="${d.name}">${d.name.length > 15 ? d.name.substring(0,15) + '..' : d.name}:</span> ${d.litros.toLocaleString('pt-BR')} L</div>`)
+            .sort((a, b) => b.litros - a.litros)
+            .map(d => `<div style="font-size: 0.75rem; color: var(--text-muted);"><span style="color: var(--text-main); font-weight: 600;" title="${d.name}">${d.name.length > 15 ? d.name.substring(0, 15) + '..' : d.name}:</span> ${d.litros.toLocaleString('pt-BR')} L</div>`)
             .join('');
 
         computedRows.push({
@@ -4283,7 +4419,7 @@ window.renderCustoTotalList = (baseRecords, mode, maxKmDiff) => {
         if (typeof valA === 'string') {
             valA = valA.toLowerCase();
             valB = (valB || '').toString().toLowerCase();
-            const res = valA.localeCompare(valB, undefined, {numeric: true});
+            const res = valA.localeCompare(valB, undefined, { numeric: true });
             return sortConfig.dir === 'asc' ? res : -res;
         } else {
             if (valA < valB) return sortConfig.dir === 'asc' ? -1 : 1;
@@ -4311,7 +4447,7 @@ window.renderCustoTotalList = (baseRecords, mode, maxKmDiff) => {
                     ${row.driverHtml || '-'}
                 </td>
                 <td style="padding: 1rem; text-align: right; font-weight: 800; color: var(--text-main); font-size: 0.95rem; vertical-align: top;">
-                    ${row.totalGasto.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'})}
+                    ${row.totalGasto.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                 </td>
                 <td style="padding: 1rem; text-align: right; font-weight: 700; color: var(--text-main); font-size: 0.95rem; vertical-align: top;">
                     ${row.totalLitros.toLocaleString('pt-BR')} L/m³
@@ -4323,7 +4459,7 @@ window.renderCustoTotalList = (baseRecords, mode, maxKmDiff) => {
                     ${row.media > 0 ? row.media.toFixed(2) + ' km/l' : '---'}
                 </td>
                 <td style="padding: 1rem; text-align: right; font-weight: 800; color: ${row.custoKm > 0 ? 'var(--danger, #ef4444)' : 'var(--text-main)'}; font-size: 1rem; vertical-align: top;">
-                    ${row.custoKm > 0 ? row.custoKm.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'}) : '---'}
+                    ${row.custoKm > 0 ? row.custoKm.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '---'}
                 </td>
             </tr>
         `;
@@ -4349,7 +4485,8 @@ window.updateComparativo = () => {
     const maxKmDiff = periodVal.startsWith('km_') ? parseInt(periodVal.replace('km_', ''), 10) : null;
 
     // Filter base records by date only
-    const periodRecords = state.fuelingRecords.filter(f => {
+    const compSourceRecords = Array.isArray(state.compRecords) ? state.compRecords : state.fuelingRecords;
+    const periodRecords = compSourceRecords.filter(f => {
         const d = smartParseDate(f.data, f.horario);
         if (startDate && d < startDate) return false;
         if (endDate && d > endDate) return false;
@@ -4369,7 +4506,7 @@ window.updateComparativo = () => {
         const tipo = state.compMode || 'veiculo';
         const alvoId = document.getElementById(`comp_alvo_${col}`).value;
         const container = document.getElementById(`comp_results_${col}`);
-        
+
         if (!alvoId) {
             container.innerHTML = `<div style="padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.8rem; background: rgba(0,0,0,0.2); border-radius: 12px; border: 1px dashed rgba(255,255,255,0.1);">Selecione um alvo para visualizar os dados</div>`;
             return;
@@ -4378,7 +4515,7 @@ window.updateComparativo = () => {
         let entityName = '';
         let entitySubtitle = '';
         let iconName = 'car';
-        
+
         let vRecords = [];
 
         if (tipo === 'veiculo') {
@@ -4405,7 +4542,7 @@ window.updateComparativo = () => {
             });
         }
 
-        vRecords.sort((a,b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
+        vRecords.sort((a, b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
 
         if (maxKmDiff !== null) {
             const byVeh = {};
@@ -4413,7 +4550,7 @@ window.updateComparativo = () => {
                 if (!byVeh[r.veiculo_id]) byVeh[r.veiculo_id] = [];
                 byVeh[r.veiculo_id].push(r);
             });
-            
+
             const filtered = [];
             for (const vId in byVeh) {
                 const recs = byVeh[vId];
@@ -4427,7 +4564,7 @@ window.updateComparativo = () => {
                 });
             }
             vRecords = filtered;
-            vRecords.sort((a,b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
+            vRecords.sort((a, b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
         }
 
         if (vRecords.length === 0) {
@@ -4447,7 +4584,7 @@ window.updateComparativo = () => {
         let kmRodado = 0;
         let media = 0;
         let custoKm = 0;
-        
+
         const fuelBreakdown = {};
         const driverBreakdown = {};
         const vehicleBreakdown = {};
@@ -4503,7 +4640,7 @@ window.updateComparativo = () => {
                 vehiclesMap[r.veiculo_id].push(r);
             });
             for (const v_id in vehiclesMap) {
-                const recs = vehiclesMap[v_id].sort((a,b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
+                const recs = vehiclesMap[v_id].sort((a, b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
                 if (recs.length >= 2) {
                     kmRodado += recs[recs.length - 1].km_atual - recs[0].km_atual;
                 }
@@ -4526,7 +4663,7 @@ window.updateComparativo = () => {
                     <span style="font-size: 0.7rem; color: var(--text-muted); font-weight: 600; flex: 1;">${ft}</span>
                     <div style="text-align: right;">
                         <div style="font-size: 0.7rem; font-weight: 700; color: var(--text-main);">${fuelBreakdown[ft].litros.toLocaleString('pt-BR')} L/m³</div>
-                        <div style="font-size: 0.65rem; color: var(--text-muted); font-weight: 600;">${fuelBreakdown[ft].gasto.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'})}</div>
+                        <div style="font-size: 0.65rem; color: var(--text-muted); font-weight: 600;">${fuelBreakdown[ft].gasto.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</div>
                     </div>
                 </div>
             `;
@@ -4534,21 +4671,21 @@ window.updateComparativo = () => {
         fuelHtml += '</div>';
 
         let extraBreakdownHtml = '';
-        
+
         // 1. If 'veiculo' or 'modelo', show usage by Drivers (Condutores)
         if (tipo === 'veiculo' || tipo === 'modelo') {
             extraBreakdownHtml += `
                 <div style="margin-top: 0.8rem; padding-top: 0.8rem; border-top: 1px dashed var(--border-card, rgba(45,158,107,0.2));">
                     <div style="font-size: 0.65rem; color: var(--primary); font-weight: 700; text-transform: uppercase; margin-bottom: 0.3rem; letter-spacing: 0.3px;">Uso por Condutores</div>
             `;
-            const sortedDrivers = Object.values(driverBreakdown).sort((a,b) => b.gasto - a.gasto);
+            const sortedDrivers = Object.values(driverBreakdown).sort((a, b) => b.gasto - a.gasto);
             sortedDrivers.forEach(d => {
                 extraBreakdownHtml += `
                     <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 0.3rem;">
                         <span style="font-size: 0.7rem; color: var(--text-muted); font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px;" title="${d.name}">${d.name}</span>
                         <div style="text-align: right;">
                             <div style="font-size: 0.7rem; font-weight: 700; color: var(--text-main);">${d.litros.toLocaleString('pt-BR')} L/m³</div>
-                            <div style="font-size: 0.65rem; color: var(--text-muted); font-weight: 600;">${d.gasto.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'})}</div>
+                            <div style="font-size: 0.65rem; color: var(--text-muted); font-weight: 600;">${d.gasto.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</div>
                         </div>
                     </div>
                 `;
@@ -4562,7 +4699,7 @@ window.updateComparativo = () => {
                 <div style="margin-top: 0.8rem; padding-top: 0.8rem; border-top: 1px dashed var(--border-card, rgba(45,158,107,0.2));">
                     <div style="font-size: 0.65rem; color: var(--primary); font-weight: 700; text-transform: uppercase; margin-bottom: 0.3rem; letter-spacing: 0.3px;">Uso por Placas</div>
             `;
-            const sortedVehs = Object.values(vehicleBreakdown).sort((a,b) => b.gasto - a.gasto);
+            const sortedVehs = Object.values(vehicleBreakdown).sort((a, b) => b.gasto - a.gasto);
             sortedVehs.forEach(v => {
                 extraBreakdownHtml += `
                     <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 0.3rem;">
@@ -4572,7 +4709,7 @@ window.updateComparativo = () => {
                         </div>
                         <div style="text-align: right;">
                             <div style="font-size: 0.7rem; font-weight: 700; color: var(--text-main);">${v.litros.toLocaleString('pt-BR')} L/m³</div>
-                            <div style="font-size: 0.65rem; color: var(--text-muted); font-weight: 600;">${v.gasto.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'})}</div>
+                            <div style="font-size: 0.65rem; color: var(--text-muted); font-weight: 600;">${v.gasto.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</div>
                         </div>
                     </div>
                 `;
@@ -4593,7 +4730,7 @@ window.updateComparativo = () => {
                 <div style="display: grid; gap: 0.8rem;">
                     <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 0.5rem; border-bottom: 1px solid var(--border-card, rgba(45,158,107,0.1));">
                         <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">Total Gasto</span>
-                        <span style="font-weight: 800; color: var(--text-main); font-size: 0.9rem;">${totalGasto.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'})}</span>
+                        <span style="font-weight: 800; color: var(--text-main); font-size: 0.9rem;">${totalGasto.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>
                     </div>
                     <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 0.5rem; border-bottom: 1px solid var(--border-card, rgba(45,158,107,0.1));">
                         <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">Qtd. Litros/m³</span>
@@ -4609,7 +4746,7 @@ window.updateComparativo = () => {
                     </div>
                     <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 0.5rem;">
                         <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">Custo por KM</span>
-                        <span class="comp-custo" data-val="${custoKm}" style="font-weight: 800; color: ${custoKm > 0 ? 'var(--danger, #ef4444)' : 'var(--text-main)'}; font-size: 1rem;">${custoKm > 0 ? custoKm.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'}) : '---'}</span>
+                        <span class="comp-custo" data-val="${custoKm}" style="font-weight: 800; color: ${custoKm > 0 ? 'var(--danger, #ef4444)' : 'var(--text-main)'}; font-size: 1rem;">${custoKm > 0 ? custoKm.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '---'}</span>
                     </div>
                 </div>
                 
@@ -4649,13 +4786,13 @@ window.updateComparativo = () => {
 
         // Exibir os últimos 20 registros
         const recentRecords = [...vRecords].reverse().slice(0, 20);
-        
+
         recentRecords.forEach((r, idx) => {
             let lineMedia = '---';
             let lineKmRodado = '---';
             const sortedAll = vRecords;
             const currentRecordIdx = sortedAll.findIndex(rec => rec.id === r.id);
-            
+
             if (currentRecordIdx > 0) {
                 const prev = sortedAll[currentRecordIdx - 1];
                 if (prev.veiculo_id === r.veiculo_id) {
@@ -4686,7 +4823,7 @@ window.updateComparativo = () => {
                     <td style="padding: 0.6rem 0.5rem; color: var(--text-muted); font-size: 0.65rem; font-weight: 600;">${fuelType}</td>
                     <td style="padding: 0.6rem 0.5rem; color: var(--text-main); font-weight: 600;">${(parseFloat(r.litros) || 0).toLocaleString('pt-BR')}</td>
                     <td style="padding: 0.6rem 0.5rem; font-weight: 700; color: ${lineMedia !== '---' ? 'var(--success)' : 'var(--text-muted)'};">${lineMedia}</td>
-                    <td style="padding: 0.6rem 0.5rem; text-align: right; font-weight: 700; color: var(--text-main);">${(parseFloat(r.valor_total) || 0).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL', minimumFractionDigits: 2})}</td>
+                    <td style="padding: 0.6rem 0.5rem; text-align: right; font-weight: 700; color: var(--text-main);">${(parseFloat(r.valor_total) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 })}</td>
                 </tr>
             `;
         });
@@ -4725,7 +4862,7 @@ function highlightBestComparativo() {
         if (val > 0) medias.push({ el, val });
     });
     if (medias.length > 1) {
-        medias.sort((a,b) => b.val - a.val);
+        medias.sort((a, b) => b.val - a.val);
         // Highlight best media
         medias.forEach(m => m.el.style.textShadow = 'none');
         medias[0].el.style.textShadow = '0 0 10px rgba(16, 185, 129, 0.5)';
@@ -4739,14 +4876,14 @@ function highlightBestComparativo() {
         if (val > 0) custos.push({ el, val });
     });
     if (custos.length > 1) {
-        custos.sort((a,b) => a.val - b.val);
+        custos.sort((a, b) => a.val - b.val);
         // Highlight lowest cost
         custos.forEach(c => c.el.style.textShadow = 'none');
         custos[0].el.style.textShadow = '0 0 10px rgba(16, 185, 129, 0.5)';
         custos[0].el.style.color = 'var(--success)'; // override red
         custos[0].el.innerHTML += ' <i data-lucide="award" style="width: 14px; display: inline-block; vertical-align: middle;"></i>';
     }
-    
+
     if (window.lucide) lucide.createIcons();
 }
 
@@ -4775,7 +4912,7 @@ window.exportCustoTotalToPDF = (baseRecords, mode, maxKmDiff, startStr, endStr) 
     } else if (startStr || endStr) {
         const formatD = (s) => {
             if (!s) return '';
-            const [y,m,d] = s.split('-');
+            const [y, m, d] = s.split('-');
             return `${d}/${m}/${y}`;
         };
         dateRangeText = `${formatD(startStr) || 'Início'} até ${formatD(endStr) || 'Fim'}`;
@@ -4799,7 +4936,7 @@ window.exportCustoTotalToPDF = (baseRecords, mode, maxKmDiff, startStr, endStr) 
     const computedRows = [];
     Object.keys(groups).forEach(key => {
         let vRecords = groups[key];
-        vRecords.sort((a,b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
+        vRecords.sort((a, b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
 
         if (maxKmDiff !== null) {
             const byVeh = {};
@@ -4820,7 +4957,7 @@ window.exportCustoTotalToPDF = (baseRecords, mode, maxKmDiff, startStr, endStr) 
                 });
             }
             vRecords = filtered;
-            vRecords.sort((a,b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
+            vRecords.sort((a, b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
         }
 
         if (vRecords.length === 0) return;
@@ -4876,7 +5013,7 @@ window.exportCustoTotalToPDF = (baseRecords, mode, maxKmDiff, startStr, endStr) 
                 vehiclesMap[r.veiculo_id].push(r);
             });
             for (const v_id in vehiclesMap) {
-                const recs = vehiclesMap[v_id].sort((a,b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
+                const recs = vehiclesMap[v_id].sort((a, b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
                 if (recs.length >= 2) {
                     kmRodado += recs[recs.length - 1].km_atual - recs[0].km_atual;
                 }
@@ -4891,13 +5028,13 @@ window.exportCustoTotalToPDF = (baseRecords, mode, maxKmDiff, startStr, endStr) 
         }
 
         const fuelStr = Object.entries(fuelBreakdown)
-            .sort((a,b) => b[1] - a[1])
-            .map(([k,v]) => `${k}: ${v.toLocaleString('pt-BR')} L`)
+            .sort((a, b) => b[1] - a[1])
+            .map(([k, v]) => `${k}: ${v.toLocaleString('pt-BR')} L`)
             .join('\n');
 
         const driverStr = Object.values(driverBreakdown)
-            .sort((a,b) => b.litros - a.litros)
-            .map(d => `${d.name.length > 15 ? d.name.substring(0,15) + '..' : d.name}: ${d.litros.toLocaleString('pt-BR')} L`)
+            .sort((a, b) => b.litros - a.litros)
+            .map(d => `${d.name.length > 15 ? d.name.substring(0, 15) + '..' : d.name}: ${d.litros.toLocaleString('pt-BR')} L`)
             .join('\n');
 
         computedRows.push({
@@ -4921,7 +5058,7 @@ window.exportCustoTotalToPDF = (baseRecords, mode, maxKmDiff, startStr, endStr) 
             if (typeof valA === 'string') {
                 valA = valA.toLowerCase();
                 valB = (valB || '').toString().toLowerCase();
-                const res = valA.localeCompare(valB, undefined, {numeric: true});
+                const res = valA.localeCompare(valB, undefined, { numeric: true });
                 return sortConfig.dir === 'asc' ? res : -res;
             } else {
                 if (valA < valB) return sortConfig.dir === 'asc' ? -1 : 1;
@@ -4935,11 +5072,11 @@ window.exportCustoTotalToPDF = (baseRecords, mode, maxKmDiff, startStr, endStr) 
         row.entityName,
         row.fuelStr,
         row.driverStr,
-        row.totalGasto.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'}),
+        row.totalGasto.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
         `${row.totalLitros.toLocaleString('pt-BR')} L/m³`,
         row.kmRodado > 0 ? `${row.kmRodado.toLocaleString('pt-BR')} km` : '---',
         row.media > 0 ? `${row.media.toFixed(2)} km/l` : '---',
-        row.custoKm > 0 ? row.custoKm.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'}) : '---'
+        row.custoKm > 0 ? row.custoKm.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '---'
     ]);
 
     if (rows.length === 0) {
@@ -4991,7 +5128,8 @@ window.exportComparativoToPDF = () => {
     const tipo = state.compMode || 'veiculo';
 
     // Filtrar os registros base por data
-    const periodRecords = state.fuelingRecords.filter(f => {
+    const compSourceRecords = Array.isArray(state.compRecords) ? state.compRecords : state.fuelingRecords;
+    const periodRecords = compSourceRecords.filter(f => {
         const d = smartParseDate(f.data, f.horario);
         if (startDate && d < startDate) return false;
         if (endDate && d > endDate) return false;
@@ -5054,7 +5192,7 @@ window.exportComparativoToPDF = () => {
             });
         }
 
-        vRecords.sort((a,b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
+        vRecords.sort((a, b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
 
         if (maxKmDiff !== null) {
             const byVeh = {};
@@ -5062,7 +5200,7 @@ window.exportComparativoToPDF = () => {
                 if (!byVeh[r.veiculo_id]) byVeh[r.veiculo_id] = [];
                 byVeh[r.veiculo_id].push(r);
             });
-            
+
             const filtered = [];
             for (const vId in byVeh) {
                 const recs = byVeh[vId];
@@ -5076,7 +5214,7 @@ window.exportComparativoToPDF = () => {
                 });
             }
             vRecords = filtered;
-            vRecords.sort((a,b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
+            vRecords.sort((a, b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
         }
 
         if (vRecords.length === 0) {
@@ -5143,7 +5281,7 @@ window.exportComparativoToPDF = () => {
                 vehiclesMap[r.veiculo_id].push(r);
             });
             for (const v_id in vehiclesMap) {
-                const recs = vehiclesMap[v_id].sort((a,b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
+                const recs = vehiclesMap[v_id].sort((a, b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
                 if (recs.length >= 2) {
                     kmRodado += recs[recs.length - 1].km_atual - recs[0].km_atual;
                 }
@@ -5210,7 +5348,7 @@ window.exportComparativoToPDF = () => {
     } else if (startStr || endStr) {
         const formatD = (s) => {
             if (!s) return '';
-            const [y,m,d] = s.split('-');
+            const [y, m, d] = s.split('-');
             return `${d}/${m}/${y}`;
         };
         dateRangeText = `${formatD(startStr) || 'Início'} até ${formatD(endStr) || 'Fim'}`;
@@ -5371,7 +5509,7 @@ window.exportComparativoToPDF = () => {
             doc.text('USO POR CONDUTORES', x + 8, rowY);
             rowY += 4.5;
 
-            const sortedDrivers = Object.values(data.driverBreakdown).sort((a,b) => b.gasto - a.gasto);
+            const sortedDrivers = Object.values(data.driverBreakdown).sort((a, b) => b.gasto - a.gasto);
             sortedDrivers.forEach(d => {
                 doc.setFontSize(7);
                 doc.setFont('helvetica', 'normal');
@@ -5405,7 +5543,7 @@ window.exportComparativoToPDF = () => {
             doc.text('USO POR PLACAS', x + 8, rowY);
             rowY += 4.5;
 
-            const sortedVehs = Object.values(data.vehicleBreakdown).sort((a,b) => b.gasto - a.gasto);
+            const sortedVehs = Object.values(data.vehicleBreakdown).sort((a, b) => b.gasto - a.gasto);
             sortedVehs.forEach(v => {
                 doc.setFontSize(7);
                 doc.setFont('helvetica', 'normal');
@@ -5449,12 +5587,5 @@ window.exportComparativoToPDF = () => {
     showToast('PDF comparativo baixado com sucesso!', 'success');
 };
 
-// Auto-initialize current month filter default on DOM load
-document.addEventListener('DOMContentLoaded', () => {
-    const pSel = document.getElementById('fuel_filter_periodo');
-    if (pSel) {
-        pSel.value = 'current_month';
-        handlePeriodChange('current_month');
-    }
-});
+// Inicialização padrão de período é tratada em loadInitialData()
 

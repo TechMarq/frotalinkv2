@@ -48,7 +48,7 @@
         /* --- PADRÃO COMPACTO DE TABELAS COMPRAS (INSPIRAÇÃO MÓDULO FROTA) --- */
         .table-container table {
             width: 100% !important;
-            table-layout: auto !important;
+            table-layout: fixed !important;
             border-collapse: separate !important;
             border-spacing: 0 4px !important;
         }
@@ -67,6 +67,8 @@
             vertical-align: middle !important;
             line-height: 1.15 !important;
             white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
             hyphens: none !important;
             word-break: normal !important;
             border-bottom: 2px solid var(--border-card, rgba(255, 255, 255, 0.08)) !important;
@@ -77,7 +79,9 @@
             font-size: 0.74rem !important;
             vertical-align: middle !important;
             hyphens: none !important;
-            word-break: normal !important;
+            word-break: break-word !important;
+            overflow-wrap: break-word !important;
+            overflow: hidden !important;
             border-top: 1px solid var(--border-card, rgba(255, 255, 255, 0.05)) !important;
             border-bottom: 1px solid var(--border-card, rgba(255, 255, 255, 0.05)) !important;
             background: var(--bg-card, rgba(255, 255, 255, 0.02)) !important;
@@ -413,17 +417,34 @@
             position: absolute;
             top: 0;
             right: 0;
-            width: 7px;
+            width: 8px;
             height: 100%;
             cursor: col-resize;
             user-select: none;
             z-index: 15;
-            transition: background 0.15s ease;
+            transition: background 0.15s ease, opacity 0.15s ease;
+            background: transparent;
+        }
+        .th-resizer::after {
+            content: '';
+            position: absolute;
+            top: 15%;
+            bottom: 15%;
+            right: 2px;
+            width: 2px;
+            background: rgba(255, 255, 255, 0.12);
+            transition: background 0.15s ease, width 0.15s ease;
+        }
+        [data-theme="green_pastel"] .th-resizer::after {
+            background: rgba(45, 158, 107, 0.2);
+        }
+        .th-resizer:hover::after, .th-resizer.resizing::after {
+            background: #10b981;
+            width: 3px;
         }
         .th-resizer:hover, .th-resizer.resizing {
-            background: #059669;
-            opacity: 0.9;
-            width: 8px;
+            background: rgba(16, 185, 129, 0.15);
+            opacity: 1;
         }
 
         .view-item-card {
@@ -1081,6 +1102,238 @@
             border-color: var(--primary);
             box-shadow: 0 4px 12px rgba(92, 96, 245, 0.3);
         }
+        .v-timeline {
+            position: relative;
+            padding: 0.75rem 0.5rem 0.75rem 2.8rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+        }
+        .v-timeline::before {
+            content: '';
+            position: absolute;
+            top: 20px;
+            bottom: 24px;
+            left: 20px;
+            width: 3px;
+            background: linear-gradient(180deg, #10b981 0%, #0284c7 40%, #8b5cf6 70%, #10b981 100%);
+            border-radius: 3px;
+            opacity: 0.6;
+        }
+        .v-timeline-item {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+        }
+        .v-timeline-marker {
+            position: absolute;
+            left: -2.8rem;
+            top: 6px;
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #ffffff;
+            border: 2.5px solid #10b981;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
+            z-index: 2;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .v-timeline-marker:hover {
+            transform: scale(1.12);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+        }
+        .v-timeline-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 1rem 1.15rem;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+            transition: box-shadow 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+        }
+        .v-timeline-card:hover {
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.07);
+            transform: translateY(-2px);
+            border-color: #cbd5e1;
+        }
+        .v-timeline-card.is-latest {
+            border-left: 4px solid #10b981;
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.03) 0%, #ffffff 100%);
+        }
+        .v-timeline-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-bottom: 0.55rem;
+            padding-bottom: 0.45rem;
+            border-bottom: 1px dashed #e2e8f0;
+        }
+        .v-timeline-badge {
+            font-size: 0.72rem;
+            font-weight: 800;
+            letter-spacing: 0.3px;
+            padding: 3px 10px;
+            border-radius: 14px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            line-height: 1.2;
+        }
+        .v-timeline-date {
+            font-size: 0.76rem;
+            color: #64748b;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .v-timeline-title {
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: #0f172a;
+            margin-bottom: 0.35rem;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .v-timeline-desc {
+            font-size: 0.82rem;
+            color: #334155;
+            line-height: 1.45;
+            margin-bottom: 0.55rem;
+            word-break: break-word;
+        }
+        .v-timeline-details-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+            gap: 0.55rem;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 0.65rem 0.85rem;
+            margin-top: 0.5rem;
+        }
+        .v-timeline-field {
+            display: flex;
+            flex-direction: column;
+        }
+        .v-timeline-field-label {
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            font-weight: 700;
+            color: #64748b;
+            margin-bottom: 2px;
+        }
+        .v-timeline-field-value {
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .v-timeline-user {
+            font-size: 0.73rem;
+            color: #64748b;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            margin-top: 0.5rem;
+        }
+        .v-timeline-current-pill {
+            font-size: 0.68rem;
+            font-weight: 800;
+            background: rgba(16, 185, 129, 0.12);
+            color: #059669;
+            padding: 2px 8px;
+            border-radius: 10px;
+            border: 1px solid rgba(16, 185, 129, 0.25);
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+        }
+        html[data-theme="dark"] #compraHistoryModal .compra-history-dialog {
+            background: #1e293b;
+            color: #f8fafc;
+            border-color: rgba(255, 255, 255, 0.1);
+        }
+        html[data-theme="dark"] .v-timeline-marker {
+            background: #1e293b;
+        }
+        html[data-theme="dark"] .v-timeline-card {
+            background: #1e293b;
+            border-color: rgba(255, 255, 255, 0.08);
+        }
+        html[data-theme="dark"] .v-timeline-card.is-latest {
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, #1e293b 100%);
+        }
+        html[data-theme="dark"] .v-timeline-title {
+            color: #f8fafc;
+        }
+        html[data-theme="dark"] .v-timeline-desc {
+            color: #cbd5e1;
+        }
+        html[data-theme="dark"] .v-timeline-details-grid {
+            background: rgba(15, 23, 42, 0.6);
+            border-color: rgba(255, 255, 255, 0.08);
+        }
+        html[data-theme="dark"] .v-timeline-field-value {
+            color: #f8fafc;
+        }
+        html[data-theme="dark"] #compraHistDesc {
+            color: #f8fafc !important;
+        }
+        html[data-theme="dark"] #compraHistFornecedor {
+            color: #94a3b8 !important;
+        }
+        html[data-theme="dark"] .v-timeline-header {
+            border-bottom-color: rgba(255, 255, 255, 0.08);
+        }
+        [data-theme="green_pastel"] #compraHistoryModal .compra-history-dialog {
+            background: #ffffff;
+            color: #0f172a;
+            border: 1px solid rgba(45, 158, 107, 0.2);
+        }
+        [data-theme="green_pastel"] .v-timeline-marker {
+            background: #ffffff;
+        }
+        [data-theme="green_pastel"] .v-timeline-card {
+            background: #ffffff;
+            border-color: rgba(45, 158, 107, 0.18);
+        }
+        [data-theme="green_pastel"] .v-timeline-card.is-latest {
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.04) 0%, #ffffff 100%);
+            border-left: 4px solid #10b981;
+        }
+        [data-theme="green_pastel"] .v-timeline-card:hover {
+            border-color: rgba(45, 158, 107, 0.35);
+        }
+        [data-theme="green_pastel"] .v-timeline-details-grid {
+            background: rgba(45, 158, 107, 0.03);
+            border-color: rgba(45, 158, 107, 0.14);
+        }
+        @media (max-width: 768px) {
+            #compraHistoryModal {
+                padding: 0.5rem !important;
+            }
+            #compraHistoryModal .compra-history-dialog {
+                padding: 1.1rem 0.85rem !important;
+                max-height: 96vh !important;
+                border-radius: 12px !important;
+            }
+            .v-timeline {
+                padding-left: 2.2rem;
+            }
+            .v-timeline-marker {
+                left: -2.2rem;
+                width: 30px;
+                height: 30px;
+            }
+            .v-timeline::before {
+                left: 15px;
+            }
+        }
     </style>
     <script src="config.js"></script>
 </head>
@@ -1307,6 +1560,7 @@
                 <button class="sub-tab-btn" onclick="switchSubTab('custo')">Centros de Custo</button>
                 <button class="sub-tab-btn" onclick="switchSubTab('pagamento')">Formas de Pagamento</button>
                 <button class="sub-tab-btn" onclick="switchSubTab('especie')">Espécie de Nota</button>
+                <button class="sub-tab-btn" onclick="switchSubTab('servicos')">Serviços</button>
             </div>
             <div class="controls">
                 <div class="search-box" style="flex: 1; min-width: 250px;">
@@ -2326,8 +2580,67 @@
         </div>
     </div>
 
+    <!-- MODAL: HISTÓRICO DA NOTA (Linha do Tempo Vertical) -->
+    <div id="compraHistoryModal" class="modal-overlay">
+        <div class="modal-content compra-history-dialog"
+            style="max-width: 920px; width: 92vw; max-height: 90vh; display: flex; flex-direction: column; padding: 1.5rem; border-radius: 16px;">
+            <div class="modal-header"
+                style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; padding-bottom: 0.75rem; border-bottom: 1px solid rgba(45, 158, 107, 0.15);">
+                <div>
+                    <h2
+                        style="color: #10b981; font-size:1.25rem; font-weight:800; margin:0; display:flex; align-items:center; gap:0.5rem;">
+                        <i data-lucide="history" style="width:22px;"></i> Histórico da Nota
+                    </h2>
+                    <p style="font-size:0.75rem; color: #64748b; margin:3px 0 0 0;">Linha do tempo vertical com a trilha
+                        de auditoria completa (Compras e Financeiro)</p>
+                </div>
+                <button type="button" onclick="closeCompraHistoryModal()"
+                    style="background:none; border:none; color:#64748b; cursor:pointer; padding:0.4rem; border-radius:6px;"
+                    title="Fechar">
+                    <i data-lucide="x" style="width:20px;"></i>
+                </button>
+            </div>
+
+            <!-- Card Cabeçalho da Nota -->
+            <div id="compraHistHeaderCard"
+                style="background: rgba(16, 185, 129, 0.06); border: 1px solid rgba(16, 185, 129, 0.22); border-radius: 12px; padding: 0.85rem 1rem; margin-bottom: 1rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.6rem;">
+                <div style="flex: 1; min-width: 220px;">
+                    <div style="display:flex; align-items:center; gap:8px; margin-bottom: 3px; flex-wrap:wrap;">
+                        <span id="compraHistRefCode"
+                            style="font-weight:800; font-family:'JetBrains Mono'; color:#059669; font-size:0.95rem;">NF 0000</span>
+                        <span id="compraHistEspecieBadge"
+                            style="font-size:0.68rem; font-weight:800; background:rgba(2, 132, 199, 0.12); color:#0284c7; padding:1px 6px; border-radius:4px;">NOTA FISCAL</span>
+                    </div>
+                    <div id="compraHistDesc" style="font-size:0.85rem; font-weight:700; color:#0f172a;">Itens da nota</div>
+                    <div id="compraHistFornecedor" style="font-size:0.78rem; color:#475569;">Fornecedor</div>
+                </div>
+                <div style="text-align:right;">
+                    <div id="compraHistValor" style="font-weight:800; font-size:1.15rem; color:#10b981;">R$ 0,00</div>
+                    <span id="compraHistStatusBadge"
+                        style="display:inline-block; margin-top:3px; font-size:0.68rem; font-weight:800; padding:2px 8px; border-radius:6px; background:rgba(245, 158, 11, 0.15); color:#d97706;">PENDENTE</span>
+                </div>
+            </div>
+
+            <!-- Timeline de Atividades (Scrollável) -->
+            <div id="compraHistTimelineContainer"
+                style="flex: 1; min-height: 180px; max-height: 500px; overflow-y: auto; padding-right: 0.6rem; margin-bottom: 0.5rem;">
+                <!-- Renderizado dinamicamente -->
+            </div>
+
+            <div
+                style="display:flex; justify-content:space-between; align-items:center; margin-top:auto; border-top: 1px solid rgba(45, 158, 107, 0.15); padding-top: 0.85rem;">
+                <span style="font-size:0.72rem; color:#64748b;"><i data-lucide="shield-check"
+                        style="width:13px; height:13px; vertical-align:middle;"></i> Auditoria sincronizada (Compras + Financeiro)</span>
+                <button type="button" onclick="closeCompraHistoryModal()"
+                    style="background:#10b981; color:white; border:none; border-radius:8px; padding:0.6rem 1.6rem; font-weight:800; cursor:pointer; font-size:0.85rem; transition: background 0.2s;"
+                    onmouseover="this.style.background='#059669'"
+                    onmouseout="this.style.background='#10b981'">Fechar</button>
+            </div>
+        </div>
+    </div>
+
     <!-- SCRIPTS -->
-    <script src="compras.js?v=20261113_fix_servico_dropdown_alignment"></script>
+    <script src="compras.js?v=20261201_historico_notas_compras"></script>
     <script src="orb_menu.js?v=20260901_06"></script>
     <script>
         if (typeof lucide !== 'undefined') lucide.createIcons();

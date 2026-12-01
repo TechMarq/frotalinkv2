@@ -2105,7 +2105,7 @@
             </div>
 
             <div class="intelligent-filter-bar"
-                style="margin-bottom: 1.5rem; padding: 0.8rem 1rem; background: var(--bg-card, rgba(255, 255, 255, 0.92)); border-radius: 12px; border: 1px solid var(--border-card, rgba(45, 158, 107, 0.15)); display: flex; gap: 0.8rem; flex-wrap: nowrap; align-items: center; overflow-x: auto; box-shadow: 0 2px 12px rgba(45, 158, 107, 0.06);">
+                style="margin-bottom: 1.5rem; padding: 0.8rem 1rem; background: var(--bg-card, rgba(255, 255, 255, 0.92)); border-radius: 12px; border: 1px solid var(--border-card, rgba(45, 158, 107, 0.15)); display: flex; gap: 0.8rem; flex-wrap: wrap; align-items: center; overflow-x: visible; row-gap: 0.6rem; box-shadow: 0 2px 12px rgba(45, 158, 107, 0.06);">
                 <div
                     style="display: flex; align-items: center; gap: 0.5rem; color: var(--primary); font-weight: 700; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; flex-shrink: 0;">
                     <i data-lucide="filter" style="width: 14px;"></i> Período
@@ -2124,6 +2124,7 @@
                         <option value="30" selected>Últimos 30 dias</option>
                         <option value="current_month">Mês Atual</option>
                         <option value="last_month">Mês Anterior</option>
+                        <option value="specific_month">Mês Específico</option>
                         <option value="km_2500">Últimos 2.500 km</option>
                         <option value="km_5000">Últimos 5.000 km</option>
                         <option value="km_10000">Últimos 10.000 km</option>
@@ -2131,17 +2132,27 @@
                     </select>
                 </div>
 
+                <div id="comp_specific_month_range"
+                    style="display: none; gap: 0.5rem; align-items: center; flex-shrink: 0;">
+                    <div class="form-group" style="margin: 0; min-width: 155px;">
+                        <input type="month" id="comp_filter_month" class="input-modern"
+                            style="width: 100%; height: 38px; font-size: 0.8rem; background: var(--bg-card, #ffffff); color: var(--text-main); border: 1px solid var(--border-card, rgba(45, 158, 107, 0.2)); border-radius: 8px; padding: 0 0.5rem;"
+                            onchange="handleCompSpecificMonthChange(this.value)"
+                            onclick="if(this.showPicker) this.showPicker()">
+                    </div>
+                </div>
+
                 <div id="comp_custom_date_range"
                     style="display: none; gap: 0.6rem; align-items: center; flex-wrap: nowrap; flex-shrink: 0;">
                     <div class="form-group" style="margin: 0; min-width: 110px;">
                         <input type="date" id="comp_filter_start" class="input-modern"
                             style="width: 100%; height: 38px; font-size: 0.8rem; background: var(--bg-card, #ffffff); color: var(--text-main); border: 1px solid var(--border-card, rgba(45, 158, 107, 0.2)); border-radius: 8px; padding: 0 0.4rem;"
-                            onchange="updateComparativo()">
+                            onchange="handleCompCustomDateChange()">
                     </div>
                     <div class="form-group" style="margin: 0; min-width: 110px;">
                         <input type="date" id="comp_filter_end" class="input-modern"
                             style="width: 100%; height: 38px; font-size: 0.8rem; background: var(--bg-card, #ffffff); color: var(--text-main); border: 1px solid var(--border-card, rgba(45, 158, 107, 0.2)); border-radius: 8px; padding: 0 0.4rem;"
-                            onchange="updateComparativo()">
+                            onchange="handleCompCustomDateChange()">
                     </div>
                 </div>
 
@@ -2347,9 +2358,9 @@
 
                 <!-- Filtros Inteligentes -->
                 <div class="quick-filters" id="quickFiltersBar"
-                    style="margin-top: 1rem; margin-bottom: 1.2rem; display: flex; gap: 0.8rem; flex-wrap: nowrap; align-items: center; overflow-x: auto; scrollbar-width: none;">
+                    style="margin-top: 1rem; margin-bottom: 1.2rem; display: flex; gap: 0.8rem; flex-wrap: wrap; align-items: flex-end; overflow-x: visible; row-gap: 0.75rem;">
                     <div
-                        style="display: flex; align-items: center; gap: 0.5rem; color: var(--primary); font-weight: 700; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; flex-shrink: 0; border-right: 1px solid rgba(255,255,255,0.1); padding-right: 1rem;">
+                        style="display: flex; align-items: center; gap: 0.5rem; color: var(--primary); font-weight: 700; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; flex-shrink: 0; border-right: 1px solid rgba(255,255,255,0.1); padding-right: 1rem; height: 38px;">
                         <i data-lucide="filter" style="width: 14px;"></i> Filtros
                     </div>
 
@@ -2388,7 +2399,7 @@
                             <option value="">Todos os Tipos</option>
                         </select>
                     </div>
-                    <div class="filter-group" style="min-width: 130px; flex: 1;">
+                    <div class="filter-group" style="min-width: 145px; flex: 1;">
                         <label>Período</label>
                         <select id="fuel_filter_periodo" class="filter-select"
                             onchange="handlePeriodChange(this.value)">
@@ -2396,17 +2407,27 @@
                             <option value="7">Últimos 7 dias</option>
                             <option value="15">Últimos 15 dias</option>
                             <option value="last_month">Mês Anterior</option>
+                            <option value="specific_month">Mês Específico</option>
                             <option value="custom">Personalizado</option>
                         </select>
                     </div>
+                    <div id="specific_month_range"
+                        style="display: none; gap: 0.4rem; align-items: flex-end; flex-shrink: 0;">
+                        <div class="filter-group" style="min-width: 155px;">
+                            <label>Mês</label>
+                            <input type="month" id="fuel_filter_month" class="filter-select"
+                                onchange="handleSpecificMonthChange(this.value)"
+                                onclick="if(this.showPicker) this.showPicker()">
+                        </div>
+                    </div>
                     <div id="custom_date_range"
-                        style="display: none; gap: 0.4rem; align-items: center; flex-shrink: 0;">
-                        <div class="filter-group" style="min-width: 110px;">
+                        style="display: none; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap; flex-shrink: 0;">
+                        <div class="filter-group" style="min-width: 135px;">
                             <label>Início</label>
                             <input type="date" id="fuel_filter_start" class="filter-select"
                                 onchange="handleDateChange()">
                         </div>
-                        <div class="filter-group" style="min-width: 110px;">
+                        <div class="filter-group" style="min-width: 135px;">
                             <label>Fim</label>
                             <input type="date" id="fuel_filter_end" class="filter-select"
                                 onchange="handleDateChange()">
@@ -2629,13 +2650,17 @@
         <div id="importsSection" class="dashboard-container">
             <div class="data-header">
                 <h2>Histórico de Importações</h2>
-                <div style="display: flex; gap: 0.8rem; align-items: center;">
+                <div style="display: flex; gap: 0.8rem; align-items: center; flex-wrap: wrap;">
                     <div class="search-box" style="width: 300px;">
                         <i data-lucide="search"
                             style="position: absolute; left: 1rem; top: 50%; transform: translateY(-50%); color: var(--text-muted); width: 18px;"></i>
                         <input type="text" id="importSearch" placeholder="Pesquisar por ID ou arquivo..."
                             oninput="renderImportsTable()" style="padding-left: 2.8rem;">
                     </div>
+                    <button class="btn-icon" onclick="downloadFuelTemplate()"
+                        style="background: rgba(16, 185, 129, 0.1); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.25); height: 38px; font-size: 0.78rem; font-weight: 600; padding: 0 1rem; border-radius: 8px; display: flex; align-items: center; gap: 0.45rem; cursor: pointer;">
+                        <i data-lucide="download" style="width: 15px;"></i> Modelo
+                    </button>
                     <button class="btn-import" onclick="triggerFuelImport()" data-perm="abastecimento_importacoes:add"
                         style="padding: 0.6rem 1.2rem; background: var(--primary); color: white; border: none; border-radius: 8px; font-weight: 600; display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
                         <i data-lucide="plus"></i> Nova Importação
@@ -2834,7 +2859,7 @@
             </button>
         </nav>
 
-        <script src="abastecimento.js?v=20260904_01"></script>
+        <script src="abastecimento.js?v=20261201_alertas_mes_filtros_modelo"></script>
         <script src="orb_menu.js?v=20260904_01"></script>
         <script>
             function switchTab(tabId) {

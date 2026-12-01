@@ -219,6 +219,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     else if (activeModal.id === 'fornecedorModal') closeFornecedorModal();
                     else if (activeModal.id === 'custoModal') closeCustoModal();
                     else if (activeModal.id === 'genericModal') closeGenericModal();
+                    else if (activeModal.id === 'compraHistoryModal') closeCompraHistoryModal();
                 }
             }
 
@@ -1081,7 +1082,7 @@ async function handleSaveGeneric(e) {
         alert(`Você não tem permissão para ${isEditing ? 'editar' : 'cadastrar'} neste painel.`);
         return;
     }
-    const tab = document.getElementById('genericEditTab').value; // 'pagamento' ou 'especie'
+    const tab = document.getElementById('genericEditTab').value; // 'pagamento', 'especie' ou 'servicos'
     const nome = document.getElementById('genericInputNome').value.trim();
 
     if (!nome) return;
@@ -1094,12 +1095,22 @@ async function handleSaveGeneric(e) {
     } else if (tab === 'especie') {
         table = 'especies_nota';
         configKey = 'especiesNota';
+    } else if (tab === 'servicos') {
+        table = 'manutencao_servicos';
+        const dup = (window.manutencaoServicos || []).find(s =>
+            (s.descricao || '').trim().toUpperCase() === nome.toUpperCase() &&
+            (!isEditing || String(s.id) !== String(id))
+        );
+        if (dup) {
+            alert(`O serviço "${dup.descricao}" já está cadastrado!`);
+            return;
+        }
     }
 
     if (supabaseClient && table) {
         try {
             const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-            const data = { nome: nome };
+            const data = tab === 'servicos' ? { descricao: nome } : { nome: nome };
             
             const { data: saved, error } = (id && isUuid)
                 ? await supabaseClient.from(table).update(data).eq('id', id).select().single()
@@ -1107,13 +1118,41 @@ async function handleSaveGeneric(e) {
 
             if (error) throw error;
 
-            if (id && isUuid) {
-                const idx = config[configKey].findIndex(x => x.id == id);
-                if (idx !== -1) config[configKey][idx] = saved;
+            if (tab === 'servicos') {
+                if (!Array.isArray(window.manutencaoServicos)) window.manutencaoServicos = [];
+                if (id && isUuid) {
+                    const idx = window.manutencaoServicos.findIndex(x => String(x.id) === String(id));
+                    if (idx !== -1) window.manutencaoServicos[idx] = saved;
+                    else window.manutencaoServicos.push(saved);
+                } else {
+                    window.manutencaoServicos.push(saved);
+                }
+                window.manutencaoServicos.sort((a, b) => (a.descricao || '').localeCompare(b.descricao || '', 'pt-BR'));
+
+                if (!isEditing && window._pendingServicoRow) {
+                    const row = window._pendingServicoRow;
+                    const descInput = row.querySelector('.item-servico-desc');
+                    const idInput = row.querySelector('.item-servico-id');
+                    if (descInput) {
+                        descInput.value = saved.descricao || nome;
+                        descInput.dataset.servicoId = saved.id;
+                    }
+                    if (idInput) idInput.value = saved.id;
+                    if (typeof window.checkSimilarRecentItem === 'function') {
+                        window.checkSimilarRecentItem(row);
+                    }
+                    window._pendingServicoRow = null;
+                }
+                alert('Serviço salvo com sucesso!');
             } else {
-                config[configKey].push(saved);
+                if (id && isUuid) {
+                    const idx = config[configKey].findIndex(x => x.id == id);
+                    if (idx !== -1) config[configKey][idx] = saved;
+                } else {
+                    config[configKey].push(saved);
+                }
+                alert(`${tab === 'pagamento' ? 'Forma de Pagamento' : 'Espécie'} salva com sucesso!`);
             }
-            alert(`${tab === 'pagamento' ? 'Forma de Pagamento' : 'Espécie'} salva com sucesso!`);
         } catch (err) {
             console.error("Erro ao salvar no Supabase:", err);
             alert("Erro ao salvar: " + err.message);
@@ -1123,7 +1162,9 @@ async function handleSaveGeneric(e) {
 
     updateDropdowns();
     document.getElementById('genericModal').classList.remove('active');
-    renderGenericTab(tab);
+    if (currentSubTab === tab) {
+        renderGenericTab(tab);
+    }
 }
 
 
@@ -1181,22 +1222,82 @@ function renderGenericTab(tab) {
 
     let data = [];
     let title = "";
-    let extraCol = "";
+    let colsDefs = [];
+
+    let savedWidths = {};
+    try {
+        savedWidths = JSON.parse(localStorage.getItem('generic_' + tab + '_col_widths') || '{}');
+    } catch (e) {}
 
     if (tab === 'fornecedores') { 
         data = config.fornecedores; 
         title = "Fornecedor"; 
-        extraCol = "<th style=\"width:130px;\">Documento</th><th style=\"width:150px;\">Plano de Contas</th><th style=\"width:120px;\">Cidade</th>";
+        colsDefs = [
+            { key: 'id', label: 'ID', width: '65px' },
+            { key: 'nome', label: 'Nome / Razão Social', width: '220px' },
+            { key: 'doc', label: 'Documento', width: '130px' },
+            { key: 'plano', label: 'Plano de Contas', width: '150px' },
+            { key: 'cidade', label: 'Cidade', width: '120px' },
+            { key: 'actions', label: 'Ações', width: '75px', align: 'right' }
+        ];
     }
     else if (tab === 'custo') { 
         data = config.centrosCusto; 
         title = "Centro de Custo"; 
-        extraCol = "<th style=\"width:90px;\">Código</th>";
+        colsDefs = [
+            { key: 'id', label: 'ID', width: '65px' },
+            { key: 'nome', label: 'Nome / Descrição', width: '240px' },
+            { key: 'cod', label: 'Código', width: '90px' },
+            { key: 'actions', label: 'Ações', width: '75px', align: 'right' }
+        ];
     }
-    else if (tab === 'pagamento') { data = config.tiposPgto; title = "Forma de Pagamento"; }
-    else if (tab === 'especie') { data = config.especiesNota || []; title = "Espécie de Nota"; }
+    else if (tab === 'pagamento') { 
+        data = config.tiposPgto; 
+        title = "Forma de Pagamento"; 
+        colsDefs = [
+            { key: 'id', label: 'ID', width: '65px' },
+            { key: 'nome', label: 'Forma de Pagamento', width: '260px' },
+            { key: 'actions', label: 'Ações', width: '75px', align: 'right' }
+        ];
+    }
+    else if (tab === 'especie') { 
+        data = config.especiesNota || []; 
+        title = "Espécie de Nota"; 
+        colsDefs = [
+            { key: 'id', label: 'ID', width: '65px' },
+            { key: 'nome', label: 'Espécie de Nota', width: '260px' },
+            { key: 'actions', label: 'Ações', width: '75px', align: 'right' }
+        ];
+    }
+    else if (tab === 'servicos') {
+        if ((!window.manutencaoServicos || window.manutencaoServicos.length === 0) && supabaseClient && !window._servicosGenericFetched) {
+            window._servicosGenericFetched = true;
+            supabaseClient.from('manutencao_servicos').select('id, descricao').order('descricao')
+                .then(({ data: sv }) => {
+                    if (sv && sv.length > 0) {
+                        window.manutencaoServicos = sv;
+                        if (currentSubTab === 'servicos') renderGenericTab('servicos');
+                    }
+                });
+        }
+        data = (window.manutencaoServicos || []).map(s => ({ id: s.id, nome: s.descricao || '' }));
+        title = "Serviço";
+        colsDefs = [
+            { key: 'nome', label: 'Descrição do Serviço', width: '380px' },
+            { key: 'actions', label: 'Ações', width: '75px', align: 'right' }
+        ];
+    }
 
-    thead.innerHTML = `<tr><th style="width:65px;">ID</th><th>Nome / Descrição</th>${extraCol}<th style="width:75px; text-align:right;">Ações</th></tr>`;
+    thead.innerHTML = `<tr>${colsDefs.map(c => {
+        const alignStyle = c.align === 'right' ? 'text-align:right;' : '';
+        const justify = c.align === 'right' ? 'flex-end' : 'flex-start';
+        const effectiveWidth = savedWidths[c.key] ? (savedWidths[c.key] + 'px') : c.width;
+        return `<th data-col-key="${c.key}" style="width:${effectiveWidth}; min-width:${effectiveWidth}; ${alignStyle}">
+            <div style="display:flex; align-items:center; justify-content:${justify}; overflow:hidden; text-overflow:ellipsis;">
+                <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${c.label}</span>
+            </div>
+        </th>`;
+    }).join('')}</tr>`;
 
     const search = document.getElementById('genericSearch').value.toLowerCase();
     const filtered = data.filter(d => (d.nome || '').toLowerCase().includes(search));
@@ -1205,7 +1306,9 @@ function renderGenericTab(tab) {
     document.getElementById('btnGenericAdd').innerHTML = `<i data-lucide="plus"></i> Cadastrar ${title}`;
 
     list.innerHTML = filtered.map(d => {
-        let cells = `<td data-label="ID" style="white-space:nowrap;"><span style="font-family:'JetBrains Mono'; font-weight:700; font-size:0.72rem; color:var(--text-muted);">#${d.id}</span></td><td data-label="Nome / Descrição" style="font-weight:700; font-size:0.74rem;">${(d.parentId ? '<span style="color:var(--text-muted); font-size:0.75rem; margin-right:0.3rem;">↳</span>' : '') + d.nome}</td>`;
+        let cells = tab === 'servicos'
+            ? `<td data-label="Descrição do Serviço" style="font-weight:700; font-size:0.74rem;">${d.nome}</td>`
+            : `<td data-label="ID" style="white-space:nowrap;"><span style="font-family:'JetBrains Mono'; font-weight:700; font-size:0.72rem; color:var(--text-muted);">#${d.id}</span></td><td data-label="Nome / Descrição" style="font-weight:700; font-size:0.74rem;">${(d.parentId ? '<span style="color:var(--text-muted); font-size:0.75rem; margin-right:0.3rem;">↳</span>' : '') + d.nome}</td>`;
         if (tab === 'fornecedores') {
             let planoLabel = '<span style="color:var(--text-muted); font-size:0.70rem;">Sem vínculo</span>';
             if (d.plano_contas_id && config.categorias) {
@@ -1218,18 +1321,21 @@ function renderGenericTab(tab) {
         } else if (tab === 'custo') {
             cells += `<td data-label="Código" style="white-space:nowrap;"><span class="cod-badge" style="font-size:0.68rem; padding:1px 6px;">${d.cod || '-'}</span></td>`;
         }
+        const safeNome = String(d.nome || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
         return `
             <tr>
                 ${cells}
                 <td data-label="Ações" style="text-align:right; white-space:nowrap;">
                     <div class="table-actions" style="display:flex; gap:0.35rem; justify-content: flex-end;">
-                        <button class="action-btn-mini" onclick="editGeneric('${tab}', '${d.id}', '${d.nome}')" data-perm="compras_cadastros:edit" title="Editar" style="background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); color:var(--text-muted); border-radius:6px; cursor:pointer; width:24px; height:24px; display:inline-flex; align-items:center; justify-content:center;"><i data-lucide="edit-2" style="width:12px; height:12px;"></i></button>
+                        <button class="action-btn-mini" onclick="editGeneric('${tab}', '${d.id}', '${safeNome}')" data-perm="compras_cadastros:edit" title="Editar" style="background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); color:var(--text-muted); border-radius:6px; cursor:pointer; width:24px; height:24px; display:inline-flex; align-items:center; justify-content:center;"><i data-lucide="edit-2" style="width:12px; height:12px;"></i></button>
                         <button class="action-btn-mini" onclick="deleteGeneric('${tab}', '${d.id}')" data-perm="compras_cadastros:delete" title="Excluir" style="background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.2); color:#ef4444; border-radius:6px; cursor:pointer; width:24px; height:24px; display:inline-flex; align-items:center; justify-content:center;"><i data-lucide="trash-2" style="width:12px; height:12px;"></i></button>
                     </div>
                 </td>
             </tr>`;
     }).join('');
     if (window.lucide) lucide.createIcons();
+    const tableEl = thead.closest('table');
+    if (tableEl) makeTableResizable(tableEl, 'generic_' + tab + '_col_widths');
 }
 
 // ... Rest of common logic (editGeneric, deleteGeneric, saveConfig, loadColConfig, saveColConfig, toggleColPanel, renderColPanel, toggleColVisibility, resetColumns, Drag & Drop)
@@ -1238,7 +1344,8 @@ window.editGeneric = (tab, id, oldName) => {
     if (tab === 'fornecedores') { openFornecedorModal(id); return; }
     if (tab === 'custo') { openCustoModal(id); return; }
     
-    // Para outros (ex: pagamento, especie), usamos o modal genérico
+    window._pendingServicoRow = null;
+    // Para outros (ex: pagamento, especie, servicos), usamos o modal genérico
     const modal = document.getElementById('genericModal');
     document.getElementById('genericEditId').value = id;
     document.getElementById('genericEditTab').value = tab;
@@ -1247,6 +1354,7 @@ window.editGeneric = (tab, id, oldName) => {
     let title = 'Item';
     if (tab === 'pagamento') title = 'Forma de Pagamento';
     else if (tab === 'especie') title = 'Espécie de Nota';
+    else if (tab === 'servicos') title = 'Serviço';
     
     document.getElementById('genericModalTitle').innerText = 'Editar ' + title;
     document.getElementById('genericSaveBtn').innerText = 'SALVAR ' + title.toUpperCase();
@@ -1269,6 +1377,7 @@ window.deleteGeneric = async (tab, id) => {
             else if (tab === 'custo') table = 'centros_custo';
             else if (tab === 'pagamento') table = 'formas_pagamento';
             else if (tab === 'especie') table = 'especies_nota';
+            else if (tab === 'servicos') table = 'manutencao_servicos';
 
             if (table) {
                 const { error } = await supabaseClient.from(table).delete().eq('id', id);
@@ -1283,6 +1392,8 @@ window.deleteGeneric = async (tab, id) => {
                             detail = "Existem ITENS DE NOTA vinculados a este centro de custo.";
                         } else if (error.message.includes("forma_pagamento_id_fkey")) {
                             detail = "Existem COMPRAS vinculadas a esta forma de pagamento.";
+                        } else if (tab === 'servicos') {
+                            detail = "Existem manutenções ou itens vinculados a este serviço.";
                         }
                         
                         alert(`⚠️ Atenção: Não é possível excluir este item.\n\n${detail}\n\nRemova os vínculos antes de tentar excluir novamente.`);
@@ -1304,6 +1415,7 @@ window.deleteGeneric = async (tab, id) => {
     else if (tab === 'custo') config.centrosCusto = config.centrosCusto.filter(x => x.id != id);
     else if (tab === 'pagamento') config.tiposPgto = config.tiposPgto.filter(x => x.id != id);
     else if (tab === 'especie') config.especiesNota = (config.especiesNota || []).filter(x => x.id != id);
+    else if (tab === 'servicos') window.manutencaoServicos = (window.manutencaoServicos || []).filter(x => String(x.id) !== String(id));
     
     updateDropdowns();
     renderGenericTab(tab);
@@ -1344,7 +1456,20 @@ window.toggleColVisibility = (tab, idx) => {
 };
 
 window.resetColumns = (tab) => {
-    if (confirm('Restaurar visualização?')) { location.reload(); }
+    if (confirm('Restaurar visualização e larguras padrão das colunas?')) {
+        const storageMap = {
+            compras: 'compras_col_widths',
+            vales: 'vales_col_widths',
+            integracao: 'integracao_col_widths',
+            generic: 'generic_col_widths'
+        };
+        const key = storageMap[tab] || `${tab}_col_widths`;
+        localStorage.removeItem(key);
+        if (tab === 'generic') {
+            ['fornecedores', 'custo', 'pagamento', 'especie', 'servicos'].forEach(s => localStorage.removeItem('generic_' + s + '_col_widths'));
+        }
+        location.reload();
+    }
 };
 
 let dragSrcIdx = null;
@@ -2263,6 +2388,9 @@ function addItemRow(data = {}, shouldFocus = true, itemIndex = null) {
                     <button type="button" class="btn-plus" onclick="refreshInventoryProducts(this)" title="Recarregar produtos"><i data-lucide="refresh-cw" style="width:14px;"></i></button>
                     <button type="button" class="btn-plus" onclick="window.open('estoque.html')" title="Cadastrar novo produto"><i data-lucide="external-link" style="width:14px;"></i></button>
                 </div>
+                <div class="servico-actions-group" style="display:${data.tipo === 'servico' ? 'flex' : 'none'}; gap:0.3rem;">
+                    <button type="button" class="btn-plus" onclick="quickAdd('servicos', this)" title="Cadastrar novo serviço"><i data-lucide="plus" style="width:14px;"></i></button>
+                </div>
             </div>
             <input type="number" class="item-qtd compra-input" placeholder="QTD" value="${data.quantidade || ''}" oninput="updateRowTotal(this)" style="text-align:center">
             <input type="number" class="item-unit compra-input" placeholder="VALOR UNIT." step="0.01" value="${data.valorUnitario || ''}" oninput="updateRowTotal(this)">
@@ -2458,6 +2586,7 @@ window.setItemType = (btn, type) => {
     const pecaGroup = row.querySelector('.peca-input-group');
     const servGroup = row.querySelector('.servico-input-group');
     const prodActions = row.querySelector('.product-actions-group');
+    const servActions = row.querySelector('.servico-actions-group');
     const estWrapper = row.querySelector('.estoque-toggle-wrapper');
     const vdaWrapper = row.querySelector('.item-venda-section');
     const stockToggle = row.querySelector('.stock-toggle');
@@ -2478,6 +2607,7 @@ window.setItemType = (btn, type) => {
         pecaGroup.style.display = 'block';
         servGroup.style.display = 'none';
         prodActions.style.display = 'flex';
+        if (servActions) servActions.style.display = 'none';
         estWrapper.style.display = 'flex';
         
         // Restore stock toggle state logic
@@ -2501,6 +2631,7 @@ window.setItemType = (btn, type) => {
         pecaGroup.style.display = 'none';
         servGroup.style.display = 'block';
         prodActions.style.display = 'none';
+        if (servActions) servActions.style.display = 'flex';
         estWrapper.style.display = 'none';
         vdaWrapper.style.display = 'none';
         vinculoSection.style.display = 'flex'; // Services always need a link
@@ -3672,6 +3803,14 @@ async function handleSaveCompra(e) {
 
         const activeUserName = getCurrentUserDisplayName();
         const existingCompra = editId ? compras.find(x => x.id == editId) : null;
+        const prevCompraSnapshot = existingCompra ? {
+            numeroNota: existingCompra.numeroNota || existingCompra.numero_nota || '',
+            data: existingCompra.data || existingCompra.data_emissao || '',
+            fornecedorId: existingCompra.fornecedorId || existingCompra.fornecedor_id || '',
+            valorTotal: parseFloat(existingCompra.valorTotal ?? existingCompra.valor_total ?? 0),
+            itensCount: (existingCompra.items || existingCompra.itens || []).length,
+            qtdParcelas: parseInt(existingCompra.qtdParcelas ?? existingCompra.qtd_parcelas ?? 1)
+        } : null;
         const oldExistingItems = existingCompra ? (existingCompra.items || existingCompra.itens || []) : [];
         const hasLinkedStock = oldExistingItems.some(it => (it.estoque === true || it.estoque === 'true') && it.produtoId);
 
@@ -4303,6 +4442,42 @@ async function handleSaveCompra(e) {
             alert("✅ Compra e manutenção sincronizadas com sucesso!");
         }
 
+        if (typeof window.registrarLog === 'function') {
+            const savedId = String(compraData.id || '');
+            const fornNomeLog = (config.fornecedores.find(f => f.id == compraData.fornecedorId) || {}).nome || 'Fornecedor';
+            const itemsCount = (compraData.itens || []).length;
+            const parcCount = compraData.financeiro ? (compraData.qtdParcelas || 1) : 1;
+            const valLog = parseFloat(compraData.valorTotal || 0).toFixed(2);
+            if (!isEditing) {
+                window.registrarLog('compras', 'INCLUSÃO', `DETALHE: [ID: ${savedId}] [NF: ${compraData.numeroNota || 'S/N'}] Lançou nota fiscal - Fornecedor: ${fornNomeLog} | Valor: R$ ${valLog} | Itens: ${itemsCount} | Parcelas: ${parcCount}`);
+            } else {
+                const diffs = [];
+                if (prevCompraSnapshot) {
+                    if (String(prevCompraSnapshot.numeroNota) !== String(compraData.numeroNota)) {
+                        diffs.push(`Nº Nota: ${prevCompraSnapshot.numeroNota || 'S/N'} -> ${compraData.numeroNota || 'S/N'}`);
+                    }
+                    if (String(prevCompraSnapshot.data) !== String(compraData.data)) {
+                        diffs.push(`Emissão: ${formatDateBR(prevCompraSnapshot.data)} -> ${formatDateBR(compraData.data)}`);
+                    }
+                    if (String(prevCompraSnapshot.fornecedorId) !== String(compraData.fornecedorId)) {
+                        const prevForn = (config.fornecedores.find(f => f.id == prevCompraSnapshot.fornecedorId) || {}).nome || 'N/I';
+                        diffs.push(`Fornecedor: ${prevForn} -> ${fornNomeLog}`);
+                    }
+                    if (Math.abs(prevCompraSnapshot.valorTotal - parseFloat(compraData.valorTotal || 0)) > 0.01) {
+                        diffs.push(`Valor: R$ ${prevCompraSnapshot.valorTotal.toFixed(2)} -> R$ ${valLog}`);
+                    }
+                    if (prevCompraSnapshot.itensCount !== itemsCount) {
+                        diffs.push(`Itens: ${prevCompraSnapshot.itensCount} -> ${itemsCount}`);
+                    }
+                    if (prevCompraSnapshot.qtdParcelas !== parcCount) {
+                        diffs.push(`Parcelas: ${prevCompraSnapshot.qtdParcelas}x -> ${parcCount}x`);
+                    }
+                }
+                const diffsText = diffs.length > 0 ? diffs.join(' | ') : 'Atualizou dados/itens da nota';
+                window.registrarLog('compras', 'ALTERAÇÃO', `DETALHE: [ID: ${savedId}] [NF: ${compraData.numeroNota || 'S/N'}] Alterou nota fiscal - ${diffsText} (Fornecedor: ${fornNomeLog} | Valor: R$ ${valLog})`);
+            }
+        }
+
         console.log("✅ FIM DO PROCESSO!");
         closeCompraModal();
         renderCompras();
@@ -4424,17 +4599,17 @@ async function rollbackMaintenance(compra) {
     return true;
 }
 
+window._isTableResizing = false;
+window._justFinishedResizing = false;
+
 function makeTableResizable(tableId, storageKey) {
-    const table = typeof tableId === 'string' ? document.getElementById(tableId) : tableId;
+    const el = typeof tableId === 'string' ? document.getElementById(tableId) : tableId;
+    if (!el) return;
+
+    const table = el.tagName === 'TABLE' ? el : (el.closest('table') || el.parentElement?.closest('table'));
     if (!table) return;
 
-    let thead = table.querySelector('thead');
-    if (!thead && table.previousElementSibling && table.previousElementSibling.tagName === 'THEAD') {
-        thead = table.previousElementSibling;
-    }
-    if (!thead && table.parentElement) {
-        thead = table.parentElement.querySelector('thead');
-    }
+    const thead = table.querySelector('thead');
     if (!thead) return;
 
     const ths = thead.querySelectorAll('th');
@@ -4458,6 +4633,16 @@ function makeTableResizable(tableId, storageKey) {
             th.style.minWidth = savedWidths[colKey] + 'px';
         }
 
+        // Bloqueia qualquer clique no TH se o usuário estiver ou acabou de arrastar a coluna
+        th.addEventListener('click', (e) => {
+            if (window._isTableResizing || window._justFinishedResizing || e.target.classList.contains('th-resizer') || e.target.closest('.th-resizer')) {
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+                e.preventDefault();
+                return false;
+            }
+        }, true);
+
         const oldResizer = th.querySelector('.th-resizer');
         if (oldResizer) oldResizer.remove();
 
@@ -4465,16 +4650,30 @@ function makeTableResizable(tableId, storageKey) {
         resizer.className = 'th-resizer';
         th.appendChild(resizer);
 
+        // Bloqueia clique direto no elemento resizer
+        resizer.addEventListener('click', (e) => {
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+            e.preventDefault();
+            return false;
+        }, true);
+
         resizer.addEventListener('mousedown', (e) => {
             e.stopPropagation();
             e.preventDefault();
 
+            window._isTableResizing = true;
+            window._justFinishedResizing = true;
+
             resizer.classList.add('resizing');
+            document.body.style.cursor = 'col-resize';
+            document.body.style.userSelect = 'none';
+
             const startX = e.pageX;
             const startWidth = th.offsetWidth;
 
-            // Reset minWidth immediately on drag start so the column can shrink freely
-            th.style.minWidth = '20px';
+            // Permite encolher livremente durante o arraste
+            th.style.minWidth = '25px';
             th.style.maxWidth = 'none';
 
             const onMouseMove = (moveEvent) => {
@@ -4485,10 +4684,16 @@ function makeTableResizable(tableId, storageKey) {
                 th.style.minWidth = newWidth + 'px';
             };
 
-            const onMouseUp = () => {
+            const onMouseUp = (upEvent) => {
+                if (upEvent) {
+                    upEvent.preventDefault();
+                    upEvent.stopPropagation();
+                }
                 document.removeEventListener('mousemove', onMouseMove);
-                document.removeEventListener('mouseup', onMouseUp);
+                document.removeEventListener('mouseup', onMouseUp, true);
                 resizer.classList.remove('resizing');
+                document.body.style.cursor = '';
+                document.body.style.userSelect = '';
 
                 if (storageKey) {
                     try {
@@ -4497,30 +4702,44 @@ function makeTableResizable(tableId, storageKey) {
                         localStorage.setItem(storageKey, JSON.stringify(currentSaved));
                     } catch (err) {}
                 }
+
+                window._isTableResizing = false;
+                // Mantém a trava por 300ms para anular o evento 'click' gerado pelo browser no mouseup
+                setTimeout(() => {
+                    window._justFinishedResizing = false;
+                }, 300);
             };
 
             document.addEventListener('mousemove', onMouseMove);
-            document.addEventListener('mouseup', onMouseUp);
+            document.addEventListener('mouseup', onMouseUp, true);
         });
     });
 }
 
 function renderThead() {
-    const table = document.getElementById('comprasTable');
+    const tbody = document.getElementById('comprasTable');
+    if (!tbody) return;
+    const table = tbody.closest('table') || tbody.parentElement;
     if (!table) return;
-    const thead = table.previousElementSibling || table.parentElement.querySelector('thead');
+    const thead = table.querySelector('thead');
     if (!thead) return;
     const activeCols = COL_DEFS.compras.filter(c => c.visible);
 
+    let savedWidths = {};
+    try {
+        savedWidths = JSON.parse(localStorage.getItem('compras_col_widths') || '{}');
+    } catch (e) {}
+
     const defaultWidths = {
-        data: '78px',
-        numeroNota: '95px',
-        especie: '80px',
+        data: '80px',
+        numeroNota: '88px',
+        especie: '90px',
+        fornecedor: '220px',
         placa: '95px',
-        itens_count: '110px',
-        valorTotal: '95px',
-        pagamento: '125px',
-        centro: '110px',
+        itens_count: '220px',
+        valorTotal: '105px',
+        pagamento: '140px',
+        centro: '120px',
         actions: '75px'
     };
     
@@ -4542,21 +4761,24 @@ function renderThead() {
         const alignRight = c.key === 'valorTotal' || c.key === 'actions';
         const alignCenter = c.key === 'data';
         const justify = alignRight ? 'flex-end' : (alignCenter ? 'center' : 'flex-start');
-        const widthStyle = defaultWidths[c.key] ? `width: ${defaultWidths[c.key]};` : '';
+        
+        const effectiveWidth = savedWidths[c.key] ? (savedWidths[c.key] + 'px') : (defaultWidths[c.key] || '100px');
+        const widthStyle = `width: ${effectiveWidth}; min-width: ${effectiveWidth};`;
         const alignStyle = alignRight ? 'text-align: right;' : (alignCenter ? 'text-align: center;' : '');
         
         return `<th data-col-key="${c.key}" ${canSort ? `onclick="handleSort('${c.key}')"` : ''} style="cursor:${canSort ? 'pointer' : 'default'}; user-select:none; transition: all 0.2s; ${widthStyle} ${alignStyle}" class="${isCurrent ? 'active-sort' : ''}">
-            <div style="display:flex; align-items:center; gap:0.35rem; justify-content: ${justify};">
-                <span>${c.label}</span>
-                ${icon ? `<span class="sort-icon-wrapper" style="display:flex; align-items:center;">${icon}</span>` : ''}
+            <div style="display:flex; align-items:center; gap:0.35rem; justify-content: ${justify}; overflow: hidden; text-overflow: ellipsis;">
+                <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${c.label}</span>
+                ${icon ? `<span class="sort-icon-wrapper" style="display:flex; align-items:center; flex-shrink: 0;">${icon}</span>` : ''}
             </div>
         </th>`;
     }).join('')}</tr>`;
     if (window.lucide) lucide.createIcons();
-    makeTableResizable('comprasTable', 'compras_col_widths');
+    makeTableResizable(table, 'compras_col_widths');
 }
 
 window.handleSort = (key) => {
+    if (window._isTableResizing || window._justFinishedResizing) return;
     if (currentSort.key === key) {
         currentSort.dir = currentSort.dir === 'asc' ? 'desc' : 'asc';
     } else {
@@ -4847,6 +5069,7 @@ function renderCompras() {
                 const isIntegrada = c.integradoFinanceiro === true || c.integrado_financeiro === true;
                 return `<td data-label="Ações" style="text-align:right; white-space:nowrap;">
                     <div style="display:flex; gap:0.35rem; justify-content:flex-end;">
+                        <button class="action-btn-mini" onclick="showCompraHistory('${c.id}')" title="Histórico da Nota" style="background:rgba(16, 185, 129, 0.12); border:1px solid rgba(16, 185, 129, 0.25); color:#10b981; border-radius:6px; cursor:pointer; width:24px; height:24px; display:flex; align-items:center; justify-content:center;"><i data-lucide="history" style="width:12px; height:12px;"></i></button>
                         ${isIntegrada ? `
                             <button class="action-btn-mini" onclick="alert('⚠️ Esta nota fiscal já está integrada ao setor Financeiro e não pode ser alterada.\n\nPara modificá-la, o lançamento correspondente deve ser excluído no módulo Financeiro para que ela retorne.');" title="Nota integrada ao Financeiro (Bloqueada para alteração)" style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); color:#64748b; border-radius:6px; cursor:not-allowed; width:24px; height:24px; display:flex; align-items:center; justify-content:center;"><i data-lucide="lock" style="width:12px; height:12px;"></i></button>
                             <button class="action-btn-mini" onclick="alert('⚠️ Esta nota fiscal já está integrada ao setor Financeiro e não pode ser excluída.\n\nPara excluí-la, o lançamento correspondente deve ser excluído no módulo Financeiro para que ela retorne.');" title="Nota integrada ao Financeiro (Bloqueada para exclusão)" style="background:rgba(239,68,68,0.03); border:1px solid rgba(239,68,68,0.08); color:#64748b; border-radius:6px; cursor:not-allowed; width:24px; height:24px; display:flex; align-items:center; justify-content:center;"><i data-lucide="lock" style="width:12px; height:12px;"></i></button>
@@ -5472,23 +5695,37 @@ function renderChart(canvasId, chartKey, config) {
     charts[chartKey] = new Chart(canvas, config);
 }
 
-window.quickAdd = (type) => {
+window.quickAdd = (type, triggerBtn = null) => {
     if (type === 'fornecedores' || type === 'fornecedor') { openFornecedorModal(); return; }
     if (type === 'custo') { openCustoModal(); return; }
     
-    // Para outros (pagamento, especie), usamos o modal genérico
+    const normalizedTab = type === 'pgto' ? 'pagamento' : (type === 'servico' ? 'servicos' : type);
+    window._pendingServicoRow = (normalizedTab === 'servicos' && triggerBtn) ? triggerBtn.closest('.item-row') : null;
+
+    // Para outros (pagamento, especie, servicos), usamos o modal genérico
     const modal = document.getElementById('genericModal');
     document.getElementById('genericEditId').value = '';
-    document.getElementById('genericEditTab').value = type === 'pgto' ? 'pagamento' : type;
-    document.getElementById('genericInputNome').value = '';
+    document.getElementById('genericEditTab').value = normalizedTab;
+
+    const nomeInput = document.getElementById('genericInputNome');
+    if (nomeInput) {
+        if (normalizedTab === 'servicos' && window._pendingServicoRow) {
+            const currentDesc = window._pendingServicoRow.querySelector('.item-servico-desc')?.value?.trim() || '';
+            nomeInput.value = currentDesc;
+        } else {
+            nomeInput.value = '';
+        }
+    }
     
     let title = 'Item';
-    if (type === 'pagamento' || type === 'pgto') title = 'Forma de Pagamento';
-    else if (type === 'especie') title = 'Espécie de Nota';
+    if (normalizedTab === 'pagamento') title = 'Forma de Pagamento';
+    else if (normalizedTab === 'especie') title = 'Espécie de Nota';
+    else if (normalizedTab === 'servicos') title = 'Serviço';
     
     document.getElementById('genericModalTitle').innerText = 'Cadastrar ' + title;
     document.getElementById('genericSaveBtn').innerText = 'SALVAR ' + title.toUpperCase();
     modal.classList.add('active');
+    if (nomeInput) setTimeout(() => nomeInput.focus(), 50);
 };
 
 window.handleSearchInput = (el) => {
@@ -6162,19 +6399,38 @@ function getVencimentoCompra(comp) {
 }
 
 function renderIntegracaoThead() {
-    const thead = document.querySelector('#view-integracao table thead');
+    const tableEl = document.querySelector('#view-integracao table');
+    if (!tableEl) return;
+    const thead = tableEl.querySelector('thead');
     if (!thead) return;
+
+    let savedWidths = {};
+    try {
+        savedWidths = JSON.parse(localStorage.getItem('integracao_col_widths') || '{}');
+    } catch (e) {}
+
+    const defaultWidths = {
+        chk: '38px',
+        data_emissao: '82px',
+        data_vencimento: '82px',
+        numero_nota: '88px',
+        fornecedor: '230px',
+        forma_pagamento: '110px',
+        parcelado: '78px',
+        valor_total: '105px',
+        situacao: '140px'
+    };
 
     const cols = [
         { key: 'chk', label: `<input type="checkbox" id="chkAllIntegracao" onclick="toggleSelectAllIntegracao(this)">`, canSort: false, width: '38px', align: 'center' },
-        { key: 'data_emissao', label: 'Data Emissão', canSort: true, width: '78px', align: 'center' },
-        { key: 'data_vencimento', label: 'Vencimento', canSort: true, width: '78px', align: 'center' },
-        { key: 'numero_nota', label: 'Nº Nota', canSort: true, width: '85px' },
-        { key: 'fornecedor', label: 'Fornecedor', canSort: true },
-        { key: 'forma_pagamento', label: 'Forma Pgto', canSort: true, width: '100px' },
-        { key: 'parcelado', label: 'Parcelado?', canSort: true, width: '75px', align: 'center' },
-        { key: 'valor_total', label: 'Valor Total', canSort: true, width: '95px', align: 'right' },
-        { key: 'situacao', label: 'Situação / Origem', canSort: false, width: '135px' }
+        { key: 'data_emissao', label: 'Data Emissão', canSort: true, width: '82px', align: 'center' },
+        { key: 'data_vencimento', label: 'Vencimento', canSort: true, width: '82px', align: 'center' },
+        { key: 'numero_nota', label: 'Nº Nota', canSort: true, width: '88px' },
+        { key: 'fornecedor', label: 'Fornecedor', canSort: true, width: '230px' },
+        { key: 'forma_pagamento', label: 'Forma Pgto', canSort: true, width: '110px' },
+        { key: 'parcelado', label: 'Parcelado?', canSort: true, width: '78px', align: 'center' },
+        { key: 'valor_total', label: 'Valor Total', canSort: true, width: '105px', align: 'right' },
+        { key: 'situacao', label: 'Situação / Origem', canSort: false, width: '140px' }
     ];
 
     thead.innerHTML = `<tr>${cols.map(c => {
@@ -6192,24 +6448,26 @@ function renderIntegracaoThead() {
 
         const alignStyle = c.align === 'center' ? 'text-align:center;' : (c.align === 'right' ? 'text-align:right;' : '');
         const justify = c.align === 'center' ? 'center' : (c.align === 'right' ? 'flex-end' : 'flex-start');
-        const widthAttr = c.width ? `width: ${c.width};` : '';
+        
+        const effectiveWidth = savedWidths[c.key] ? (savedWidths[c.key] + 'px') : (defaultWidths[c.key] || c.width || '100px');
+        const widthAttr = `width: ${effectiveWidth}; min-width: ${effectiveWidth};`;
         const sortAttr = c.canSort ? `onclick="handleIntegracaoSort('${c.key}')" style="cursor:pointer; user-select:none; ${widthAttr} ${alignStyle}"` : `style="${widthAttr} ${alignStyle}"`;
         const classAttr = isCurrent ? 'class="active-sort"' : '';
 
         return `<th data-col-key="${c.key}" ${sortAttr} ${classAttr}>
-            <div style="display:flex; align-items:center; gap:0.35rem; justify-content: ${justify};">
-                <span>${c.label}</span>
-                ${icon ? `<span class="sort-icon-wrapper" style="display:flex; align-items:center;">${icon}</span>` : ''}
+            <div style="display:flex; align-items:center; gap:0.35rem; justify-content: ${justify}; overflow: hidden; text-overflow: ellipsis;">
+                <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${c.label}</span>
+                ${icon ? `<span class="sort-icon-wrapper" style="display:flex; align-items:center; flex-shrink: 0;">${icon}</span>` : ''}
             </div>
         </th>`;
     }).join('')}</tr>`;
 
     if (window.lucide) lucide.createIcons();
-    const tableEl = document.querySelector('#view-integracao table');
-    if (tableEl) makeTableResizable(tableEl, 'integracao_col_widths');
+    makeTableResizable(tableEl, 'integracao_col_widths');
 }
 
 window.handleIntegracaoSort = (key) => {
+    if (window._isTableResizing || window._justFinishedResizing) return;
     if (integracaoSort.key === key || (integracaoSort.key === 'data' && key === 'data_emissao')) {
         integracaoSort.dir = integracaoSort.dir === 'asc' ? 'desc' : 'asc';
     } else {
@@ -6649,6 +6907,10 @@ window.integrarAoFinanceiro = async () => {
                 localComp.retornoIntegracao = false;
                 localComp.motivo_retorno_integracao = null;
             }
+
+            if (typeof window.registrarLog === 'function') {
+                window.registrarLog('compras', 'INTEGRAÇÃO', `DETALHE: [ID: ${comp.id}] [NF: ${comp.numero_nota || 'S/N'}] Integrou nota ao módulo Financeiro - Fornecedor: ${fornecedorNome} | Valor: R$ ${parseFloat(comp.valor_total || 0).toFixed(2)}`);
+            }
             
             const isParcelado = comp.financeiro_parcelado || (comp.qtd_parcelas && comp.qtd_parcelas > 1);
             let vencimentoRaw = getVencimentoCompra(comp) || comp.data_vencimento || comp.data_emissao;
@@ -6744,6 +7006,10 @@ window.baixarSemIntegrar = async () => {
                 localComp.dataIntegracao = now;
                 localComp.baixado_sem_integrar = true;
                 localComp.baixadoSemIntegrar = true;
+            }
+
+            if (typeof window.registrarLog === 'function') {
+                window.registrarLog('compras', 'BAIXA DIRETA', `DETALHE: [ID: ${id}] [NF: ${localComp?.numeroNota || localComp?.numero_nota || 'S/N'}] Baixou nota diretamente como paga sem integrar ao Financeiro`);
             }
         }
         
@@ -7079,14 +7345,31 @@ let valesSelecionados = new Set();
 let valesSort = { key: 'data', dir: 'desc' };
 
 function renderValesThead() {
-    const thead = document.querySelector('#view-vales table thead');
+    const tableEl = document.querySelector('#view-vales table');
+    if (!tableEl) return;
+    const thead = tableEl.querySelector('thead');
     if (!thead) return;
+
+    let savedWidths = {};
+    try {
+        savedWidths = JSON.parse(localStorage.getItem('vales_col_widths') || '{}');
+    } catch (e) {}
+
+    const defaultWidths = {
+        chk: '38px',
+        data: '78px',
+        numeroNota: '95px',
+        fornecedor: '240px',
+        placa: '95px',
+        valorTotal: '95px',
+        situacao: '135px'
+    };
 
     const cols = [
         { key: 'chk', label: `<input type="checkbox" id="chkAllVales" onclick="toggleSelectAllVales(this)">`, canSort: false, width: '38px', align: 'center' },
         { key: 'data', label: 'Data', canSort: true, width: '78px', align: 'center' },
         { key: 'numeroNota', label: 'Nº Nota / Vale', canSort: true, width: '95px' },
-        { key: 'fornecedor', label: 'Fornecedor', canSort: true },
+        { key: 'fornecedor', label: 'Fornecedor', canSort: true, width: '240px' },
         { key: 'placa', label: 'Placa', canSort: true, width: '95px' },
         { key: 'valorTotal', label: 'Valor Vale', canSort: true, width: '95px', align: 'right' },
         { key: 'situacao', label: 'Faturamento / Situação', canSort: false, width: '135px' }
@@ -7107,22 +7390,26 @@ function renderValesThead() {
 
         const alignStyle = c.align === 'center' ? 'text-align:center;' : (c.align === 'right' ? 'text-align:right;' : '');
         const justify = c.align === 'center' ? 'center' : (c.align === 'right' ? 'flex-end' : 'flex-start');
-        const widthAttr = c.width ? `width: ${c.width};` : '';
+        
+        const effectiveWidth = savedWidths[c.key] ? (savedWidths[c.key] + 'px') : (defaultWidths[c.key] || c.width || '100px');
+        const widthAttr = `width: ${effectiveWidth}; min-width: ${effectiveWidth};`;
         const sortAttr = c.canSort ? `onclick="handleValesSort('${c.key}')" style="cursor:pointer; user-select:none; ${widthAttr} ${alignStyle}"` : `style="${widthAttr} ${alignStyle}"`;
         const classAttr = isCurrent ? 'class="active-sort"' : '';
 
-        return `<th ${sortAttr} ${classAttr}>
-            <div style="display:flex; align-items:center; gap:0.35rem; justify-content: ${justify};">
-                ${c.label}
-                ${icon ? `<span class="sort-icon-wrapper" style="display:flex; align-items:center;">${icon}</span>` : ''}
+        return `<th data-col-key="${c.key}" ${sortAttr} ${classAttr}>
+            <div style="display:flex; align-items:center; gap:0.35rem; justify-content: ${justify}; overflow: hidden; text-overflow: ellipsis;">
+                <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${c.label}</span>
+                ${icon ? `<span class="sort-icon-wrapper" style="display:flex; align-items:center; flex-shrink: 0;">${icon}</span>` : ''}
             </div>
         </th>`;
     }).join('')}</tr>`;
 
     if (window.lucide) lucide.createIcons();
+    makeTableResizable(tableEl, 'vales_col_widths');
 }
 
 window.handleValesSort = (key) => {
+    if (window._isTableResizing || window._justFinishedResizing) return;
     if (valesSort.key === key) {
         valesSort.dir = valesSort.dir === 'asc' ? 'desc' : 'asc';
     } else {
@@ -8379,5 +8666,478 @@ window.executarSubstituicaoProdutoEstoque = async function() {
         alert("Ocorreu um erro ao processar a substituição: " + err.message);
     } finally {
         if (typeof window.hideLoader === 'function') window.hideLoader();
+    }
+};
+
+// ============================================================
+// 📜 HISTÓRICO COMPLETO DA NOTA (Linha do Tempo Vertical)
+// ============================================================
+
+window.closeCompraHistoryModal = () => {
+    const modal = document.getElementById('compraHistoryModal');
+    if (modal) modal.classList.remove('active');
+};
+
+window.showCompraHistory = async (compraId) => {
+    const client = window.authClient || supabaseClient;
+    let c = compras.find(item => String(item.id) === String(compraId)) || null;
+
+    if (!c && client) {
+        try {
+            const { data: dbComp } = await client.from('compras').select('*').eq('id', compraId).maybeSingle();
+            if (dbComp) {
+                const { data: itensRes } = await client.from('compra_itens').select('*').eq('compra_id', compraId);
+                c = {
+                    ...dbComp,
+                    data: toStandardYYYYMMDD(dbComp.data_emissao),
+                    numeroNota: dbComp.numero_nota,
+                    especieId: dbComp.especie_id,
+                    fornecedorId: dbComp.fornecedor_id,
+                    formaPgtoId: dbComp.forma_pagamento_id,
+                    categoriaId: dbComp.categoria_id,
+                    vencimento: toStandardYYYYMMDD(dbComp.data_vencimento),
+                    valorTotal: parseFloat(dbComp.valor_total || 0),
+                    integradoFinanceiro: dbComp.integrado_financeiro,
+                    items: itensRes || []
+                };
+            }
+        } catch (e) {
+            console.warn('[showCompraHistory] Falha ao buscar compra no Supabase:', e);
+        }
+    }
+
+    if (!c) {
+        alert('Nota fiscal não encontrada.');
+        return;
+    }
+
+    const fmtBRL = (v) => (parseFloat(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const parseSafeDate = (val) => {
+        if (!val) return null;
+        if (val instanceof Date) return isNaN(val.getTime()) ? null : val;
+        const s = String(val).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return new Date(s + 'T12:00:00');
+        const d = new Date(s);
+        return isNaN(d.getTime()) ? null : d;
+    };
+
+    const numNota = String(c.numeroNota || c.numero_nota || '').trim() || 'S/N';
+    const fornObj = (config.fornecedores || []).find(f => String(f.id) === String(c.fornecedorId || c.fornecedor_id));
+    const fornNome = fornObj ? fornObj.nome : (c.fornecedor_nome || 'Fornecedor não informado');
+    const espObj = (config.especiesNota || []).find(e => String(e.id) === String(c.especieId || c.especie_id));
+    const espNome = espObj ? espObj.nome : 'NOTA FISCAL';
+    const pgtoObj = (config.tiposPgto || []).find(p => String(p.id) === String(c.formaPgtoId || c.forma_pagamento_id));
+    const pgtoNome = pgtoObj ? pgtoObj.nome : '—';
+    const itemsList = c.items || c.itens || [];
+    const valorTotal = parseFloat(c.valorTotal ?? c.valor_total ?? 0);
+
+    const isIntegrada = c.integradoFinanceiro === true || c.integrado_financeiro === true;
+    const isBaixadoDireto = c.baixadoSemIntegrar === true || c.baixado_sem_integrar === true;
+    const obsRaw = String(c.observacoes || '');
+    const isRetorno = c.retornoIntegracao === true || c.retorno_integracao === true || obsRaw.includes('[RETORNO FINANCEIRO:');
+
+    // 1. Preencher Header Card
+    const refEl = document.getElementById('compraHistRefCode');
+    const espEl = document.getElementById('compraHistEspecieBadge');
+    const descEl = document.getElementById('compraHistDesc');
+    const fornEl = document.getElementById('compraHistFornecedor');
+    const valEl = document.getElementById('compraHistValor');
+    const statusEl = document.getElementById('compraHistStatusBadge');
+
+    if (refEl) refEl.innerText = numNota !== 'S/N' ? `NF ${numNota}` : `Cód: ${String(c.id).substring(0, 10)}`;
+    if (espEl) espEl.innerText = espNome.toUpperCase();
+    if (descEl) {
+        const resumoItens = itemsList.length > 0
+            ? itemsList.slice(0, 2).map(it => it.produto || it.descricao || 'Item').join(', ') + (itemsList.length > 2 ? ` (+${itemsList.length - 2})` : '')
+            : 'Nota Fiscal / Despesa';
+        descEl.innerText = resumoItens;
+    }
+    if (fornEl) fornEl.innerText = fornNome;
+    if (valEl) valEl.innerText = fmtBRL(valorTotal);
+
+    if (statusEl) {
+        if (isIntegrada && isBaixadoDireto) {
+            statusEl.innerText = 'BAIXADA';
+            statusEl.style.background = 'rgba(59, 130, 246, 0.15)';
+            statusEl.style.color = '#3b82f6';
+        } else if (isIntegrada) {
+            statusEl.innerText = 'INTEGRADA';
+            statusEl.style.background = 'rgba(16, 185, 129, 0.15)';
+            statusEl.style.color = '#059669';
+        } else if (isRetorno) {
+            statusEl.innerText = 'RETORNOU';
+            statusEl.style.background = 'rgba(239, 68, 68, 0.15)';
+            statusEl.style.color = '#dc2626';
+        } else {
+            statusEl.innerText = 'PENDENTE';
+            statusEl.style.background = 'rgba(245, 158, 11, 0.15)';
+            statusEl.style.color = '#d97706';
+        }
+    }
+
+    const container = document.getElementById('compraHistTimelineContainer');
+    if (container) {
+        container.innerHTML = `<div style="text-align:center; padding:2.5rem 1rem; color:#64748b;"><i data-lucide="loader-2" class="spin-animation" style="width:26px; height:26px; vertical-align:middle; margin-bottom:8px; color:#10b981;"></i><br>Carregando histórico e montando a linha do tempo...</div>`;
+    }
+    if (window.lucide) lucide.createIcons();
+
+    const modal = document.getElementById('compraHistoryModal');
+    if (modal) modal.classList.add('active');
+
+    try {
+        let comprasLogs = [];
+        let linkedLancamentos = [];
+        let finLogs = [];
+
+        if (client) {
+            const orCompras = [`descricao.ilike.%${c.id}%`];
+            if (numNota && numNota !== 'S/N') {
+                const nfClean = numNota.replace(/[%,*]/g, '');
+                orCompras.push(`descricao.ilike.%[NF: ${nfClean}]%`);
+                orCompras.push(`descricao.ilike.%Nota #${nfClean}%`);
+                orCompras.push(`descricao.ilike.%Nota Fiscal Nº ${nfClean}%`);
+            }
+
+            const [resLogsCompras, resLancs] = await Promise.all([
+                client.from('logs_atividade').select('*').eq('modulo', 'compras').or(orCompras.join(',')).order('data_hora', { ascending: false }),
+                client.from('fin_lancamentos').select('*').eq('compra_id', String(c.id)).order('data_vencimento', { ascending: true })
+            ]);
+
+            const rawComprasLogs = resLogsCompras.data || [];
+            const idStr = String(c.id);
+            const nfLower = numNota.toLowerCase();
+            const fornLower = fornNome.toLowerCase();
+
+            comprasLogs = rawComprasLogs.filter(log => {
+                const d = log.descricao || '';
+                const dLower = d.toLowerCase();
+                if (d.includes(idStr)) return true;
+                if (numNota && numNota !== 'S/N') {
+                    const hasExplicitNf = dLower.includes(`[nf: ${nfLower}]`) || dLower.includes(`nota #${nfLower}`) || dLower.includes(`nota fiscal nº ${nfLower}`);
+                    if (hasExplicitNf && (fornLower.length < 3 || dLower.includes(fornLower))) return true;
+                }
+                return false;
+            });
+
+            linkedLancamentos = resLancs.data || [];
+
+            if (linkedLancamentos.length > 0) {
+                const orFin = [];
+                linkedLancamentos.forEach(l => {
+                    orFin.push(`descricao.ilike.%${l.id}%`);
+                    if (l.codigo_sequencial) orFin.push(`descricao.ilike.%${l.codigo_sequencial}%`);
+                });
+                const { data: rawFinLogs } = await client
+                    .from('logs_atividade')
+                    .select('*')
+                    .eq('modulo', 'financeiro')
+                    .or(orFin.join(','))
+                    .order('data_hora', { ascending: false });
+
+                const lancIds = linkedLancamentos.map(l => String(l.id));
+                const codSeqs = linkedLancamentos.map(l => l.codigo_sequencial).filter(Boolean);
+                finLogs = (rawFinLogs || []).filter(log => {
+                    const d = log.descricao || '';
+                    return lancIds.some(lid => d.includes(lid)) || codSeqs.some(cs => d.includes(cs));
+                });
+            }
+        }
+
+        const historyItems = [];
+
+        // 2. BLOCO INICIAL: Lançamento da Nota em Compras
+        const inclusaoLog = comprasLogs.find(log => {
+            const act = (log.acao || '').toUpperCase();
+            const dUpper = (log.descricao || '').toUpperCase();
+            return act === 'INCLUSÃO' || act === 'INCLUSAO' || dUpper.includes('LANÇOU NOTA');
+        });
+
+        const dataCriacao = parseSafeDate(inclusaoLog?.data_hora || inclusaoLog?.created_at)
+            || parseSafeDate(c.created_at)
+            || parseSafeDate(c.data || c.data_emissao)
+            || new Date();
+
+        const autorCriacao = inclusaoLog?.usuario_email
+            || c.usuario_registro
+            || c.responsavel
+            || 'Usuário não registrado no log';
+
+        const qtdParcs = (c.financeiro || c.financeiro_parcelado) ? (parseInt(c.qtdParcelas || c.qtd_parcelas || 1)) : 1;
+
+        historyItems.push({
+            id: 'compra_init',
+            date: dataCriacao,
+            user: autorCriacao,
+            action: 'NOTA LANÇADA (COMPRAS)',
+            icon: 'file-plus',
+            markerColor: '#10b981',
+            badgeBg: 'rgba(16, 185, 129, 0.12)',
+            badgeColor: '#059669',
+            title: 'Entrada de Nota Fiscal / Despesa',
+            desc: inclusaoLog ? inclusaoLog.descricao : `Nota fiscal ${numNota} lançada no módulo Compras.`,
+            details: [
+                { label: 'Fornecedor', value: fornNome },
+                { label: 'Nº Nota', value: numNota },
+                { label: 'Espécie', value: espNome },
+                { label: 'Valor Total', value: fmtBRL(valorTotal) },
+                { label: 'Itens', value: `${itemsList.length} item(ns)` },
+                { label: 'Pagamento', value: `${pgtoNome} (${qtdParcs}x)` }
+            ]
+        });
+
+        // 3. EVENTOS DE COMPRAS (Alterações, Substituições, Integração, Baixa Direta)
+        let hasIntegOrBaixaLog = false;
+        comprasLogs.forEach(log => {
+            if (inclusaoLog && log.id === inclusaoLog.id) return;
+            const act = (log.acao || '').toUpperCase();
+            const dUpper = (log.descricao || '').toUpperCase();
+
+            let actionName = act || 'ALTERAÇÃO (COMPRAS)';
+            let iconName = 'edit-3';
+            let markerCol = '#0284c7';
+            let bBg = 'rgba(2, 132, 199, 0.12)';
+            let bCol = '#0284c7';
+            let eventTitle = 'Alteração na Nota (Compras)';
+
+            if (act.includes('INTEGRA')) {
+                hasIntegOrBaixaLog = true;
+                actionName = 'INTEGRADA AO FINANCEIRO';
+                iconName = 'send';
+                markerCol = '#10b981';
+                bBg = 'rgba(16, 185, 129, 0.12)';
+                bCol = '#059669';
+                eventTitle = 'Nota Enviada para o Financeiro';
+            } else if (act.includes('BAIXA DIRETA')) {
+                hasIntegOrBaixaLog = true;
+                actionName = 'BAIXADA SEM INTEGRAR';
+                iconName = 'check-square';
+                markerCol = '#3b82f6';
+                bBg = 'rgba(59, 130, 246, 0.12)';
+                bCol = '#2563eb';
+                eventTitle = 'Nota Baixada Diretamente em Compras';
+            } else if (dUpper.includes('SUBSTITUIU PRODUTO')) {
+                actionName = 'SUBSTITUIÇÃO DE PRODUTO';
+                iconName = 'refresh-cw';
+                markerCol = '#8b5cf6';
+                bBg = 'rgba(139, 92, 246, 0.12)';
+                bCol = '#7c3aed';
+                eventTitle = 'Troca de Item com Ajuste de Estoque';
+            }
+
+            historyItems.push({
+                id: 'clog_' + log.id,
+                date: parseSafeDate(log.data_hora || log.created_at) || new Date(),
+                user: log.usuario_email || 'Operador',
+                action: actionName,
+                icon: iconName,
+                markerColor: markerCol,
+                badgeBg: bBg,
+                badgeColor: bCol,
+                title: eventTitle,
+                desc: log.descricao || '',
+                details: []
+            });
+        });
+
+        // Reconstrução híbrida: alteração cadastral antiga sem log
+        if ((c.usuario_alteracao || c.data_alteracao) && !comprasLogs.some(l => (l.acao || '').toUpperCase().includes('ALTERA'))) {
+            historyItems.push({
+                id: 'compra_edit_hybrid',
+                date: parseSafeDate(c.data_alteracao) || dataCriacao,
+                user: c.usuario_alteracao || 'Operador',
+                action: 'NOTA ALTERADA (COMPRAS)',
+                icon: 'edit-3',
+                markerColor: '#0284c7',
+                badgeBg: 'rgba(2, 132, 199, 0.12)',
+                badgeColor: '#0284c7',
+                title: 'Alteração Cadastral Registrada',
+                desc: 'Nota editada no módulo Compras.',
+                details: []
+            });
+        }
+
+        // Reconstrução híbrida: Integração / Baixa direta sem log
+        if (isIntegrada && !hasIntegOrBaixaLog) {
+            const dtInt = parseSafeDate(c.dataIntegracao || c.data_integracao) || dataCriacao;
+            historyItems.push({
+                id: 'compra_integ_hybrid',
+                date: dtInt,
+                user: 'Setor de Compras',
+                action: isBaixadoDireto ? 'BAIXADA SEM INTEGRAR' : 'INTEGRADA AO FINANCEIRO',
+                icon: isBaixadoDireto ? 'check-square' : 'send',
+                markerColor: isBaixadoDireto ? '#3b82f6' : '#10b981',
+                badgeBg: isBaixadoDireto ? 'rgba(59, 130, 246, 0.12)' : 'rgba(16, 185, 129, 0.12)',
+                badgeColor: isBaixadoDireto ? '#2563eb' : '#059669',
+                title: isBaixadoDireto ? 'Nota Baixada Diretamente em Compras' : 'Nota Enviada para o Financeiro',
+                desc: isBaixadoDireto
+                    ? 'Nota marcada como paga diretamente sem gerar títulos no Financeiro.'
+                    : `Integrada ao módulo Financeiro (${linkedLancamentos.length || qtdParcs} parcela(s)).`,
+                details: []
+            });
+        }
+
+        // Evento de Retorno da Integração
+        if (isRetorno) {
+            const matchRet = obsRaw.match(/\[RETORNO FINANCEIRO:\s*([^\]]+)\]/);
+            const motivoRet = c.motivoRetornoIntegracao || c.motivo_retorno_integracao || (matchRet ? matchRet[1] : 'Excluída/devolvida pelo módulo Financeiro');
+            historyItems.push({
+                id: 'compra_retorno',
+                date: parseSafeDate(c.data_alteracao || c.updated_at || c.dataIntegracao || c.data_integracao) || new Date(),
+                user: 'Financeiro → Compras',
+                action: 'RETORNOU DA INTEGRAÇÃO',
+                icon: 'alert-circle',
+                markerColor: '#dc2626',
+                badgeBg: 'rgba(220, 38, 38, 0.12)',
+                badgeColor: '#dc2626',
+                title: 'Nota Devolvida pelo Financeiro',
+                desc: `Motivo: ${motivoRet}`,
+                details: []
+            });
+        }
+
+        // 4. EVENTOS DO FINANCEIRO VINCULADO (Baixas, Pagamentos, Estornos, Ajustes de Parcelas)
+        finLogs.forEach(log => {
+            const act = (log.acao || '').toUpperCase();
+            const dUpper = (log.descricao || '').toUpperCase();
+            // Ignora log genérico de inclusão do próprio Financeiro se já houver integração
+            if (act === 'INCLUSÃO' && dUpper.includes('INTEGROU') && hasIntegOrBaixaLog) return;
+
+            let actionName = 'FINANCEIRO: ALTERAÇÃO';
+            let iconName = 'edit-3';
+            let markerCol = '#0284c7';
+            let bBg = 'rgba(2, 132, 199, 0.12)';
+            let bCol = '#0284c7';
+            let eventTitle = 'Movimentação no Financeiro';
+
+            if (dUpper.includes('ESTORNO') || dUpper.includes('REVERSÃO')) {
+                actionName = 'FINANCEIRO: ESTORNO';
+                iconName = 'rotate-ccw';
+                markerCol = '#dc2626';
+                bBg = 'rgba(220, 38, 38, 0.12)';
+                bCol = '#dc2626';
+                eventTitle = 'Estorno de Pagamento no Financeiro';
+            } else if (dUpper.includes('BAIXOU') || dUpper.includes('PAGAMENTO') || dUpper.includes('LIQUIDOU')) {
+                actionName = 'FINANCEIRO: PAGAMENTO';
+                iconName = 'check-circle-2';
+                markerCol = '#059669';
+                bBg = 'rgba(5, 150, 105, 0.12)';
+                bCol = '#059669';
+                eventTitle = 'Pagamento / Baixa Registrada no Financeiro';
+            } else if (dUpper.includes('PARCELA')) {
+                actionName = 'FINANCEIRO: PARCELAS';
+                iconName = 'calendar-clock';
+                markerCol = '#0284c7';
+                bBg = 'rgba(2, 132, 199, 0.12)';
+                bCol = '#0284c7';
+                eventTitle = 'Reajuste de Parcelas no Financeiro';
+            }
+
+            historyItems.push({
+                id: 'flog_' + log.id,
+                date: parseSafeDate(log.data_hora || log.created_at) || new Date(),
+                user: log.usuario_email || 'Financeiro',
+                action: actionName,
+                icon: iconName,
+                markerColor: markerCol,
+                badgeBg: bBg,
+                badgeColor: bCol,
+                title: eventTitle,
+                desc: log.descricao || '',
+                details: []
+            });
+        });
+
+        // Reconstrução híbrida para parcelas liquidadas no Financeiro sem log explícito de baixa
+        linkedLancamentos.forEach((l, idx) => {
+            const isPagoOuParcial = l.status === 'PAGO' || l.status === 'PARCIAL' || (parseFloat(l.valor_pago) > 0);
+            if (!isPagoOuParcial) return;
+            const hasLogForLanc = finLogs.some(fl => {
+                const d = (fl.descricao || '').toUpperCase();
+                const refMatch = (fl.descricao || '').includes(l.id) || (l.codigo_sequencial && (fl.descricao || '').includes(l.codigo_sequencial));
+                return refMatch && (d.includes('BAIXOU') || d.includes('PAGAMENTO') || d.includes('LIQUIDOU'));
+            });
+            if (hasLogForLanc) return;
+
+            const vPago = parseFloat(l.valor_pago) || parseFloat(l.valor_total) || 0;
+            const dtPgto = parseSafeDate(l.data_pagamento || l.updated_at) || new Date();
+            const isParc = l.status === 'PARCIAL';
+
+            historyItems.push({
+                id: 'fin_pay_hybrid_' + l.id,
+                date: dtPgto,
+                user: 'Módulo Financeiro',
+                action: isParc ? 'FINANCEIRO: BAIXA PARCIAL' : 'FINANCEIRO: NOTA PAGA',
+                icon: isParc ? 'pie-chart' : 'check-circle-2',
+                markerColor: isParc ? '#d97706' : '#059669',
+                badgeBg: isParc ? 'rgba(217, 119, 6, 0.12)' : 'rgba(5, 150, 105, 0.12)',
+                badgeColor: isParc ? '#d97706' : '#059669',
+                title: `${l.codigo_sequencial || `Parcela ${idx + 1}`} liquidada no Financeiro`,
+                desc: `Pagamento registrado no valor de ${fmtBRL(vPago)}.`,
+                details: [
+                    { label: 'Título', value: l.codigo_sequencial || `Parc. ${idx + 1}` },
+                    { label: 'Valor Pago', value: fmtBRL(vPago) },
+                    { label: 'Forma Pgto', value: l.forma_pagamento || '—' },
+                    { label: 'Status', value: l.status || 'PAGO' }
+                ]
+            });
+        });
+
+        // 5. Ordenação cronológica decrescente (mais recente no topo com "Situação Atual")
+        historyItems.sort((a, b) => b.date.getTime() - a.date.getTime());
+
+        if (container) {
+            container.innerHTML = `
+                <div class="v-timeline">
+                    ${historyItems.map((item, index) => {
+                        const isLatest = index === 0;
+                        const dateStr = item.date.toLocaleDateString('pt-BR') + ' às ' + item.date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+                        const detailsHtml = (item.details && item.details.length > 0) ? `
+                            <div class="v-timeline-details-grid">
+                                ${item.details.map(f => `
+                                    <div class="v-timeline-field">
+                                        <span class="v-timeline-field-label">${f.label}</span>
+                                        <span class="v-timeline-field-value">${f.value}</span>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        ` : '';
+
+                        return `
+                            <div class="v-timeline-item">
+                                <div class="v-timeline-marker" style="border-color:${item.markerColor}; color:${item.markerColor};">
+                                    <i data-lucide="${item.icon}" style="width:18px; height:18px;"></i>
+                                </div>
+                                <div class="v-timeline-card ${isLatest ? 'is-latest' : ''}">
+                                    <div class="v-timeline-header">
+                                        <span class="v-timeline-badge" style="background:${item.badgeBg}; color:${item.badgeColor};">
+                                            <i data-lucide="${item.icon}" style="width:13px; height:13px;"></i>
+                                            ${item.action}
+                                        </span>
+                                        <div style="display:flex; align-items:center; gap:8px;">
+                                            <span class="v-timeline-date">
+                                                <i data-lucide="clock" style="width:12px; height:12px;"></i> ${dateStr}
+                                            </span>
+                                            ${isLatest ? `<span class="v-timeline-current-pill"><i data-lucide="check" style="width:11px; height:11px;"></i> Situação Atual</span>` : ''}
+                                        </div>
+                                    </div>
+                                    <div class="v-timeline-title">${item.title}</div>
+                                    ${item.desc ? `<div class="v-timeline-desc">${item.desc}</div>` : ''}
+                                    ${detailsHtml}
+                                    <div class="v-timeline-user">
+                                        <i data-lucide="user" style="width:12px; height:12px;"></i> Registrado por: <b>${item.user}</b>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+            if (window.lucide) lucide.createIcons();
+        }
+    } catch (err) {
+        console.error('[showCompraHistory] Erro ao carregar histórico:', err);
+        if (container) {
+            container.innerHTML = `<div style="text-align:center; padding:2rem; color:#ef4444;">Erro ao montar histórico da nota: ${err.message}</div>`;
+        }
     }
 };
