@@ -699,6 +699,13 @@
                                     <input type="date" id="pgbanco-data-fim" class="fluxo-filter-select"
                                         style="height: 34px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; color: #0f172a; font-size: 0.8rem; padding: 0 0.4rem;" />
                                 </div>
+                                <select id="pgbanco-filter-modo" class="fluxo-filter-select"
+                                    onchange="handlePgbancoModoChange()"
+                                    style="height: 34px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; color: #0f172a; font-weight: 600;"
+                                    title="Escolha se os saldos nos cards, rodapé e relatórios consideram o saldo anterior (Acumulativo) ou apenas as movimentações do período">
+                                    <option value="acumulativo" selected>Modo: Acumulativo</option>
+                                    <option value="periodo">Modo: Somente Período</option>
+                                </select>
                                 <button type="button" id="btn-gerar-pgbanco" onclick="renderPagamentosPorBanco()"
                                     class="btn-primary"
                                     style="height:34px; padding:0 1rem; font-size:0.78rem; font-weight:800; background:#059669; border-color:#059669; color:#ffffff; border-radius:6px; display:flex; align-items:center; gap:0.4rem; cursor:pointer;">
@@ -3596,7 +3603,7 @@
         </div>
     </div>
 
-    <script src="financeiro.js?v=20261130_fluxo_cards_saldo_atual"></script>
+    <script src="financeiro.js?v=20261201_modo_fluxo_acumulativo_periodo"></script>
     <script src="orb_menu.js?v=20260910_02"></script>
 </body>
 

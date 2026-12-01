@@ -9,6 +9,7 @@ let supabaseClient = null;
 // --- Estado Global ---
 const state = {
     lancamentos: [],
+    transferencias: [],
     contas: [],
     categorias: [],
     centrosCusto: [],
@@ -155,6 +156,120 @@ function getLancamentoNumNF(l) {
 }
 window.getLancamentoNumNF = getLancamentoNumNF;
 
+// --- Busca paginada completa (sem truncamento no limite de 1.000 linhas do Supabase) ---
+async function fetchAllFinLancamentosPaginated() {
+    if (!supabaseClient) return null;
+    let all = [];
+    let from = 0;
+    const step = 1000;
+    while (true) {
+        const { data, error } = await supabaseClient
+            .from('fin_lancamentos')
+            .select('*')
+            .order('data_vencimento', { ascending: false })
+            .range(from, from + step - 1);
+        if (error) {
+            console.error('Financeiro: Erro ao buscar lançamentos paginados:', error);
+            return null;
+        }
+        if (!data || data.length === 0) break;
+        all = all.concat(data);
+        if (data.length < step) break;
+        from += step;
+    }
+    return all;
+}
+
+async function fetchAllFinTransferenciasPaginated() {
+    if (!supabaseClient) return null;
+    const fetchFrom = async (tableOrView) => {
+        let all = [];
+        let from = 0;
+        const step = 1000;
+        while (true) {
+            const { data, error } = await supabaseClient
+                .from(tableOrView)
+                .select('*')
+                .order('data_transferencia', { ascending: false })
+                .range(from, from + step - 1);
+            if (error) return { error, data: null };
+            if (!data || data.length === 0) break;
+            all = all.concat(data);
+            if (data.length < step) break;
+            from += step;
+        }
+        return { error: null, data: all };
+    };
+
+    const viewRes = await fetchFrom('view_transferencias_detalhada');
+    if (!viewRes.error) return viewRes.data;
+
+    console.warn('Financeiro: Fallback para fin_transferencias_bancarias:', viewRes.error.message);
+    const tableRes = await fetchFrom('fin_transferencias_bancarias');
+    if (!tableRes.error) return tableRes.data;
+
+    console.error('Financeiro: Erro ao buscar transferências paginadas:', tableRes.error);
+    return null;
+}
+
+/**
+ * Recalcula e sincroniza o saldo_atual real de cada conta bancária a partir do histórico completo:
+ * saldo_inicial + recebimentos liquidados - pagamentos liquidados + transferências recebidas - transferências enviadas.
+ */
+async function syncBankBalancesFromHistory(persistToDb = true) {
+    const contas = state.contas || [];
+    if (!contas.length) return;
+    if (!Array.isArray(state.lancamentos) || !Array.isArray(state.transferencias)) return;
+
+    const saldos = {};
+    contas.forEach(c => {
+        saldos[c.id] = parseFloat(c.saldo_inicial) || 0;
+    });
+
+    (state.lancamentos || []).forEach(l => {
+        if (!l.conta_bancaria_id || saldos[l.conta_bancaria_id] === undefined) return;
+        const vp = parseFloat(l.valor_pago) || 0;
+        const isLiquidado = l.status === 'PAGO' || (l.status === 'PARCIAL' && vp > 0);
+        if (!isLiquidado) return;
+
+        const val = vp > 0 ? vp : (parseFloat(l.valor_total) || 0);
+        if (l.tipo === 'RECEBER') saldos[l.conta_bancaria_id] += val;
+        else if (l.tipo === 'PAGAR') saldos[l.conta_bancaria_id] -= val;
+    });
+
+    (state.transferencias || []).forEach(t => {
+        const val = Math.abs(parseFloat(t.valor) || 0);
+        if (t.conta_origem_id && saldos[t.conta_origem_id] !== undefined) {
+            saldos[t.conta_origem_id] -= val;
+        }
+        if (t.conta_destino_id && saldos[t.conta_destino_id] !== undefined) {
+            saldos[t.conta_destino_id] += val;
+        }
+    });
+
+    for (const c of contas) {
+        const saldoReal = Math.round((saldos[c.id] || 0) * 100) / 100;
+        const saldoAtual = parseFloat(c.saldo_atual) || 0;
+        if (Math.abs(saldoReal - saldoAtual) > 0.005) {
+            c.saldo_atual = saldoReal;
+            if (persistToDb && supabaseClient) {
+                try {
+                    const { error } = await supabaseClient
+                        .from('fin_contas_bancarias')
+                        .update({ saldo_atual: saldoReal })
+                        .eq('id', c.id);
+                    if (error) {
+                        console.warn(`[syncBankBalancesFromHistory] Erro ao atualizar saldo da conta ${c.nome}:`, error.message);
+                    }
+                } catch (errSync) {
+                    console.warn(`[syncBankBalancesFromHistory] Falha ao persistir saldo da conta ${c.nome}:`, errSync);
+                }
+            }
+        }
+    }
+}
+window.syncBankBalancesFromHistory = syncBankBalancesFromHistory;
+
 async function loadInitialData() {
     if (!supabaseClient) return;
 
@@ -235,32 +350,9 @@ async function loadInitialData() {
             }
         };
 
-        // Carrega todos os lançamentos financeiros sem truncar no limite padrão de 1.000 do Supabase (PostgREST)
-        const fetchAllLancamentos = async () => {
-            let all = [];
-            let from = 0;
-            const step = 1000;
-            let finished = false;
-            while (!finished) {
-                const { data, error } = await supabaseClient
-                    .from('fin_lancamentos')
-                    .select('*')
-                    .order('data_vencimento', { ascending: false })
-                    .range(from, from + step - 1);
-                if (error) {
-                    console.error('Financeiro: Erro ao buscar lançamentos paginados:', error);
-                    break;
-                }
-                if (!data || data.length === 0) break;
-                all = all.concat(data);
-                if (data.length < step) finished = true;
-                else from += step;
-            }
-            return all;
-        };
-
-        const [allLancamentos, c, cat, cc, forn, cl, formas, especies, motFrota, funcDP, prestCom, veics] = await Promise.all([
-            fetchAllLancamentos(),
+        const [allLancamentos, allTransferencias, c, cat, cc, forn, cl, formas, especies, motFrota, funcDP, prestCom, veics] = await Promise.all([
+            fetchAllFinLancamentosPaginated(),
+            fetchAllFinTransferenciasPaginated(),
             supabaseClient.from('fin_contas_bancarias').select('*'),
             supabaseClient.from('fin_plano_contas').select('*').order('codigo'),
             supabaseClient.from('fin_centros_custo').select('*').order('codigo'),
@@ -275,7 +367,12 @@ async function loadInitialData() {
         ]);
 
         state.lancamentos = allLancamentos || [];
+        state.transferencias = allTransferencias || [];
         state.contas = c.data || [];
+
+        if (allLancamentos !== null && allTransferencias !== null) {
+            await syncBankBalancesFromHistory(true);
+        }
         state.categorias = cat.data || [];
         state.centrosCusto = cc.data || [];
         state.fornecedores = forn.data || [];
@@ -11799,25 +11896,36 @@ function _renderBancoSaldoCards(bancoPeriodData = null, selectedBancoId = '') {
             </div>`;
         }
 
-        const data = bancoPeriodData[c.id] || { entradas: 0, saidas: 0, saldo: 0, count: 0 };
+        const modo = document.getElementById('pgbanco-filter-modo')?.value || 'acumulativo';
+        const isAcumulativo = modo === 'acumulativo';
+        const data = bancoPeriodData[c.id] || { saldoAnterior: 0, entradas: 0, saidas: 0, resultadoPeriodo: 0, saldo: 0, count: 0 };
         const saldo = data.saldo;
-        const saldoColor = saldo >= 0 ? '#059669' : '#dc2626';
+        const saldoAnterior = data.saldoAnterior || 0;
+        const resPeriodo = data.resultadoPeriodo !== undefined ? data.resultadoPeriodo : (data.entradas - data.saidas);
+        const displayValor = isAcumulativo ? saldo : resPeriodo;
+        const valorColor = displayValor >= 0 ? '#059669' : '#dc2626';
+        const resColor = resPeriodo >= 0 ? '#059669' : '#dc2626';
         const isSelected = selectedBancoId && selectedBancoId === c.id;
 
         return `
-        <div style="background: ${isSelected ? '#f0fdf4' : '#ffffff'}; border: ${isSelected ? '2px solid #059669' : '1px solid #e2e8f0'}; border-left: 5px solid ${isSelected ? '#059669' : (saldo >= 0 ? '#10b981' : '#ef4444')}; border-radius: 12px; padding: 1rem 1.1rem; display:flex; flex-direction:column; gap:0.25rem; box-shadow: ${isSelected ? '0 4px 12px rgba(5, 150, 105, 0.15)' : '0 1px 3px rgba(0,0,0,0.05)'}; transition: all 0.2s;">
+        <div style="background: ${isSelected ? '#f0fdf4' : '#ffffff'}; border: ${isSelected ? '2px solid #059669' : '1px solid #e2e8f0'}; border-left: 5px solid ${isSelected ? '#059669' : (displayValor >= 0 ? '#10b981' : '#ef4444')}; border-radius: 12px; padding: 1rem 1.1rem; display:flex; flex-direction:column; gap:0.25rem; box-shadow: ${isSelected ? '0 4px 12px rgba(5, 150, 105, 0.15)' : '0 1px 3px rgba(0,0,0,0.05)'}; transition: all 0.2s;">
             <div style="display:flex; justify-content:space-between; align-items:center;">
                 <div style="font-size:0.68rem; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color: ${isSelected ? '#047857' : '#64748b'};">${c.banco || 'BANCO'}</div>
                 <span style="font-size:0.62rem; font-weight:800; color:${isSelected ? '#047857' : '#059669'}; background:${isSelected ? '#d1fae5' : '#ecfdf5'}; padding:2px 6px; border-radius:4px; text-transform:uppercase;">
-                    ${isSelected ? 'Filtro Selecionado' : 'Período Filtrado'}
+                    ${isSelected ? 'Filtro Selecionado' : (isAcumulativo ? 'Acumulativo' : 'Somente Período')}
                 </span>
             </div>
             <div style="font-size:0.85rem; font-weight:700; color: #0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${c.nome}">${c.nome}</div>
             <div style="font-size:0.7rem; color: #64748b;">Ag: ${c.agencia || '-'} | CC: ${c.numero_conta || c.conta || '-'}</div>
-            <div style="font-size:1.15rem; font-weight:800; color:${saldoColor}; margin-top:0.25rem;">
-                ${formatCurrency(saldo)}
+            <div style="font-size:1.15rem; font-weight:800; color:${valorColor}; margin-top:0.25rem;" title="${isAcumulativo ? 'Saldo acumulado até o fim do período (Saldo Anterior + Entradas - Saídas)' : 'Resultado líquido apenas das movimentações do período (Entradas - Saídas)'}">
+                ${formatCurrency(displayValor)}
             </div>
-            <div style="display:flex; justify-content:space-between; font-size:0.68rem; color:#64748b; margin-top:4px; padding-top:4px; border-top:1px dashed #e2e8f0;">
+            ${isAcumulativo ? `
+            <div style="display:flex; justify-content:space-between; font-size:0.66rem; color:#64748b; margin-top:4px; padding-top:4px; border-top:1px dashed #e2e8f0;">
+                <span>Saldo Ant.: <b style="color:${saldoAnterior >= 0 ? '#334155' : '#dc2626'};">${formatCurrency(saldoAnterior)}</b></span>
+                <span>Período: <b style="color:${resColor};">${resPeriodo >= 0 ? '+' : ''}${formatCurrency(resPeriodo)}</b></span>
+            </div>` : ''}
+            <div style="display:flex; justify-content:space-between; font-size:0.68rem; color:#64748b; ${isAcumulativo ? 'margin-top:2px;' : 'margin-top:4px; padding-top:4px; border-top:1px dashed #e2e8f0;'}">
                 <span>Entradas: <b style="color:#059669;">+${formatCurrency(data.entradas)}</b></span>
                 <span>Saídas: <b style="color:#dc2626;">-${formatCurrency(data.saidas)}</b></span>
             </div>
@@ -11907,9 +12015,14 @@ window.saveTransferencia = async function() {
         const { error: errD } = await supabaseClient.from('fin_contas_bancarias').update({ saldo_atual: novoSaldoDestino }).eq('id', destinoId);
         if (errD) throw errD;
 
-        // 4. Atualizar state local
+        // 4. Atualizar state local e sincronizar saldos reais
         contaOrigem.saldo_atual  = novoSaldoOrigem;
         contaDestino.saldo_atual = novoSaldoDestino;
+        const freshTransf = await fetchAllFinTransferenciasPaginated();
+        if (freshTransf !== null) {
+            state.transferencias = freshTransf;
+            await syncBankBalancesFromHistory(true);
+        }
 
         // 5. Limpar form
         document.getElementById('transf-origem').value    = '';
@@ -11923,6 +12036,9 @@ window.saveTransferencia = async function() {
         _renderBancoSaldoCards();
         _populateTransfSelects();
         await renderHistoricoTransferencias();
+        if (typeof renderPagamentosPorBanco === 'function' && window._pgBancoCurrentGeneratedItems) {
+            await renderPagamentosPorBanco();
+        }
 
     } catch (err) {
         console.error('[saveTransferencia] Erro:', err);
@@ -11974,6 +12090,12 @@ window.deleteTransferencia = async function(id) {
         // Deletar o registro
         const { error: errDel } = await supabaseClient.from('fin_transferencias_bancarias').delete().eq('id', id);
         if (errDel) throw errDel;
+
+        const freshTransf = await fetchAllFinTransferenciasPaginated();
+        if (freshTransf !== null) {
+            state.transferencias = freshTransf;
+            await syncBankBalancesFromHistory(true);
+        }
 
         showToast('Transferência estornada com sucesso.', 'success');
         _renderBancoSaldoCards();
@@ -12198,39 +12320,26 @@ window.renderPagamentosPorBanco = async function() {
     }
 
     let lancamentosData = state.lancamentos || [];
-    let transferenciasData = [];
+    let transferenciasData = state.transferencias || [];
 
-    // Otimização: buscar do Supabase as transferências e garantir os lançamentos no período
+    // Busca paginada completa no Supabase para garantir que nenhum lançamento ou transferência seja truncado
     try {
         if (supabaseClient) {
-            let transfQuery = supabaseClient
-                .from('view_transferencias_detalhada')
-                .select('*')
-                .order('data_transferencia', { ascending: false });
-
-            if (queryMinDate) transfQuery = transfQuery.gte('data_transferencia', queryMinDate);
-            if (queryMaxDate) transfQuery = transfQuery.lte('data_transferencia', queryMaxDate);
-
-            // Busca lançamentos adicionais caso o state local tenha apenas abertas ou esteja truncado
-            let lQuery = supabaseClient.from('fin_lancamentos').select('*');
-            if (queryMinDate) lQuery = lQuery.or(`data_pagamento.gte.${queryMinDate},data_vencimento.gte.${queryMinDate}`);
-            if (queryMaxDate) lQuery = lQuery.or(`data_pagamento.lte.${queryMaxDate},data_vencimento.lte.${queryMaxDate}`);
-
-            const [resTransf, resLanc] = await Promise.all([
-                transfQuery.limit(500),
-                lQuery.limit(2000)
+            const [allTransf, allLanc] = await Promise.all([
+                fetchAllFinTransferenciasPaginated(),
+                fetchAllFinLancamentosPaginated()
             ]);
 
-            if (resTransf.data) transferenciasData = resTransf.data;
-
-            if (resLanc.data && resLanc.data.length > 0) {
-                // Mescla os lançamentos com o state local sem duplicidade
-                const existingIds = new Set((state.lancamentos || []).map(x => x.id));
-                const news = resLanc.data.filter(x => !existingIds.has(x.id));
-                if (news.length > 0) {
-                    state.lancamentos = [...news, ...(state.lancamentos || [])];
-                }
-                lancamentosData = state.lancamentos;
+            if (allTransf !== null) {
+                state.transferencias = allTransf;
+                transferenciasData = allTransf;
+            }
+            if (allLanc !== null) {
+                state.lancamentos = allLanc;
+                lancamentosData = allLanc;
+            }
+            if (allLanc !== null && allTransf !== null) {
+                await syncBankBalancesFromHistory(true);
             }
         }
     } catch (fetchErr) {
@@ -12337,23 +12446,41 @@ window.renderPagamentosPorBanco = async function() {
     // Guarda os dados gerados na memória para uso na exportação exata
     window._pgBancoCurrentGeneratedItems = allRows;
 
-    // 4. Calcular movimentações do período para os cards dinâmicos por banco
+    // 4. Calcular saldo anterior + movimentações do período para os cards dinâmicos por banco
     const bancoPeriodTotals = {};
     (state.contas || []).forEach(c => {
-        bancoPeriodTotals[c.id] = { entradas: 0, saidas: 0, saldo: 0, count: 0 };
+        bancoPeriodTotals[c.id] = {
+            saldoAnterior: parseFloat(c.saldo_inicial) || 0,
+            entradas: 0,
+            saidas: 0,
+            resultadoPeriodo: 0,
+            saldo: 0,
+            count: 0
+        };
     });
 
     (lancamentosData || []).forEach(l => {
         if (!l.conta_bancaria_id || !bancoPeriodTotals[l.conta_bancaria_id]) return;
+        const dateRef = (l.data_pagamento || l.data_vencimento || l.previsao_pagamento || '').slice(0, 10);
+        const vp = parseFloat(l.valor_pago) || 0;
+        const isLiquidado = l.status === 'PAGO' || (l.status === 'PARCIAL' && vp > 0);
+        const val = vp > 0 ? vp : (parseFloat(l.valor_total) || 0);
+
+        // Acumula no Saldo Anterior apenas movimentações liquidadas anteriores ao início do período filtrado
+        if (queryMinDate && dateRef && dateRef < queryMinDate) {
+            if (!isLiquidado) return;
+            if (l.tipo === 'RECEBER') bancoPeriodTotals[l.conta_bancaria_id].saldoAnterior += val;
+            else if (l.tipo === 'PAGAR') bancoPeriodTotals[l.conta_bancaria_id].saldoAnterior -= val;
+            return;
+        }
+
+        if (!inPeriod(dateRef)) return;
+        if (tipoFil === 'TRANSFERENCIA') return;
+        if (tipoFil && l.tipo !== tipoFil) return;
         if (statusFil) {
-            if (statusFil === 'PAGO' && l.status !== 'PAGO') return;
+            if (statusFil === 'PAGO' && !isLiquidado) return;
             if (statusFil === 'ABERTO' && l.status === 'PAGO') return;
         }
-        const dateRef = l.data_pagamento || l.data_vencimento || l.previsao_pagamento;
-        if (!inPeriod(dateRef)) return;
-
-        const isPago = l.status === 'PAGO' || (parseFloat(l.valor_pago) > 0);
-        const val = isPago && parseFloat(l.valor_pago) > 0 ? parseFloat(l.valor_pago) : (parseFloat(l.valor_total) || 0);
 
         if (l.tipo === 'RECEBER') {
             bancoPeriodTotals[l.conta_bancaria_id].entradas += val;
@@ -12364,27 +12491,48 @@ window.renderPagamentosPorBanco = async function() {
         }
     });
 
-    (transferenciasData || []).filter(t => inPeriod(t.data_transferencia)).forEach(t => {
+    (transferenciasData || []).forEach(t => {
         const valNum = Math.abs(parseFloat(t.valor) || 0);
+        const dStr = (t.data_transferencia || '').slice(0, 10);
+
+        if (queryMinDate && dStr && dStr < queryMinDate) {
+            if (t.conta_origem_id && bancoPeriodTotals[t.conta_origem_id]) {
+                bancoPeriodTotals[t.conta_origem_id].saldoAnterior -= valNum;
+            }
+            if (t.conta_destino_id && bancoPeriodTotals[t.conta_destino_id]) {
+                bancoPeriodTotals[t.conta_destino_id].saldoAnterior += valNum;
+            }
+            return;
+        }
+
+        if (!inPeriod(dStr)) return;
+        if (statusFil && statusFil !== 'PAGO') return;
+
         if (t.conta_origem_id && bancoPeriodTotals[t.conta_origem_id]) {
-            bancoPeriodTotals[t.conta_origem_id].saidas += valNum;
-            bancoPeriodTotals[t.conta_origem_id].count++;
+            if (!tipoFil || tipoFil === 'PAGAR' || tipoFil === 'TRANSFERENCIA') {
+                bancoPeriodTotals[t.conta_origem_id].saidas += valNum;
+                bancoPeriodTotals[t.conta_origem_id].count++;
+            }
         }
         if (t.conta_destino_id && bancoPeriodTotals[t.conta_destino_id]) {
-            bancoPeriodTotals[t.conta_destino_id].entradas += valNum;
-            bancoPeriodTotals[t.conta_destino_id].count++;
+            if (!tipoFil || tipoFil === 'RECEBER' || tipoFil === 'TRANSFERENCIA') {
+                bancoPeriodTotals[t.conta_destino_id].entradas += valNum;
+                bancoPeriodTotals[t.conta_destino_id].count++;
+            }
         }
     });
 
     Object.keys(bancoPeriodTotals).forEach(cId => {
         const b = bancoPeriodTotals[cId];
-        b.saldo = b.entradas - b.saidas;
+        b.resultadoPeriodo = b.entradas - b.saidas;
+        b.saldo = b.saldoAnterior + b.resultadoPeriodo;
     });
 
     // Atualiza os cards de banco dinamicamente com os valores do período filtrado
     _renderBancoSaldoCards(bancoPeriodTotals, bancoId);
 
     if (!allRows.length) {
+        window._pgBancoLastContext = { bancoPeriodTotals, bancoId, totalPagar: 0, totalReceber: 0 };
         tbody.innerHTML = `<tr><td colspan="9" class="table-empty">Nenhum lançamento ou transferência encontrado para o período/filtro selecionado.</td></tr>`;
         if (footer) footer.innerHTML = '';
         return;
@@ -12493,17 +12641,55 @@ window.renderPagamentosPorBanco = async function() {
         </tr>`;
     }).join('');
 
-    const saldo = totalReceber - totalPagar;
+    window._pgBancoLastContext = { bancoPeriodTotals, bancoId, totalPagar, totalReceber };
+    _renderPgBancoSummaryFooter(totalPagar, totalReceber, bancoPeriodTotals, bancoId);
 
-    if (footer) {
+    if (window.lucide) lucide.createIcons();
+};
+
+function _calcPgBancoSaldoAnteriorTotal(bancoPeriodTotals, bancoId) {
+    if (!bancoPeriodTotals) return 0;
+    if (bancoId && bancoPeriodTotals[bancoId]) {
+        return bancoPeriodTotals[bancoId].saldoAnterior || 0;
+    }
+    return Object.values(bancoPeriodTotals).reduce((acc, b) => acc + (b.saldoAnterior || 0), 0);
+}
+
+function _renderPgBancoSummaryFooter(totalPagar, totalReceber, bancoPeriodTotals, bancoId) {
+    const footer = document.getElementById('pgbanco-footer');
+    if (!footer) return;
+
+    const modo = document.getElementById('pgbanco-filter-modo')?.value || 'acumulativo';
+    const saldoPeriodo = totalReceber - totalPagar;
+
+    if (modo === 'acumulativo') {
+        const saldoAnteriorTotal = _calcPgBancoSaldoAnteriorTotal(bancoPeriodTotals, bancoId);
+        const saldoAcumulado = saldoAnteriorTotal + saldoPeriodo;
+        footer.innerHTML = `
+            <span>Saldo Anterior: <span style="color:${saldoAnteriorTotal >= 0 ? '#334155' : '#dc2626'}; font-weight:800;">${formatCurrency(saldoAnteriorTotal)}</span></span>
+            <span>Saídas / A Pagar: <span style="color:#dc2626; font-weight:800;">${formatCurrency(totalPagar)}</span></span>
+            <span>Entradas / A Receber: <span style="color:#059669; font-weight:800;">${formatCurrency(totalReceber)}</span></span>
+            <span>Saldo Acumulado: <span style="color:${saldoAcumulado >= 0 ? '#059669' : '#dc2626'}; font-weight:900;">${formatCurrency(saldoAcumulado)}</span></span>
+        `;
+    } else {
         footer.innerHTML = `
             <span>Saídas / A Pagar: <span style="color:#dc2626; font-weight:800;">${formatCurrency(totalPagar)}</span></span>
             <span>Entradas / A Receber: <span style="color:#059669; font-weight:800;">${formatCurrency(totalReceber)}</span></span>
-            <span>Saldo Período: <span style="color:${saldo >= 0 ? '#059669' : '#dc2626'}; font-weight:900;">${formatCurrency(saldo)}</span></span>
+            <span>Saldo Período: <span style="color:${saldoPeriodo >= 0 ? '#059669' : '#dc2626'}; font-weight:900;">${formatCurrency(saldoPeriodo)}</span></span>
         `;
     }
+}
 
-    if (window.lucide) lucide.createIcons();
+window.handlePgbancoModoChange = function() {
+    const ctx = window._pgBancoLastContext;
+    if (!ctx) return;
+
+    if (ctx.bancoPeriodTotals) {
+        _renderBancoSaldoCards(ctx.bancoPeriodTotals, ctx.bancoId);
+    }
+    if (window._pgBancoCurrentGeneratedItems && window._pgBancoCurrentGeneratedItems.length > 0) {
+        _renderPgBancoSummaryFooter(ctx.totalPagar, ctx.totalReceber, ctx.bancoPeriodTotals, ctx.bancoId);
+    }
 };
 
 /**
@@ -13065,6 +13251,8 @@ window.exportPgBanco = async function(format) {
     const periodo   = document.getElementById('pgbanco-filter-periodo')?.value || 'current_month';
     const dataIni   = document.getElementById('pgbanco-data-ini')?.value       || '';
     const dataFim   = document.getElementById('pgbanco-data-fim')?.value       || '';
+    const modo      = document.getElementById('pgbanco-filter-modo')?.value    || 'acumulativo';
+    const isAcumulativo = modo === 'acumulativo';
 
     if (periodo === 'custom' && !dataIni && !dataFim) {
         showToast('Por favor, informe o período personalizado e clique em "Gerar" antes de exportar.', 'warning');
@@ -13096,6 +13284,9 @@ window.exportPgBanco = async function(format) {
         }
     });
     const saldoTotal = totalReceber - totalPagar;
+    const saldoAnteriorTotal = _calcPgBancoSaldoAnteriorTotal(window._pgBancoLastContext?.bancoPeriodTotals, bancoId);
+    const saldoAcumulado = saldoAnteriorTotal + saldoTotal;
+    const modoLabel = isAcumulativo ? 'Acumulativo (com Saldo Anterior)' : 'Somente do Período';
 
     // Obter rótulos dos filtros aplicados para o cabeçalho
     const bancoObj = (state.contas || []).find(c => c.id === bancoId);
@@ -13117,7 +13308,7 @@ window.exportPgBanco = async function(format) {
         const rows = [
             ['FROTALINK - RELATÓRIO DE PAGAMENTOS POR BANCO'],
             [`Gerado em: ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR')}`],
-            [`Filtros: Banco: ${bancoLabel} | Tipo: ${tipoLabel} | Status: ${statusLabel} | Período: ${periodoLabel}`],
+            [`Filtros: Banco: ${bancoLabel} | Tipo: ${tipoLabel} | Status: ${statusLabel} | Período: ${periodoLabel} | Modo: ${modoLabel}`],
             [],
             ['Banco', 'Vencimento', 'Data Pagamento', 'Favorecido / Cliente', 'Descrição', 'Tipo', 'Valor (R$)', 'Status']
         ];
@@ -13137,9 +13328,17 @@ window.exportPgBanco = async function(format) {
 
         rows.push([]);
         rows.push(['TOTAIS:', '', '', '', '', '', '', '']);
-        rows.push(['Saídas / A Pagar:', totalPagar]);
-        rows.push(['Entradas / A Receber:', totalReceber]);
-        rows.push(['Saldo do Período:', saldoTotal]);
+        if (isAcumulativo) {
+            rows.push(['Saldo Anterior:', saldoAnteriorTotal]);
+            rows.push(['Saídas / A Pagar:', totalPagar]);
+            rows.push(['Entradas / A Receber:', totalReceber]);
+            rows.push(['Resultado do Período:', saldoTotal]);
+            rows.push(['Saldo Acumulado:', saldoAcumulado]);
+        } else {
+            rows.push(['Saídas / A Pagar:', totalPagar]);
+            rows.push(['Entradas / A Receber:', totalReceber]);
+            rows.push(['Saldo do Período:', saldoTotal]);
+        }
 
         try {
             const ws = XLSX.utils.aoa_to_sheet(rows);
@@ -13180,7 +13379,7 @@ window.exportPgBanco = async function(format) {
             // 2. Filtros Aplicados
             doc.setFontSize(7.2);
             doc.setTextColor(51, 65, 85);
-            const filtroTexto = `Filtros: Banco: ${bancoLabel}   |   Tipo: ${tipoLabel}   |   Status: ${statusLabel}   |   Período: ${periodoLabel}`;
+            const filtroTexto = `Filtros: Banco: ${bancoLabel}   |   Tipo: ${tipoLabel}   |   Status: ${statusLabel}   |   Período: ${periodoLabel}   |   Modo: ${modoLabel}`;
             doc.text(filtroTexto, margin, 31);
 
             // 3. Tabela com jsPDF-AutoTable
@@ -13266,14 +13465,14 @@ window.exportPgBanco = async function(format) {
                 }
             });
 
-            // 4. Totais no Rodapé da última página (Distribuídos com precisão em 3 colunas)
+            // 4. Totais no Rodapé da última página
             let finalY = doc.lastAutoTable.finalY + 6;
-            if (finalY > 272) {
+            const boxHeight = isAcumulativo ? 14.5 : 9.5;
+            if (finalY + boxHeight > 282) {
                 doc.addPage();
                 finalY = 20;
             }
 
-            const boxHeight = 9.5;
             doc.setFillColor(248, 250, 252);
             doc.setDrawColor(226, 232, 240);
             doc.setLineWidth(0.3);
@@ -13281,19 +13480,40 @@ window.exportPgBanco = async function(format) {
 
             doc.setFontSize(7.8);
             doc.setFont('helvetica', 'bold');
-            const textY = finalY + 6.2;
 
-            // 1. Saídas / A Pagar (Alinhado à esquerda)
-            doc.setTextColor(220, 38, 38);
-            doc.text(`Saídas / A Pagar: ${formatCurrency(totalPagar)}`, margin + 6, textY);
+            if (isAcumulativo) {
+                const row1Y = finalY + 5.2;
+                const row2Y = finalY + 11.0;
 
-            // 2. Entradas / A Receber (Centralizado)
-            doc.setTextColor(5, 150, 105);
-            doc.text(`Entradas / A Receber: ${formatCurrency(totalReceber)}`, pageWidth / 2, textY, { align: 'center' });
+                doc.setTextColor(saldoAnteriorTotal >= 0 ? 51 : 220, saldoAnteriorTotal >= 0 ? 65 : 38, saldoAnteriorTotal >= 0 ? 85 : 38);
+                doc.text(`Saldo Anterior: ${formatCurrency(saldoAnteriorTotal)}`, margin + 6, row1Y);
 
-            // 3. Saldo do Período (Alinhado à direita)
-            doc.setTextColor(saldoTotal >= 0 ? 5 : 220, saldoTotal >= 0 ? 150 : 38, saldoTotal >= 0 ? 105 : 38);
-            doc.text(`Saldo do Período: ${formatCurrency(saldoTotal)}`, pageWidth - margin - 6, textY, { align: 'right' });
+                doc.setTextColor(saldoTotal >= 0 ? 5 : 220, saldoTotal >= 0 ? 150 : 38, saldoTotal >= 0 ? 105 : 38);
+                doc.text(`Resultado do Período: ${saldoTotal >= 0 ? '+' : ''}${formatCurrency(saldoTotal)}`, pageWidth - margin - 6, row1Y, { align: 'right' });
+
+                doc.setTextColor(220, 38, 38);
+                doc.text(`Saídas / A Pagar: ${formatCurrency(totalPagar)}`, margin + 6, row2Y);
+
+                doc.setTextColor(5, 150, 105);
+                doc.text(`Entradas / A Receber: ${formatCurrency(totalReceber)}`, pageWidth / 2, row2Y, { align: 'center' });
+
+                doc.setTextColor(saldoAcumulado >= 0 ? 5 : 220, saldoAcumulado >= 0 ? 150 : 38, saldoAcumulado >= 0 ? 105 : 38);
+                doc.text(`Saldo Acumulado: ${formatCurrency(saldoAcumulado)}`, pageWidth - margin - 6, row2Y, { align: 'right' });
+            } else {
+                const textY = finalY + 6.2;
+
+                // 1. Saídas / A Pagar (Alinhado à esquerda)
+                doc.setTextColor(220, 38, 38);
+                doc.text(`Saídas / A Pagar: ${formatCurrency(totalPagar)}`, margin + 6, textY);
+
+                // 2. Entradas / A Receber (Centralizado)
+                doc.setTextColor(5, 150, 105);
+                doc.text(`Entradas / A Receber: ${formatCurrency(totalReceber)}`, pageWidth / 2, textY, { align: 'center' });
+
+                // 3. Saldo do Período (Alinhado à direita)
+                doc.setTextColor(saldoTotal >= 0 ? 5 : 220, saldoTotal >= 0 ? 150 : 38, saldoTotal >= 0 ? 105 : 38);
+                doc.text(`Saldo do Período: ${formatCurrency(saldoTotal)}`, pageWidth - margin - 6, textY, { align: 'right' });
+            }
 
             doc.save(`Pagamentos_Por_Banco_${new Date().toISOString().slice(0, 10)}.pdf`);
             showToast("Relatório exportado em PDF com sucesso!", "success");
