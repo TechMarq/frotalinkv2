@@ -3648,6 +3648,11 @@ async function handleEntrySubmit(e) {
                     }
                 });
 
+                const nowStr = new Date().toLocaleString('pt-BR');
+                const userStr = window.currentUser?.email || localStorage.getItem('user_email') || 'Operador';
+                const obsParcelasModificadas = [];
+                const logsParaInserir = [];
+
                 // 1ª parcela (Pai)
                 const row1 = installmentRows[0];
                 const row1IsPaidAttr = row1 ? (row1.getAttribute('data-paid') === 'true') : false;
@@ -3671,31 +3676,25 @@ async function handleEntrySubmit(e) {
                 const parc1Conta = isChequeForma && row1 ? (row1.querySelector('.parc-conta')?.value || null) : null;
                 const parc1Cheque = isChequeForma && row1 ? (row1.querySelector('.parc-cheque')?.value || null) : null;
 
-                const parentUpdate = {
-                    ...mainRecord,
-                    descricao: `${firstItemDesc} (Parc 1/${totalParcs})`,
-                    data_vencimento: parc1Venc,
-                    valor_total: parc1Val,
-                    conta_bancaria_id: parentIsPaid ? (currentParent?.conta_bancaria_id || parc1Conta) : parc1Conta,
-                    numero_cheque: parc1Cheque,
-                    is_parcelado: true,
-                    qtd_parcelas: totalParcs,
-                    pai_id: null,
-                    status: parentIsPaid ? 'PAGO' : 'ABERTO',
-                    valor_pago: parentIsPaid ? (currentParent?.valor_pago || parc1Val) : 0,
-                    data_pagamento: parentIsPaid ? (currentParent?.data_pagamento || new Date().toISOString().split('T')[0]) : null
-                };
+                // Auditoria da Parcela 1 (Pai)
+                const oldP1Val = parseFloat(currentParent?.valor_total || 0);
+                const oldP1Venc = currentParent?.data_vencimento || '';
+                const p1ValDiff = Math.abs(oldP1Val - parc1Val) > 0.01;
+                const p1VencDiff = oldP1Venc && oldP1Venc !== parc1Venc;
+                if ((p1ValDiff || p1VencDiff) && !parentIsPaid && currentParent) {
+                    const p1Msg = `Parcela #1 (${currentParent?.codigo_sequencial || 'Pai'}) reajustada: Valor de ${formatCurrency(oldP1Val)} para ${formatCurrency(parc1Val)}${p1VencDiff ? ` | Vencimento de ${formatDate(oldP1Venc)} para ${formatDate(parc1Venc)}` : ''}`;
+                    obsParcelasModificadas.push(p1Msg);
+                    logsParaInserir.push({
+                        usuario_email: userStr,
+                        acao: 'ALTERAÇÃO',
+                        modulo: 'financeiro',
+                        descricao: `[${currentParent?.codigo_sequencial || 'NF ' + numNFVal}] ${p1Msg}`,
+                        data_hora: new Date().toISOString()
+                    });
+                }
 
-                const nowStr = new Date().toLocaleString('pt-BR');
-                const userStr = window.currentUser?.email || localStorage.getItem('user_email') || 'Operador';
-                const obsEditLine = `[ALTERAÇÃO DE NOTA (${nowStr}) por ${userStr}]: Alterou dados da nota (${mainRecord.descricao}, Favorecido: ${mainRecord.entidade_nome}, Valor Total: ${formatCurrency(finalTotal)}).`;
-                const curParentObs = currentParent?.observacoes || (state.lancamentos.find(x => x.id === id)?.observacoes) || '';
-                parentUpdate.observacoes = curParentObs ? `${curParentObs}\n${obsEditLine}` : obsEditLine;
-
-                const { error: upErr } = await supabaseClient.from('fin_lancamentos').update(parentUpdate).eq('id', id);
-                if (upErr) throw upErr;
-                allLancamentoIds.push(id);
-
+                // Processar irmãs e capturar alterações individuais de cada parcela
+                const sisterUpdates = [];
                 for (let idx = 1; idx < installmentRows.length; idx++) {
                     const row = installmentRows[idx];
                     const parcNum = idx + 1;
@@ -3724,6 +3723,31 @@ async function handleEntrySubmit(e) {
                     const pConta = isChequeForma ? (row.querySelector('.parc-conta')?.value || null) : null;
                     const pCheque = isChequeForma ? (row.querySelector('.parc-cheque')?.value || null) : null;
 
+                    // Auditoria individual da parcela
+                    let sisterObsLine = '';
+                    if (existingSister && !sisterIsPaid) {
+                        const oldSisVal = parseFloat(existingSister.valor_total || 0);
+                        const oldSisVenc = existingSister.data_vencimento || '';
+                        const sisValDiff = Math.abs(oldSisVal - pVal) > 0.01;
+                        const sisVencDiff = oldSisVenc && oldSisVenc !== pVenc;
+                        if (sisValDiff || sisVencDiff) {
+                            sisterObsLine = `Parcela #${parcNum} (${existingSister.codigo_sequencial || 'Parc ' + parcNum}) reajustada: Valor de ${formatCurrency(oldSisVal)} para ${formatCurrency(pVal)}${sisVencDiff ? ` | Vencimento de ${formatDate(oldSisVenc)} para ${formatDate(pVenc)}` : ''}`;
+                            obsParcelasModificadas.push(sisterObsLine);
+                            logsParaInserir.push({
+                                usuario_email: userStr,
+                                acao: 'ALTERAÇÃO',
+                                modulo: 'financeiro',
+                                descricao: `[${existingSister.codigo_sequencial || currentParent?.codigo_sequencial || 'NF ' + numNFVal}] ${sisterObsLine}`,
+                                data_hora: new Date().toISOString()
+                            });
+                        }
+                    }
+
+                    const curSisObs = existingSister?.observacoes || (formData.get('observacoes') || '');
+                    const newSisObs = sisterObsLine 
+                        ? (curSisObs ? `${curSisObs}\n[AJUSTE DE PARCELA (${nowStr}) por ${userStr}]: ${sisterObsLine}` : `[AJUSTE DE PARCELA (${nowStr}) por ${userStr}]: ${sisterObsLine}`)
+                        : curSisObs;
+
                     const sisterData = {
                         ...mainRecord,
                         descricao: `${firstItemDesc} (Parc ${parcNum}/${totalParcs})`,
@@ -3736,21 +3760,64 @@ async function handleEntrySubmit(e) {
                         pai_id: id,
                         status: sisterIsPaid ? 'PAGO' : 'ABERTO',
                         valor_pago: sisterIsPaid ? (existingSister?.valor_pago || pVal) : 0,
-                        data_pagamento: sisterIsPaid ? (existingSister?.data_pagamento || new Date().toISOString().split('T')[0]) : null
+                        data_pagamento: sisterIsPaid ? (existingSister?.data_pagamento || new Date().toISOString().split('T')[0]) : null,
+                        observacoes: newSisObs
                     };
 
-                    if (existingSister) {
-                        const sisterId = existingSister.id;
-                        await supabaseClient.from('fin_lancamentos').update(sisterData).eq('id', sisterId);
+                    sisterUpdates.push({ existingSister, sisterData });
+                }
+
+                // Montar observações do Pai incluindo alterações de parcelas
+                let obsEditLine = `[ALTERAÇÃO DE NOTA (${nowStr}) por ${userStr}]: Alterou dados da nota (${mainRecord.descricao}, Favorecido: ${mainRecord.entidade_nome}, Valor Total: ${formatCurrency(finalTotal)}).`;
+                if (obsParcelasModificadas.length > 0) {
+                    obsEditLine += `\n[AJUSTE DE PARCELAS (${nowStr}) por ${userStr}]:\n• ` + obsParcelasModificadas.join('\n• ');
+                }
+
+                const parentUpdate = {
+                    ...mainRecord,
+                    descricao: `${firstItemDesc} (Parc 1/${totalParcs})`,
+                    data_vencimento: parc1Venc,
+                    valor_total: parc1Val,
+                    conta_bancaria_id: parentIsPaid ? (currentParent?.conta_bancaria_id || parc1Conta) : parc1Conta,
+                    numero_cheque: parc1Cheque,
+                    is_parcelado: true,
+                    qtd_parcelas: totalParcs,
+                    pai_id: null,
+                    status: parentIsPaid ? 'PAGO' : 'ABERTO',
+                    valor_pago: parentIsPaid ? (currentParent?.valor_pago || parc1Val) : 0,
+                    data_pagamento: parentIsPaid ? (currentParent?.data_pagamento || new Date().toISOString().split('T')[0]) : null
+                };
+
+                const curParentObs = currentParent?.observacoes || (state.lancamentos.find(x => x.id === id)?.observacoes) || '';
+                parentUpdate.observacoes = curParentObs ? `${curParentObs}\n${obsEditLine}` : obsEditLine;
+
+                const { error: upErr } = await supabaseClient.from('fin_lancamentos').update(parentUpdate).eq('id', id);
+                if (upErr) throw upErr;
+                allLancamentoIds.push(id);
+
+                // Executar gravação das irmãs
+                for (const su of sisterUpdates) {
+                    if (su.existingSister) {
+                        const sisterId = su.existingSister.id;
+                        await supabaseClient.from('fin_lancamentos').update(su.sisterData).eq('id', sisterId);
                         allLancamentoIds.push(sisterId);
                     } else {
                         const { data: insertedSister, error: inSisterErr } = await supabaseClient
                             .from('fin_lancamentos')
-                            .insert([sisterData])
+                            .insert([su.sisterData])
                             .select()
                             .single();
                         if (inSisterErr) throw inSisterErr;
                         if (insertedSister) allLancamentoIds.push(insertedSister.id);
+                    }
+                }
+
+                // Inserir logs de auditoria em logs_atividade para histórico completo
+                if (logsParaInserir.length > 0) {
+                    try {
+                        await supabaseClient.from('logs_atividade').insert(logsParaInserir);
+                    } catch (eLogs) {
+                        console.warn('Aviso ao gravar logs de parcelas:', eLogs);
                     }
                 }
 
@@ -6513,10 +6580,8 @@ window.generateInstallmentFields = function(forcedTotal = null) {
     // 2. Se já existirem parcelas carregadas no container (edição ou já iniciadas):
     if (currentCount > 0) {
         if (currentCount === qtd) {
-            // Mesma quantidade: apenas reequilibra as parcelas abertas
-            if (typeof window.rebalanceInstallments === 'function') {
-                window.rebalanceInstallments(true);
-            }
+            // Mesma quantidade: apenas atualiza o resumo sem sobrescrever valores editados pelo usuário
+            updateInstallmentsSummary();
             return;
         }
 
@@ -6829,16 +6894,13 @@ window.calculateFinTotal = function(autoRegenerateInstallments = true) {
             const instWrapper = document.getElementById('installmentsWrapper');
             if (instWrapper && instWrapper.style.display !== 'none') {
                 const isEditingMode = !!document.getElementById('entryId')?.value;
-                if (autoRegenerateInstallments && !isEditingMode) {
+                const existingRows = document.querySelectorAll('#installmentsContainer .installment-row');
+                if (autoRegenerateInstallments && !isEditingMode && existingRows.length === 0) {
                     generateInstallmentFields(finalTotal);
                 } else {
-                    // Na edição, se já existirem parcelas no container, reequilibra as parcelas em aberto
-                    // mantendo todas as parcelas já pagas integralmente bloqueadas e intactas
-                    if (typeof window.rebalanceInstallments === 'function') {
-                        window.rebalanceInstallments(true);
-                    } else {
-                        updateInstallmentsSummary();
-                    }
+                    // Na edição ou quando as parcelas já existem no container,
+                    // apenas atualiza o resumo dos totais sem sobrescrever os valores editados pelo usuário
+                    updateInstallmentsSummary();
                 }
             }
         } finally {
@@ -7512,22 +7574,36 @@ function importData(tipo, input) { alert('Importação via CSV em desenvolviment
 function exportToExcel(tipo) { alert('Exportação em preparação.'); }
 
 function switchSubTab(tabId, el) {
-    const parentContainer = document.getElementById('tab-cadastro');
+    const parentContainer = document.getElementById('tab-config') || document.getElementById('tab-cadastro') || document.querySelector('.cadastro-wrapper');
     if (parentContainer) {
         parentContainer.querySelectorAll('.subtab-item').forEach(btn => btn.classList.remove('active'));
-        parentContainer.querySelectorAll('.subtab-content').forEach(content => content.classList.remove('active'));
+        parentContainer.querySelectorAll('.subtab-content').forEach(content => {
+            content.classList.remove('active');
+            content.style.display = 'none';
+        });
     }
 
-    const clickedBtn = el || (window.event ? window.event.target.closest('.subtab-item') : null);
+    let clickedBtn = el;
+    if (!clickedBtn && window.event) {
+        clickedBtn = window.event.target.closest('.subtab-item');
+    }
+    if (!clickedBtn && parentContainer) {
+        clickedBtn = parentContainer.querySelector(`.subtab-item[onclick*="${tabId}"]`);
+    }
     if (clickedBtn) {
         clickedBtn.classList.add('active');
     }
     const targetContent = document.getElementById('subtab-' + tabId);
     if (targetContent) {
         targetContent.classList.add('active');
+        targetContent.style.display = 'block';
     }
     renderConfig();
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+    }
 }
+window.switchSubTab = switchSubTab;
 
 function renderConfig() {
     // 1. Fornecedores
@@ -11095,12 +11171,20 @@ async function showRecordHistory(id) {
     if (modal) modal.classList.add('active');
 
     try {
+        const parentLanc = l.pai_id ? (state.lancamentos.find(item => item.id === l.pai_id) || null) : null;
+
         // 2. Buscar logs de auditoria no Supabase com filtros precisos
         const orConditions = [
             `descricao.ilike.%${l.id}%`
         ];
         if (l.codigo_sequencial) {
             orConditions.push(`descricao.ilike.%${l.codigo_sequencial}%`);
+        }
+        if (l.pai_id) {
+            orConditions.push(`descricao.ilike.%${l.pai_id}%`);
+            if (parentLanc && parentLanc.codigo_sequencial) {
+                orConditions.push(`descricao.ilike.%${parentLanc.codigo_sequencial}%`);
+            }
         }
         if (l.num_nf && String(l.num_nf).trim()) {
             const nfClean = String(l.num_nf).trim();
@@ -11122,13 +11206,14 @@ async function showRecordHistory(id) {
             .or(orConditions.join(','))
             .order('data_hora', { ascending: false });
 
-        // Validação Estrita em Memória: O log deve pertencer com certeza a este lançamento
+        // Validação Estrita em Memória: O log deve pertencer com certeza a este lançamento ou seu pai
         const dbLogs = (rawDbLogs || []).filter(log => {
             const d = log.descricao || '';
-            // 1. Corresponde ao ID direto do lançamento
-            if (d.includes(l.id)) return true;
+            // 1. Corresponde ao ID direto do lançamento ou do seu pai
+            if (d.includes(l.id) || (l.pai_id && d.includes(l.pai_id))) return true;
             // 2. Corresponde ao Código Sequencial (ex: CAP-2487)
             if (l.codigo_sequencial && d.includes(l.codigo_sequencial)) return true;
+            if (parentLanc && parentLanc.codigo_sequencial && d.includes(parentLanc.codigo_sequencial)) return true;
             
             // 3. Notas legadas anteriores ao padrão de código:
             // O log deve pertencer ao Favorecido/Fornecedor deste lançamento
@@ -11276,20 +11361,22 @@ async function showRecordHistory(id) {
         }
 
         // 5. BLOCOS EXTRAÍDOS DAS OBSERVAÇÕES ESTRUTURADAS (se não tiverem vindo do log)
-        if (l.observacoes) {
-            const obsLines = l.observacoes.split('\n');
+        const combinedObsText = [l.observacoes || '', parentLanc?.observacoes || ''].filter(Boolean).join('\n');
+        if (combinedObsText) {
+            const obsLines = combinedObsText.split('\n');
             obsLines.forEach((line, idx) => {
                 if (line.includes('[ALTERAÇÃO DE NOTA') || line.includes('[ALTERAÇÃO DE PAGAMENTO') || line.includes('[AJUSTE DE PARCELA') || line.includes('[MOTIVO DIVERGÊNCIA') || line.includes('[MOTIVO ESTORNO')) {
                     let parsedUser = loggedUserDefault;
                     const matchUser = line.match(/por (.*?)]:/);
                     if (matchUser && matchUser[1]) parsedUser = matchUser[1].trim();
 
-                    // Extrair data do texto se presente (ex: (01/10/2026))
+                    // Extrair data e hora do texto (ex: (01/10/2026) ou (30/11/2026, 14:34:28) ou (30/11/2026 14:34))
                     let eventDate = new Date(l.updated_at || l.created_at || Date.now());
-                    const matchDate = line.match(/\((\d{2}\/\d{2}\/\d{4})\)/);
+                    const matchDate = line.match(/\((\d{2}\/\d{2}\/\d{4})(?:[,\s]+(\d{1,2}:\d{2}(?::\d{2})?))?\)/);
                     if (matchDate && matchDate[1]) {
                         const [dd, mm, yyyy] = matchDate[1].split('/');
-                        eventDate = new Date(`${yyyy}-${mm}-${dd}T12:00:00`);
+                        const horaStr = matchDate[2] ? matchDate[2] : '12:00:00';
+                        eventDate = new Date(`${yyyy}-${mm}-${dd}T${horaStr.length === 5 ? horaStr + ':00' : horaStr}`);
                     }
 
                     let act = 'ALTERAÇÃO DE PAGAMENTO';
@@ -11307,12 +11394,12 @@ async function showRecordHistory(id) {
                         fgC = '#0284c7';
                         tit = 'Alteração dos Dados da Nota';
                     } else if (line.includes('[AJUSTE DE PARCELA')) {
-                        act = 'AJUSTE DE PARCELA';
+                        act = 'AJUSTE DE PARCELAS / VENCIMENTOS';
                         ic = 'calendar-clock';
                         mCol = '#0284c7';
                         bgC = 'rgba(2, 132, 199, 0.12)';
                         fgC = '#0284c7';
-                        tit = 'Vencimento / Valor da Parcela Alterado';
+                        tit = 'Reajuste de Vencimento e Valores de Parcelas';
                     } else if (line.includes('ESTORNO')) {
                         act = 'ESTORNO REALIZADO';
                         ic = 'rotate-ccw';
@@ -11680,8 +11767,8 @@ window.saveLancamentoAvulso = async function() {
     }
 };
 
-/** Renderiza cards de saldo por banco */
-function _renderBancoSaldoCards() {
+/** Renderiza cards de saldo por banco (dinâmicos conforme período filtrado) */
+function _renderBancoSaldoCards(bancoPeriodData = null, selectedBancoId = '') {
     const container = document.getElementById('banco-saldo-cards');
     if (!container) return;
     const contas = state.contas || [];
@@ -11689,15 +11776,51 @@ function _renderBancoSaldoCards() {
         container.innerHTML = `<div style="color: #64748b; font-size:0.85rem;">Nenhuma conta bancária cadastrada.</div>`;
         return;
     }
+
     container.innerHTML = contas.map(c => {
-        const saldo = parseFloat(c.saldo_atual) || 0;
+        if (!bancoPeriodData) {
+            const saldoAtual = parseFloat(c.saldo_atual) || 0;
+            const saldoColor = saldoAtual >= 0 ? '#059669' : '#dc2626';
+            return `
+            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-left: 4px solid ${saldoAtual >= 0 ? '#059669' : '#dc2626'}; border-radius: 12px; padding: 1rem 1.1rem; display:flex; flex-direction:column; gap:0.25rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05); transition: all 0.2s;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <div style="font-size:0.68rem; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color: #64748b;">${c.banco || 'BANCO'}</div>
+                    <span style="font-size:0.62rem; font-weight:800; color:#047857; background:#d1fae5; padding:2px 6px; border-radius:4px; text-transform:uppercase;">Saldo Atual</span>
+                </div>
+                <div style="font-size:0.85rem; font-weight:700; color: #0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${c.nome}">${c.nome}</div>
+                <div style="font-size:0.7rem; color: #64748b;">Ag: ${c.agencia || '-'} | CC: ${c.numero_conta || c.conta || '-'}</div>
+                <div style="font-size:1.15rem; font-weight:800; color:${saldoColor}; margin-top:0.25rem;">
+                    ${formatCurrency(saldoAtual)}
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.68rem; color:#64748b; margin-top:4px; padding-top:4px; border-top:1px dashed #e2e8f0;">
+                    <span>Disponível em Conta</span>
+                    <span style="color:#059669; font-weight:700;">Ativo</span>
+                </div>
+            </div>`;
+        }
+
+        const data = bancoPeriodData[c.id] || { entradas: 0, saidas: 0, saldo: 0, count: 0 };
+        const saldo = data.saldo;
         const saldoColor = saldo >= 0 ? '#059669' : '#dc2626';
+        const isSelected = selectedBancoId && selectedBancoId === c.id;
+
         return `
-        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-left: 4px solid #059669; border-radius: 12px; padding: 1rem 1.1rem; display:flex; flex-direction:column; gap:0.25rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-            <div style="font-size:0.68rem; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color: #64748b;">${c.banco || 'BANCO'}</div>
+        <div style="background: ${isSelected ? '#f0fdf4' : '#ffffff'}; border: ${isSelected ? '2px solid #059669' : '1px solid #e2e8f0'}; border-left: 5px solid ${isSelected ? '#059669' : (saldo >= 0 ? '#10b981' : '#ef4444')}; border-radius: 12px; padding: 1rem 1.1rem; display:flex; flex-direction:column; gap:0.25rem; box-shadow: ${isSelected ? '0 4px 12px rgba(5, 150, 105, 0.15)' : '0 1px 3px rgba(0,0,0,0.05)'}; transition: all 0.2s;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <div style="font-size:0.68rem; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color: ${isSelected ? '#047857' : '#64748b'};">${c.banco || 'BANCO'}</div>
+                <span style="font-size:0.62rem; font-weight:800; color:${isSelected ? '#047857' : '#059669'}; background:${isSelected ? '#d1fae5' : '#ecfdf5'}; padding:2px 6px; border-radius:4px; text-transform:uppercase;">
+                    ${isSelected ? 'Filtro Selecionado' : 'Período Filtrado'}
+                </span>
+            </div>
             <div style="font-size:0.85rem; font-weight:700; color: #0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${c.nome}">${c.nome}</div>
             <div style="font-size:0.7rem; color: #64748b;">Ag: ${c.agencia || '-'} | CC: ${c.numero_conta || c.conta || '-'}</div>
-            <div style="font-size:1.15rem; font-weight:800; color:${saldoColor}; margin-top:0.25rem;">${formatCurrency(saldo)}</div>
+            <div style="font-size:1.15rem; font-weight:800; color:${saldoColor}; margin-top:0.25rem;">
+                ${formatCurrency(saldo)}
+            </div>
+            <div style="display:flex; justify-content:space-between; font-size:0.68rem; color:#64748b; margin-top:4px; padding-top:4px; border-top:1px dashed #e2e8f0;">
+                <span>Entradas: <b style="color:#059669;">+${formatCurrency(data.entradas)}</b></span>
+                <span>Saídas: <b style="color:#dc2626;">-${formatCurrency(data.saidas)}</b></span>
+            </div>
         </div>`;
     }).join('');
 }
@@ -12090,7 +12213,6 @@ window.renderPagamentosPorBanco = async function() {
 
             // Busca lançamentos adicionais caso o state local tenha apenas abertas ou esteja truncado
             let lQuery = supabaseClient.from('fin_lancamentos').select('*');
-            if (bancoId) lQuery = lQuery.eq('conta_bancaria_id', bancoId);
             if (queryMinDate) lQuery = lQuery.or(`data_pagamento.gte.${queryMinDate},data_vencimento.gte.${queryMinDate}`);
             if (queryMaxDate) lQuery = lQuery.or(`data_pagamento.lte.${queryMaxDate},data_vencimento.lte.${queryMaxDate}`);
 
@@ -12214,6 +12336,53 @@ window.renderPagamentosPorBanco = async function() {
 
     // Guarda os dados gerados na memória para uso na exportação exata
     window._pgBancoCurrentGeneratedItems = allRows;
+
+    // 4. Calcular movimentações do período para os cards dinâmicos por banco
+    const bancoPeriodTotals = {};
+    (state.contas || []).forEach(c => {
+        bancoPeriodTotals[c.id] = { entradas: 0, saidas: 0, saldo: 0, count: 0 };
+    });
+
+    (lancamentosData || []).forEach(l => {
+        if (!l.conta_bancaria_id || !bancoPeriodTotals[l.conta_bancaria_id]) return;
+        if (statusFil) {
+            if (statusFil === 'PAGO' && l.status !== 'PAGO') return;
+            if (statusFil === 'ABERTO' && l.status === 'PAGO') return;
+        }
+        const dateRef = l.data_pagamento || l.data_vencimento || l.previsao_pagamento;
+        if (!inPeriod(dateRef)) return;
+
+        const isPago = l.status === 'PAGO' || (parseFloat(l.valor_pago) > 0);
+        const val = isPago && parseFloat(l.valor_pago) > 0 ? parseFloat(l.valor_pago) : (parseFloat(l.valor_total) || 0);
+
+        if (l.tipo === 'RECEBER') {
+            bancoPeriodTotals[l.conta_bancaria_id].entradas += val;
+            bancoPeriodTotals[l.conta_bancaria_id].count++;
+        } else if (l.tipo === 'PAGAR') {
+            bancoPeriodTotals[l.conta_bancaria_id].saidas += val;
+            bancoPeriodTotals[l.conta_bancaria_id].count++;
+        }
+    });
+
+    (transferenciasData || []).filter(t => inPeriod(t.data_transferencia)).forEach(t => {
+        const valNum = Math.abs(parseFloat(t.valor) || 0);
+        if (t.conta_origem_id && bancoPeriodTotals[t.conta_origem_id]) {
+            bancoPeriodTotals[t.conta_origem_id].saidas += valNum;
+            bancoPeriodTotals[t.conta_origem_id].count++;
+        }
+        if (t.conta_destino_id && bancoPeriodTotals[t.conta_destino_id]) {
+            bancoPeriodTotals[t.conta_destino_id].entradas += valNum;
+            bancoPeriodTotals[t.conta_destino_id].count++;
+        }
+    });
+
+    Object.keys(bancoPeriodTotals).forEach(cId => {
+        const b = bancoPeriodTotals[cId];
+        b.saldo = b.entradas - b.saidas;
+    });
+
+    // Atualiza os cards de banco dinamicamente com os valores do período filtrado
+    _renderBancoSaldoCards(bancoPeriodTotals, bancoId);
 
     if (!allRows.length) {
         tbody.innerHTML = `<tr><td colspan="9" class="table-empty">Nenhum lançamento ou transferência encontrado para o período/filtro selecionado.</td></tr>`;

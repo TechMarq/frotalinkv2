@@ -48,6 +48,11 @@ window.currentVehicleStatusFilter = currentVehicleStatusFilter;
 let whatsappConfig = { api_type: 'evolution', api_url: '', instance: '', apikey: '' };
 let whatsappDestinatarios = [];
 let inativoMotivos = [];
+let veiculoMarcas = [];
+let veiculoSeguradoras = [];
+let seguroFormasPagamento = [];
+let selectedFuelTypes = [];
+let currentInsuranceVehicle = null;
 
 // --- Filtro de Alertas da Frota (Seguro a Vencer / Vencido) ---
 let isVehicleAlertsFilterActive = false;
@@ -885,49 +890,84 @@ function openVehicleDetail(id) {
 
     if (!modal || !content || !title) return;
 
-    title.innerText = `Detalhes: ${v.placa}`;
+    title.innerHTML = `Detalhes: <span style="font-family:'JetBrains Mono',monospace; color:#2d9e6b; font-weight:800;">${v.placa}</span> <small style="font-size:0.85rem; font-weight:600; color:var(--text-muted); margin-left:0.5rem;">${v.marca || ''} ${v.modelo || ''}</small>`;
+
+    // Combustíveis múltiplos como badges
+    let fuelHtml = '-';
+    if (v.tipo_combustivel) {
+        const fList = v.tipo_combustivel.split(',').map(s => s.trim()).filter(Boolean);
+        if (fList.length > 0) {
+            fuelHtml = fList.map(f => `<span class="badge" style="background: rgba(45,158,107,0.12); color: #15803d; border: 1px solid rgba(45,158,107,0.25); font-weight:700; padding:2px 7px; border-radius:6px; font-size:0.75rem;">${f}</span>`).join(' ');
+        }
+    }
 
     content.innerHTML = `
-        <div class="detail-item full-width"><strong>Marca / Modelo</strong>${v.marca || ''} ${v.modelo}</div>
-        <div class="detail-item"><strong>Placa</strong><span style="font-family:'JetBrains Mono',monospace; color:#38bdf8; font-weight:800;">${v.placa}</span></div>
-        <div class="detail-item"><strong>Status</strong><span class="badge ${v.status === 'ATIVO' ? 'success' : 'danger'}" style="width:fit-content;">${v.status || 'ATIVO'}</span></div>
+        <!-- Identificação Geral -->
+        <div class="detail-item full-width"><strong>Marca / Modelo</strong>${v.marca || ''} ${v.modelo || '-'}</div>
+        <div class="detail-item"><strong>Placa</strong><span style="font-family:'JetBrains Mono',monospace; color:#2d9e6b; font-weight:800;">${v.placa}</span></div>
+        <div class="detail-item"><strong>Status</strong><span class="badge ${v.status === 'ATIVO' ? 'success' : (v.status === 'ATIVO - NÃO ALOCAR' ? 'warning' : 'danger')}" style="width:fit-content;">${v.status || 'ATIVO'}</span></div>
         <div class="detail-item"><strong>RENAVAM</strong>${v.renavam || '-'}</div>
         <div class="detail-item"><strong>Cor</strong>${v.cor || '-'}</div>
         <div class="detail-item"><strong>Ano</strong>${v.ano_fabricacao || '-'}/${v.ano_modelo || '-'}</div>
         <div class="detail-item"><strong>Classificação</strong>${v.classificacao || '-'}</div>
         <div class="detail-item"><strong>Proprietário</strong>${v.proprietario || '-'}</div>
-        <div class="detail-item"><strong>Combustível</strong>${v.tipo_combustivel || '-'}</div>
+        <div class="detail-item"><strong>Combustível</strong>${fuelHtml}</div>
+        <div class="detail-item"><strong>Chassi</strong>${v.chassi || '-'}</div>
+        <div class="detail-item"><strong>Nº Motor</strong>${v.numero_motor || '-'}</div>
+
         ${v.status === 'INATIVO' ? `
-        <div class="form-section-header" style="color: #ff4757;">Dados da Inativação</div>
-        <div class="detail-item full-width"><strong>Motivo</strong>${v.inativo_motivo || '-'}</div>
+        <div class="form-section-header" style="color: #ef4444; grid-column: 1 / -1; display:flex; align-items:center; gap:0.4rem;">
+            <i data-lucide="alert-triangle" style="width:16px;"></i> Dados da Inativação
+        </div>
+        <div class="detail-item full-width"><strong>Motivo da Inativação</strong>${v.inativo_motivo || '-'}</div>
         <div class="detail-item"><strong>Data</strong>${formatDate(v.inativo_data)}</div>
         <div class="detail-item"><strong>Valor</strong>${v.inativo_valor ? 'R$ ' + Number(v.inativo_valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '-'}</div>
         <div class="detail-item full-width"><strong>Beneficiário / Destino</strong>${v.inativo_beneficiario || '-'}</div>
         ` : ''}
         
-        <div class="form-section-header">Seguro</div>
+        <!-- Bloco de Seguro com Botão WhatsApp -->
+        <div class="form-section-header" style="grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem;">
+            <span style="display: flex; align-items: center; gap: 0.4rem;">
+                <i data-lucide="shield-check" style="width: 17px; height: 17px; color: var(--primary);"></i> Seguro
+            </span>
+            <button type="button" class="btn btn-secondary" onclick="openVehicleInsuranceModal('${v.id}')" 
+                style="height: 30px; padding: 0 0.85rem; font-size: 0.76rem; font-weight: 700; color: #15803d; border-color: rgba(45,158,107,0.3); background: rgba(45,158,107,0.1); display: inline-flex; align-items: center; gap: 0.35rem;">
+                <i data-lucide="copy" style="width: 13px; height: 13px;"></i> Copiar Dados do Seguro (WhatsApp)
+            </button>
+        </div>
         <div class="detail-item full-width"><strong>Condutor Principal (Seguro)</strong>${v.motoristas?.nome_completo ? `<span style="color:#059669; font-weight:700;">${v.motoristas.nome_completo}</span>` : '-'}</div>
         <div class="detail-item"><strong>Seguradora</strong>${v.seguradora || '-'}</div>
-        <div class="detail-item"><strong>Vencimento</strong>${formatDate(v.vencimento_seguro)}</div>
-        <div class="detail-item"><strong>Apólice</strong>${v.numero_apolice || '-'}</div>
-        <div class="detail-item"><strong>Corretor</strong>${v.corretor_seguro || '-'}</div>
-        <div class="detail-item"><strong>Valor Prêmio</strong>${v.valor_premio ? 'R$ ' + Number(v.valor_premio).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '-'}</div>
-        <div class="detail-item"><strong>Parcelas</strong>${v.parcelas_pagamento || '-'}</div>
-        <div class="detail-item full-width" style="background: rgba(99,102,241,0.08); border-color: rgba(99,102,241,0.25);">
-            <strong style="color: #818cf8;">Valor por Parcela</strong>${(v.valor_premio && v.parcelas_pagamento && v.parcelas_pagamento > 0) ? '<span style="color:#818cf8; font-weight:800;">R$ ' + (v.valor_premio / v.parcelas_pagamento).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</span>' : '-'}
-        </div>
-        <div class="detail-item"><strong>Valor Franquia</strong>${v.valor_franquia ? 'R$ ' + Number(v.valor_franquia).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '-'}</div>
-        <div class="detail-item"><strong>CI Seguro</strong>${v.ci_seguro || '-'}</div>
+        <div class="detail-item"><strong>Contato do Seguro</strong>${v.contato_seguro ? maskContato0800Dynamic(v.contato_seguro) : '-'}</div>
+        <div class="detail-item"><strong>Vencimento Seguro</strong>${formatDate(v.vencimento_seguro)}</div>
+        <div class="detail-item"><strong>Nº Apólice</strong>${v.numero_apolice || '-'}</div>
         <div class="detail-item"><strong>Proponente</strong>${v.proponente_seguro || '-'}</div>
+        <div class="detail-item"><strong>CPF / CNPJ do Proponente</strong>${v.proponente_seguro_cnpj ? maskCpfCnpjDynamic(v.proponente_seguro_cnpj) : '-'}</div>
+        <div class="detail-item"><strong>Corretor</strong>${v.corretor_seguro || '-'}</div>
+        <div class="detail-item"><strong>CI Seguro</strong>${v.ci_seguro || '-'}</div>
         <div class="detail-item"><strong>Endosso / Proposta</strong>${v.endosso_proposta || '-'}</div>
+        <div class="detail-item"><strong>Forma de Pagamento</strong>${v.forma_pagamento_seguro || v.forma_pagamento || '-'}</div>
+        <div class="detail-item"><strong>Parcelas</strong>${v.parcelas_pagamento || '-'}</div>
+        <div class="detail-item full-width" style="background: rgba(45,158,107,0.08); border-color: rgba(45,158,107,0.25);">
+            <strong style="color: #15803d;">Valor por Parcela</strong>${(v.valor_premio && v.parcelas_pagamento && v.parcelas_pagamento > 0) ? '<span style="color:#15803d; font-weight:800;">R$ ' + (v.valor_premio / v.parcelas_pagamento).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</span>' : '-'}
+        </div>
+        <div class="detail-item"><strong>Valor Prêmio</strong>${v.valor_premio ? 'R$ ' + Number(v.valor_premio).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '-'}</div>
+        <div class="detail-item"><strong>Valor Franquia</strong>${v.valor_franquia ? 'R$ ' + Number(v.valor_franquia).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '-'}</div>
         
-        <div class="form-section-header">Técnico & Documentação</div>
-        <div class="detail-item"><strong>Chassi</strong>${v.chassi || '-'}</div>
-        <div class="detail-item"><strong>Motor</strong>${v.numero_motor || '-'}</div>
-        <div class="detail-item full-width"><strong>FIPE</strong>${v.codigo_fipe || '-'} • R$ ${Number(v.valor_fipe_mes || 0).toLocaleString('pt-BR')}</div>
+        <!-- Documentação & FIPE -->
+        <div class="form-section-header" style="grid-column: 1 / -1; margin-top: 1rem;">Documentação, Canvas & FIPE</div>
+        <div class="detail-item"><strong>Nome no Documento</strong>${v.nome_documento || '-'}</div>
+        <div class="detail-item"><strong>CPF / CNPJ no Documento</strong>${v.cpf_cnpj || '-'}</div>
+        <div class="detail-item"><strong>Código FIPE</strong>${v.codigo_fipe || '-'}</div>
+        <div class="detail-item"><strong>Valor FIPE Mês</strong>${v.valor_fipe_mes ? 'R$ ' + Number(v.valor_fipe_mes).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '-'}</div>
         <div class="detail-item full-width"><strong>Pasta de Documentos</strong>${v.drive_folder_url ? `<a href="${v.drive_folder_url}" target="_blank" style="color: #3b82f6; text-decoration: none; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;"><i data-lucide="folder" style="width:13px;"></i> Abrir no Google Drive</a>` : '-'}</div>
         <div class="detail-item full-width"><strong>Registro de Avarias</strong>${v.canvas_url ? `<a href="${v.canvas_url}" target="_blank" style="color: #f59e0b; text-decoration: none; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;"><i data-lucide="file-warning" style="width:13px;"></i> Abrir Canvas Avarias</a>` : '-'}</div>
         <div class="detail-item full-width"><strong>Controle de Média</strong>${v.ignorar_media ? '<span class="badge danger" style="width:fit-content;">IGNORADO</span>' : '<span class="badge success" style="width:fit-content;">ATIVO</span>'}</div>
+
+        <!-- Aquisição -->
+        <div class="form-section-header" style="grid-column: 1 / -1; margin-top: 1rem;">Dados de Aquisição</div>
+        <div class="detail-item"><strong>Data Aquisição NF</strong>${formatDate(v.data_aquisicao_nf)}</div>
+        <div class="detail-item"><strong>Data Saída NF</strong>${formatDate(v.data_aquisicao_nf ? v.data_saida_nf : null)}</div>
+        <div class="detail-item full-width"><strong>Fornecedor Aquisição</strong>${v.fornecedor_aquisicao || '-'}</div>
     `;
 
     modal.style.display = 'flex';
@@ -938,6 +978,110 @@ function closeVehicleDetail() {
     const modal = document.getElementById('vehicleDetailModal');
     if (modal) modal.style.display = 'none';
 }
+
+// ============================================================
+// 🛡️ Informações do Seguro para Envio no WhatsApp
+// ============================================================
+window.openVehicleInsuranceModal = function(vehicleId) {
+    const v = vehicles.find(item => item.id === vehicleId);
+    if (!v) return;
+    currentInsuranceVehicle = v;
+
+    const modal = document.getElementById('vehicleInsuranceModal');
+    const title = document.getElementById('insuranceModalTitle');
+    const codeBlock = document.getElementById('insuranceCodeBlock');
+    const copyBtnText = document.getElementById('copyInsuranceBtnText');
+    const sendWaBtn = document.getElementById('btnSendInsuranceWa');
+    if (!modal || !codeBlock) return;
+
+    if (copyBtnText) copyBtnText.innerText = 'Copiar Texto';
+    if (title) {
+        title.innerHTML = `<i data-lucide="shield-check" style="width: 19px; height: 19px; color: #2d9e6b;"></i> Seguro: <span style="color:#2d9e6b; font-weight:800; margin-left:4px;">${v.placa}</span> · ${v.marca || ''} ${v.modelo || ''}`;
+    }
+
+    const placa = v.placa || '-';
+    const marcaModelo = `${v.marca || ''} ${v.modelo || ''}`.trim() || '-';
+    const seguradora = v.seguradora || 'Não informada';
+    const contato = v.contato_seguro ? maskContato0800Dynamic(v.contato_seguro) : 'Não informado';
+    const apolice = v.numero_apolice || 'Não informada';
+    const proponente = v.proponente_seguro || 'Não informado';
+    const cnpjProponente = v.proponente_seguro_cnpj ? maskCpfCnpjDynamic(v.proponente_seguro_cnpj) : '-';
+    const vigencia = formatDate(v.vencimento_seguro);
+
+    const waText = 
+`🛡️ *INFORMAÇÕES DO SEGURO - NEW CARGO*
+🚗 *Veículo:* ${placa} · ${marcaModelo}
+🏢 *Seguradora:* ${seguradora}
+📞 *Contato Seguro:* ${contato}
+📄 *Nº Apólice:* ${apolice}
+👤 *Proponente:* ${proponente}
+🆔 *CPF/CNPJ Proponente:* ${cnpjProponente}
+📅 *Vigência da Apólice:* ${vigencia}`;
+
+    codeBlock.innerText = waText;
+
+    // Atualiza tooltip/botão de envio direto se houver condutor alocado com telefone
+    const driverPhone = v.motoristas?.telefone || '';
+    if (sendWaBtn) {
+        if (driverPhone) {
+            sendWaBtn.title = `Enviar diretamente para ${v.motoristas.nome_completo || 'Condutor'} (${driverPhone})`;
+        } else {
+            sendWaBtn.title = 'Abrir WhatsApp para enviar a qualquer contato';
+        }
+    }
+
+    modal.style.display = 'flex';
+    if (window.lucide) lucide.createIcons();
+};
+
+window.closeVehicleInsuranceModal = function() {
+    const modal = document.getElementById('vehicleInsuranceModal');
+    if (modal) modal.style.display = 'none';
+    currentInsuranceVehicle = null;
+};
+
+window.copyInsuranceText = async function() {
+    const codeBlock = document.getElementById('insuranceCodeBlock');
+    const copyBtnText = document.getElementById('copyInsuranceBtnText');
+    if (!codeBlock) return;
+
+    try {
+        await navigator.clipboard.writeText(codeBlock.innerText);
+        if (copyBtnText) copyBtnText.innerText = '✓ Copiado!';
+        setTimeout(() => {
+            if (copyBtnText) copyBtnText.innerText = 'Copiar Texto';
+        }, 2500);
+    } catch (err) {
+        const range = document.createRange();
+        range.selectNodeContents(codeBlock);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        document.execCommand('copy');
+        if (copyBtnText) copyBtnText.innerText = '✓ Copiado!';
+        setTimeout(() => {
+            if (copyBtnText) copyBtnText.innerText = 'Copiar Texto';
+        }, 2500);
+    }
+};
+
+window.sendInsuranceWhatsApp = function() {
+    const codeBlock = document.getElementById('insuranceCodeBlock');
+    if (!codeBlock) return;
+    const text = encodeURIComponent(codeBlock.innerText);
+    const v = currentInsuranceVehicle;
+    let phoneDigits = '';
+    if (v && v.motoristas && v.motoristas.telefone) {
+        phoneDigits = v.motoristas.telefone.replace(/\D/g, '');
+    }
+
+    if (phoneDigits) {
+        const fullPhone = phoneDigits.startsWith('55') ? phoneDigits : `55${phoneDigits}`;
+        window.open(`https://wa.me/${fullPhone}?text=${text}`, '_blank');
+    } else {
+        window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank');
+    }
+};
 
 function openDriverDetail(id) {
     if (!id || id === 'garagem' || id === 'manutencao' || id === 'disponivel') return;
@@ -2042,20 +2186,59 @@ function renderSelectedMaintFiles() {
     if (window.lucide) lucide.createIcons();
 }
 
-window.openMaintLightbox = function(url) {
+window.openMaintLightbox = function(url, nome = 'Visualização do Anexo', type = 'image') {
     const modal = document.getElementById('maintImageLightbox');
     const img = document.getElementById('maintLightboxImg');
-    if (!modal || !img) return;
-    img.src = url;
+    const pdf = document.getElementById('maintLightboxPdf');
+    const titleEl = document.getElementById('maintViewerTitle');
+    const iconEl = document.getElementById('maintViewerIcon');
+    const dlBtn = document.getElementById('maintViewerDownloadBtn');
+    const extBtn = document.getElementById('maintViewerExternalBtn');
+    if (!modal) return;
+
+    if (titleEl) titleEl.textContent = nome || 'Visualização do Anexo';
+    if (dlBtn) {
+        dlBtn.href = url;
+        dlBtn.download = nome || (type === 'image' ? 'imagem.png' : 'documento.pdf');
+    }
+    if (extBtn) extBtn.href = url;
+
+    const isPdf = type === 'pdf' || /\.pdf$/i.test(url);
+    if (isPdf) {
+        if (img) { img.style.display = 'none'; img.src = ''; }
+        if (pdf) { pdf.style.display = 'block'; pdf.src = url; }
+        if (iconEl) iconEl.innerHTML = '<i data-lucide="file-text" style="width: 17px; height: 17px; color: #ef4444;"></i>';
+    } else {
+        if (pdf) { pdf.style.display = 'none'; pdf.src = ''; }
+        if (img) { img.style.display = 'block'; img.src = url; }
+        if (iconEl) iconEl.innerHTML = '<i data-lucide="image" style="width: 17px; height: 17px; color: #2d9e6b;"></i>';
+    }
+
+    if (window.lucide) lucide.createIcons();
     modal.style.display = 'flex';
 };
 
 window.closeMaintLightbox = function() {
     const modal = document.getElementById('maintImageLightbox');
     const img = document.getElementById('maintLightboxImg');
+    const pdf = document.getElementById('maintLightboxPdf');
     if (modal) modal.style.display = 'none';
-    if (img) img.src = '';
+    if (img) { img.src = ''; img.style.display = 'none'; }
+    if (pdf) { pdf.src = ''; pdf.style.display = 'none'; }
 };
+
+// Fechar viewer com a tecla Escape
+if (!window._maintLightboxEscListener) {
+    window._maintLightboxEscListener = true;
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            const modal = document.getElementById('maintImageLightbox');
+            if (modal && modal.style.display === 'flex') {
+                closeMaintLightbox();
+            }
+        }
+    });
+}
 
 function closeMaintenanceModal() {
     document.getElementById('maintPendingStatus').value = '';
@@ -2161,26 +2344,33 @@ function renderMaintLogs() {
             `;
         }
 
-        // Miniaturas de fotos e links de PDFs
+        // Miniaturas de fotos e PDFs em quadradinhos (64x64px)
         let attachmentsHtml = '';
         if (hasAttachments) {
             attachmentsHtml = `
                 <div class="maint-log-attachments">
                     ${log.anexos.map(att => {
                         const isImg = (att.tipo && att.tipo.startsWith('image/')) || /\.(jpg|jpeg|png|webp|gif)$/i.test(att.nome || att.url);
+                        const safeUrl = (att.url || '').replace(/'/g, "\\'");
+                        const safeNome = (att.nome || (isImg ? 'Foto Anexa' : 'Documento PDF')).replace(/'/g, "\\'");
                         if (isImg) {
                             return `
-                                <div class="maint-attach-thumb" onclick="openMaintLightbox('${att.url}')" title="${att.nome || 'Visualizar Imagem'} (clique para ampliar)">
+                                <div class="maint-attach-thumb" onclick="openMaintLightbox('${safeUrl}', '${safeNome}', 'image')" title="${att.nome || 'Visualizar Foto'} (clique para expandir)">
                                     <img src="${att.url}" alt="${att.nome || 'Anexo'}" loading="lazy">
+                                    <div class="maint-attach-thumb-overlay">
+                                        <i data-lucide="maximize-2" style="width: 17px; height: 17px;"></i>
+                                    </div>
                                 </div>
                             `;
                         } else {
                             return `
-                                <a href="${att.url}" target="_blank" download="${att.nome || 'documento.pdf'}" class="maint-attach-pdf" title="${att.nome || 'Documento PDF'} (abrir/baixar)">
-                                    <i data-lucide="file-text" style="width: 14px; height: 14px; color: #ef4444;"></i>
-                                    <span style="max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${att.nome || 'Documento PDF'}</span>
-                                    <i data-lucide="download" style="width: 12px; height: 12px; opacity: 0.7;"></i>
-                                </a>
+                                <div class="maint-attach-pdf-thumb" onclick="openMaintLightbox('${safeUrl}', '${safeNome}', 'pdf')" title="${att.nome || 'Documento PDF'} (clique para visualizar)">
+                                    <i data-lucide="file-text" style="width: 22px; height: 22px; color: #ef4444;"></i>
+                                    <span>${att.nome || 'PDF'}</span>
+                                    <div class="maint-attach-thumb-overlay">
+                                        <i data-lucide="eye" style="width: 17px; height: 17px;"></i>
+                                    </div>
+                                </div>
                             `;
                         }
                     }).join('')}
@@ -2720,7 +2910,12 @@ function renderFullVehicles() {
                 <i data-lucide="file-warning" style="width: 16px;"></i>
                </button>`;
 
+        const insuranceBtn = `<button class="btn-edit" onclick="openVehicleInsuranceModal('${v.id}')" title="Dados do Seguro (Copiar para WhatsApp)" style="color: #10b981; border-color: rgba(16, 185, 129, 0.3); background: rgba(16, 185, 129, 0.08);">
+            <i data-lucide="shield-check" style="width: 16px;"></i>
+        </button>`;
+
         return `<div class="table-actions">
+            ${insuranceBtn}
             ${driveBtn}
             ${canvasBtn}
             <button class="btn-edit" onclick="editVehicle('${v.id}')" title="Editar" data-perm="frota_veiculos:edit">
@@ -2862,6 +3057,7 @@ function renderFullVehicles() {
                             </div>
                             ${(driveUrl || canvasUrl) ? `
                                 <div class="mob-driver-row" style="margin-top: 4px; gap: 8px;">
+                                    <button type="button" onclick="event.stopPropagation(); openVehicleInsuranceModal('${v.id}')" style="background:none; border:none; padding:0; display:inline-flex; align-items:center; gap:3px; font-size:0.68rem; color:#10b981; font-weight:700; cursor:pointer;"><i data-lucide="shield-check" style="width:11px; height:11px;"></i> Seguro</button>
                                     ${driveUrl ? `<a href="${driveUrl}" target="_blank" onclick="event.stopPropagation();" style="display:inline-flex; align-items:center; gap:3px; font-size:0.68rem; color:#3b82f6; text-decoration:none;"><i data-lucide="folder" style="width:11px; height:11px;"></i> Drive</a>` : ''}
                                     ${canvasUrl ? `<a href="${canvasUrl}" target="_blank" onclick="event.stopPropagation();" style="display:inline-flex; align-items:center; gap:3px; font-size:0.68rem; color:#f59e0b; text-decoration:none;"><i data-lucide="file-warning" style="width:11px; height:11px;"></i> Avarias</a>` : ''}
                                 </div>
@@ -3127,8 +3323,8 @@ async function fetchVehicles() {
             chassi, numero_motor, codigo_fipe, valor_fipe_mes,
             nome_documento, drive_folder_url, canvas_url, cpf_cnpj, data_aquisicao_nf, data_saida_nf, fornecedor_aquisicao,
             vencimento_seguro, seguradora, numero_apolice, corretor_seguro,
-            valor_premio, valor_franquia, parcelas_pagamento, forma_pagamento,
-            proponente_seguro, endosso_proposta, ci_seguro,
+            valor_premio, valor_franquia, parcelas_pagamento, forma_pagamento, forma_pagamento_seguro,
+            proponente_seguro, proponente_seguro_cnpj, contato_seguro, endosso_proposta, ci_seguro,
             condutor_principal_id, motorista_alocado_id, motorista_alocado_2_id, status_alocacao,
             manutencao_oficina_id, manutencao_motivo, ignorar_media,
             inativo_motivo, inativo_data, inativo_beneficiario, inativo_valor,
@@ -3144,8 +3340,8 @@ async function fetchVehicles() {
             chassi, numero_motor, codigo_fipe, valor_fipe_mes,
             nome_documento, drive_folder_url, canvas_url, cpf_cnpj, data_aquisicao_nf, data_saida_nf, fornecedor_aquisicao,
             vencimento_seguro, seguradora, numero_apolice, corretor_seguro,
-            valor_premio, valor_franquia, parcelas_pagamento, forma_pagamento,
-            proponente_seguro, endosso_proposta, ci_seguro,
+            valor_premio, valor_franquia, parcelas_pagamento, forma_pagamento, forma_pagamento_seguro,
+            proponente_seguro, proponente_seguro_cnpj, contato_seguro, endosso_proposta, ci_seguro,
             condutor_principal_id, motorista_alocado_id, status_alocacao,
             manutencao_oficina_id, manutencao_motivo, ignorar_media,
             inativo_motivo, inativo_data, inativo_beneficiario, inativo_valor,
@@ -3241,16 +3437,67 @@ async function fetchFuelTypes() {
     }
 }
 
-function updateFuelTypeDropdown() {
-    const select = document.getElementById('addTipoCombustivel');
-    if (!select) return;
+const DEFAULT_FUEL_TYPES = ['DIESEL S-10', 'DIESEL COMUM', 'GASOLINA', 'ETANOL', 'GNV', 'FLEX', 'ELETRICO', 'HIBRIDO'];
 
-    if (fuelTypes.length === 0) {
-        select.innerHTML = '<option value="">Nenhum cadastrado</option>';
-        return;
+function renderFuelTypeBadges(selectedList = []) {
+    const container = document.getElementById('fuelTypeBadgesContainer');
+    const hiddenInput = document.getElementById('addTipoCombustivel');
+
+    if (Array.isArray(selectedList)) {
+        selectedFuelTypes = selectedList.map(s => String(s).trim().toUpperCase()).filter(Boolean);
     }
 
-    select.innerHTML = fuelTypes.map(f => `<option value="${f.descricao}">${f.descricao}</option>`).join('');
+    if (hiddenInput) {
+        hiddenInput.value = selectedFuelTypes.join(', ');
+    }
+
+    if (!container) return;
+
+    const available = [];
+    const seen = new Set();
+
+    if (Array.isArray(fuelTypes) && fuelTypes.length > 0) {
+        fuelTypes.forEach(f => {
+            const name = (f.descricao || f.nome || '').trim().toUpperCase();
+            if (name && !seen.has(name)) {
+                seen.add(name);
+                available.push(name);
+            }
+        });
+    }
+    DEFAULT_FUEL_TYPES.forEach(name => {
+        if (!seen.has(name)) {
+            seen.add(name);
+            available.push(name);
+        }
+    });
+
+    selectedFuelTypes.forEach(name => {
+        if (!seen.has(name)) {
+            seen.add(name);
+            available.push(name);
+        }
+    });
+
+    container.innerHTML = available.map(tipo => {
+        const isSelected = selectedFuelTypes.includes(tipo);
+        return `<button type="button" class="fuel-badge-item ${isSelected ? 'active' : ''}" onclick="toggleFuelTypeBadge('${tipo}')">${tipo}</button>`;
+    }).join('');
+}
+
+window.toggleFuelTypeBadge = function(tipo) {
+    const cleanTipo = String(tipo).trim().toUpperCase();
+    const idx = selectedFuelTypes.indexOf(cleanTipo);
+    if (idx >= 0) {
+        selectedFuelTypes.splice(idx, 1);
+    } else {
+        selectedFuelTypes.push(cleanTipo);
+    }
+    renderFuelTypeBadges(selectedFuelTypes);
+};
+
+function updateFuelTypeDropdown() {
+    renderFuelTypeBadges(selectedFuelTypes);
 }
 
 function getFilteredVehicles() {
@@ -4010,10 +4257,12 @@ async function handleAddVehicle(e) {
         renavam: getVal('addRenavam'),
         proprietario: getVal('addProprietario'),
         classificacao: getVal('addClassificacao'),
-        tipo_combustivel: getVal('addTipoCombustivel'),
+        tipo_combustivel: (selectedFuelTypes && selectedFuelTypes.length > 0) ? selectedFuelTypes.join(', ') : (getVal('addTipoCombustivel') || 'DIESEL S-10'),
         seguradora: getVal('addSeguradora'),
         vencimento_seguro: getVal('addVencimentoSeguro'),
         proponente_seguro: getVal('addProponenteSeguro'),
+        proponente_seguro_cnpj: getVal('addProponenteSeguroCnpj'),
+        contato_seguro: getVal('addContatoSeguro'),
         condutor_principal_id: getVal('addCondutorPrincipalId'),
         corretor_seguro: getVal('addCorretorSeguro'),
         numero_apolice: getVal('addNumeroApolice'),
@@ -4022,6 +4271,7 @@ async function handleAddVehicle(e) {
         valor_franquia: getNum('addValorFranquia'),
         valor_premio: getNum('addValorPremio'),
         forma_pagamento: getVal('addFormaPagamento'),
+        forma_pagamento_seguro: getVal('addFormaPagamento'),
         parcelas_pagamento: getInt('addParcelas'),
         nome_documento: getVal('addNomeDocumento'),
         drive_folder_url: getVal('addDriveFolderUrl'),
@@ -4252,9 +4502,22 @@ function editVehicle(id) {
     document.getElementById('addProprietario').value = v.proprietario || '';
     document.getElementById('addClassificacao').value = v.classificacao || 'CASA';
     document.getElementById('addTipoCombustivel').value = v.tipo_combustivel || 'DIESEL S-10';
-    document.getElementById('addSeguradora').value = v.seguradora || '';
+
+    // Combustíveis Múltiplos
+    const currentFuels = v.tipo_combustivel ? v.tipo_combustivel.split(',').map(s => s.trim().toUpperCase()).filter(Boolean) : [];
+    renderFuelTypeBadges(currentFuels);
+
+    // Seguradora e Contato Dinâmicos
+    updateSeguradoraDropdown(v.seguradora || '');
+    if (v.contato_seguro && document.getElementById('addContatoSeguro')) {
+        document.getElementById('addContatoSeguro').value = maskContato0800Dynamic(v.contato_seguro);
+    }
+
     document.getElementById('addVencimentoSeguro').value = v.vencimento_seguro || '';
     document.getElementById('addProponenteSeguro').value = v.proponente_seguro || '';
+    if (document.getElementById('addProponenteSeguroCnpj')) {
+        document.getElementById('addProponenteSeguroCnpj').value = maskCpfCnpjDynamic(v.proponente_seguro_cnpj || '');
+    }
     document.getElementById('addCondutorPrincipalId').value = v.condutor_principal_id || '';
     document.getElementById('addCorretorSeguro').value = v.corretor_seguro || '';
     document.getElementById('addNumeroApolice').value = v.numero_apolice || '';
@@ -4262,19 +4525,25 @@ function editVehicle(id) {
     document.getElementById('addCiSeguro').value = v.ci_seguro || '';
     document.getElementById('addValorFranquia').value = v.valor_franquia || 0;
     document.getElementById('addValorPremio').value = v.valor_premio || 0;
-    document.getElementById('addFormaPagamento').value = v.forma_pagamento || 'BOLETO';
+
+    // Formas de Pagamento Dinâmicas
+    updateSeguroFormaPagamentoDropdown(v.forma_pagamento_seguro || v.forma_pagamento || '');
+
     document.getElementById('addParcelas').value = v.parcelas_pagamento || 0;
     document.getElementById('addNomeDocumento').value = v.nome_documento || '';
     document.getElementById('addDriveFolderUrl').value = v.drive_folder_url || '';
     if (document.getElementById('addCanvasUrl')) document.getElementById('addCanvasUrl').value = v.canvas_url || '';
-    document.getElementById('addCpfCnpj').value = v.cpf_cnpj || '';
+    document.getElementById('addCpfCnpj').value = maskCpfCnpjDynamic(v.cpf_cnpj || '');
     document.getElementById('addCodigoFipe').value = v.codigo_fipe || '';
     document.getElementById('addValorFipeMes').value = v.valor_fipe_mes || 0;
     document.getElementById('addChassi').value = v.chassi || '';
     document.getElementById('addNumeroMotor').value = v.numero_motor || '';
     document.getElementById('addAnoFabricacao').value = v.ano_fabricacao || '';
     document.getElementById('addAnoModelo').value = v.ano_modelo || '';
-    document.getElementById('addMarca').value = v.marca || 'VW';
+
+    // Marcas Dinâmicas
+    updateMarcaDropdown(v.marca || '');
+
     document.getElementById('addModelo').value = v.modelo || '';
     document.getElementById('addCor').value = v.cor || 'BRANCO';
     document.getElementById('addDataAquisicaoNF').value = v.data_aquisicao_nf || '';
@@ -4489,6 +4758,14 @@ function openAddModal() {
     toggleInativoFields();
     const parcelaEl = document.getElementById('addValorParcelaSeguro');
     if (parcelaEl) parcelaEl.value = '';
+    updateMarcaDropdown('');
+    updateSeguradoraDropdown('');
+    if (document.getElementById('addContatoSeguro')) {
+        document.getElementById('addContatoSeguro').value = '';
+    }
+    updateSeguroFormaPagamentoDropdown('');
+    selectedFuelTypes = [];
+    renderFuelTypeBadges([]);
     addModal.style.display = 'flex';
     addModal.classList.add('active');
 }
@@ -4600,6 +4877,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Load saved column preferences first
     loadColConfig();
     initDriverMasks();
+    initVehicleMasks();
     if (addForm) addForm.addEventListener('submit', handleAddVehicle);
     if (driverForm) driverForm.addEventListener('submit', handleAddDriver);
     if (editForm) editForm.addEventListener('submit', handleEditAllocation);
@@ -4619,7 +4897,8 @@ document.addEventListener('DOMContentLoaded', () => {
         premioInput.addEventListener('input', () => {
             const val = parseFloat(premioInput.value) || 0;
             const daily = (val / 365).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-            document.getElementById('addValorDiaSeguro').value = daily;
+            const diaEl = document.getElementById('addValorDiaSeguro');
+            if (diaEl) diaEl.value = daily;
         });
     }
 
@@ -4645,6 +4924,9 @@ document.addEventListener('DOMContentLoaded', () => {
         fetchOficinas(),
         fetchFuelTypes(),
         fetchInativoMotivos(),
+        fetchVeiculoMarcas(),
+        fetchVeiculoSeguradoras(),
+        fetchSeguroFormasPagamento(),
         fetchVehicles(),
         fetchWhatsAppConfig()
     ]).catch(err => {
@@ -5087,4 +5369,689 @@ async function deleteMotivoInativo(id) {
         alert('Erro ao excluir: ' + err.message);
     }
 }
+
+// ============================================================
+//  MÁSCARAS ESPECÍFICAS DE VEÍCULOS & SEGURO
+// ============================================================
+
+function maskCpfCnpjDynamic(val) {
+    if (!val) return '';
+    const digits = val.toString().replace(/\D/g, '').slice(0, 14);
+    if (digits.length <= 11) {
+        if (digits.length <= 3) return digits;
+        if (digits.length <= 6) return `${digits.slice(0, 3)}.${digits.slice(3)}`;
+        if (digits.length <= 9) return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6)}`;
+        return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
+    } else {
+        return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12)}`;
+    }
+}
+window.maskCpfCnpjDynamic = maskCpfCnpjDynamic;
+
+function maskContato0800Dynamic(val) {
+    if (!val) return '';
+    const digits = val.toString().replace(/\D/g, '');
+    if (digits.startsWith('0800')) {
+        const d = digits.slice(0, 11);
+        if (d.length <= 4) return d;
+        if (d.length <= 7) return `${d.slice(0, 4)} ${d.slice(4)}`;
+        return `${d.slice(0, 4)} ${d.slice(4, 7)} ${d.slice(7)}`;
+    }
+    const d = digits.slice(0, 11);
+    if (d.length <= 2) return d ? `(${d}` : '';
+    if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+    if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+    return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+}
+window.maskContato0800Dynamic = maskContato0800Dynamic;
+
+function initVehicleMasks() {
+    const proponenteCnpj = document.getElementById('addProponenteSeguroCnpj');
+    if (proponenteCnpj) {
+        proponenteCnpj.addEventListener('input', (e) => {
+            e.target.value = maskCpfCnpjDynamic(e.target.value);
+        });
+    }
+
+    const docCpfCnpj = document.getElementById('addCpfCnpj');
+    if (docCpfCnpj) {
+        docCpfCnpj.addEventListener('input', (e) => {
+            e.target.value = maskCpfCnpjDynamic(e.target.value);
+        });
+    }
+
+    const seguradoraContatoInput = document.getElementById('new_seguradora_contato');
+    if (seguradoraContatoInput) {
+        seguradoraContatoInput.addEventListener('input', (e) => {
+            e.target.value = maskContato0800Dynamic(e.target.value);
+        });
+    }
+
+    const veiculoContatoInput = document.getElementById('addContatoSeguro');
+    if (veiculoContatoInput) {
+        veiculoContatoInput.addEventListener('input', (e) => {
+            e.target.value = maskContato0800Dynamic(e.target.value);
+        });
+    }
+}
+
+function toggleEditContatoSeguro() {
+    const input = document.getElementById('addContatoSeguro');
+    const btn = document.getElementById('btnToggleEditContato');
+    if (!input) return;
+
+    if (input.hasAttribute('readonly')) {
+        input.removeAttribute('readonly');
+        input.style.opacity = '1';
+        input.style.cursor = 'text';
+        input.focus();
+        if (btn) btn.innerHTML = '<i data-lucide="lock" style="width: 12px; height: 12px;"></i> Travar';
+    } else {
+        input.setAttribute('readonly', 'true');
+        input.style.opacity = '0.85';
+        input.style.cursor = 'not-allowed';
+        if (btn) btn.innerHTML = '<i data-lucide="edit-3" style="width: 12px; height: 12px;"></i> Editar';
+    }
+    if (window.lucide) lucide.createIcons();
+}
+window.toggleEditContatoSeguro = toggleEditContatoSeguro;
+
+// ============================================================
+//  MARCAS DE VEÍCULOS DINÂMICAS
+// ============================================================
+
+const DEFAULT_VEICULO_MARCAS = [
+    'VOLKSWAGEN', 'CHEVROLET', 'FIAT', 'FORD', 'TOYOTA', 'HYUNDAI', 'RENAULT', 
+    'HONDA', 'NISSAN', 'JEEP', 'MERCEDES-BENZ', 'MITSUBISHI', 'PEUGEOT', 
+    'CITROËN', 'BMW', 'AUDI', 'VOLVO', 'KIA', 'RAM', 'CAOA CHERY', 'BYD', 'GWM'
+];
+
+async function fetchVeiculoMarcas() {
+    if (!client) return;
+    try {
+        const { data, error } = await client
+            .from('veiculo_marcas')
+            .select('id, nome')
+            .order('nome');
+        if (error) throw error;
+        if (data && data.length > 0) {
+            veiculoMarcas = data;
+        } else {
+            // Auto-seed no Supabase para que os itens fiquem cadastrados no banco de dados
+            try {
+                const seedList = DEFAULT_VEICULO_MARCAS.map(nome => ({ nome }));
+                const { data: seeded, error: seedErr } = await client
+                    .from('veiculo_marcas')
+                    .insert(seedList)
+                    .select('id, nome');
+                if (!seedErr && seeded && seeded.length > 0) {
+                    veiculoMarcas = seeded;
+                } else {
+                    veiculoMarcas = DEFAULT_VEICULO_MARCAS.map((m, i) => ({ id: `default-${i}`, nome: m }));
+                }
+            } catch {
+                veiculoMarcas = DEFAULT_VEICULO_MARCAS.map((m, i) => ({ id: `default-${i}`, nome: m }));
+            }
+        }
+    } catch (err) {
+        console.warn('Erro ao buscar marcas ou tabela ainda não criada no Supabase:', err);
+        veiculoMarcas = DEFAULT_VEICULO_MARCAS.map((m, i) => ({ id: `default-${i}`, nome: m }));
+    }
+    renderVeiculoMarcasList();
+    updateMarcaDropdown();
+}
+
+function renderVeiculoMarcasList() {
+    const list = document.getElementById('veiculo_marcas_list');
+    const badge = document.getElementById('marcas_count_badge');
+    if (badge) badge.innerText = `${veiculoMarcas.length} marcas`;
+    if (!list) return;
+
+    if (!veiculoMarcas || veiculoMarcas.length === 0) {
+        list.innerHTML = '<div style="text-align: center; color: var(--text-muted); font-size: 0.8rem; padding: 1rem;">Nenhuma marca cadastrada.</div>';
+        return;
+    }
+
+    list.innerHTML = veiculoMarcas.map(m => `
+        <div style="background: var(--bg-main); padding: 0.85rem 1rem; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--border-card);">
+            <span style="font-weight: 700; font-size: 0.85rem; text-transform: uppercase; color: var(--text-main);">${m.nome}</span>
+            <button onclick="deleteVeiculoMarca('${m.id}', '${m.nome}')" data-perm="frota_cadastros:delete" style="background: none; border: none; color: #ef4444; cursor: pointer; padding: 0.2rem; display: flex; align-items: center;" title="Excluir marca">
+                <i data-lucide="x" style="width: 14px; height: 14px;"></i>
+            </button>
+        </div>
+    `).join('');
+    if (window.lucide) lucide.createIcons();
+}
+
+function updateMarcaDropdown(selectedVal) {
+    const select = document.getElementById('addMarca');
+    if (!select) return;
+
+    const rawVal = selectedVal !== undefined ? selectedVal : select.value;
+    const currentVal = (rawVal || '').trim().toUpperCase();
+    select.innerHTML = '<option value="">Selecione a marca...</option>' +
+        veiculoMarcas.map(m => `<option value="${m.nome}">${m.nome}</option>`).join('');
+
+    if (currentVal) {
+        const match = veiculoMarcas.find(m => m.nome.toUpperCase() === currentVal);
+        if (match) {
+            select.value = match.nome;
+        } else {
+            const opt = document.createElement('option');
+            opt.value = currentVal;
+            opt.textContent = currentVal;
+            select.appendChild(opt);
+            select.value = currentVal;
+        }
+    } else {
+        select.value = '';
+    }
+}
+
+async function addVeiculoMarca() {
+    if (!canDo('frota_cadastros', 'add')) {
+        alert('Você não tem permissão para cadastrar marcas.');
+        return;
+    }
+    const input = document.getElementById('new_veiculo_marca');
+    if (!input) return;
+    const nome = input.value.trim().toUpperCase();
+    if (!nome) return alert('Digite o nome da marca.');
+
+    try {
+        const { error } = await client.from('veiculo_marcas').insert([{ nome }]);
+        if (error) throw error;
+
+        if (window.registrarLog) {
+            window.registrarLog('frota', 'INCLUSÃO', `Cadastrou marca de veículo: "${nome}"`);
+        }
+
+        input.value = '';
+        await fetchVeiculoMarcas();
+    } catch (err) {
+        alert('Erro ao cadastrar marca: ' + err.message);
+    }
+}
+window.addVeiculoMarca = addVeiculoMarca;
+
+async function deleteVeiculoMarca(id, nome) {
+    if (!canDo('frota_cadastros', 'delete')) {
+        alert('Você não tem permissão para excluir marcas.');
+        return;
+    }
+    if (!confirm(`Deseja realmente excluir a marca "${nome || id}"?`)) return;
+
+    try {
+        if (String(id).startsWith('default-')) {
+            veiculoMarcas = veiculoMarcas.filter(m => m.id !== id);
+            renderVeiculoMarcasList();
+            updateMarcaDropdown();
+            return;
+        }
+
+        const { error } = await client.from('veiculo_marcas').delete().eq('id', id);
+        if (error) throw error;
+
+        if (window.registrarLog) {
+            window.registrarLog('frota', 'EXCLUSÃO', `Excluiu marca de veículo: "${nome || id}"`);
+        }
+
+        await fetchVeiculoMarcas();
+    } catch (err) {
+        alert('Erro ao excluir marca: ' + err.message);
+    }
+}
+window.deleteVeiculoMarca = deleteVeiculoMarca;
+
+// ============================================================
+//  SEGURADORAS & CONTATOS DINÂMICOS
+// ============================================================
+
+const DEFAULT_VEICULO_SEGURADORAS = [
+    { nome: 'PORTO SEGURO', contato: '0800 727 0800' },
+    { nome: 'BRADESCO SEGUROS', contato: '0800 701 2757' },
+    { nome: 'ALLIANZ SEGUROS', contato: '0800 013 0700' },
+    { nome: 'TOKIO MARINE', contato: '0800 318 6546' },
+    { nome: 'AZUL SEGUROS', contato: '0800 703 0203' },
+    { nome: 'HDI SEGUROS', contato: '0800 701 5430' },
+    { nome: 'MAPFRE SEGUROS', contato: '0800 775 4545' },
+    { nome: 'LIBERTY SEGUROS', contato: '0800 701 4120' },
+    { nome: 'SUHAI SEGURADORA', contato: '0800 327 8424' },
+    { nome: 'SOMPO SEGUROS', contato: '0800 771 9719' },
+    { nome: 'ZURICH SEGUROS', contato: '0800 729 1400' }
+];
+
+async function fetchVeiculoSeguradoras() {
+    if (!client) return;
+    try {
+        const { data, error } = await client
+            .from('veiculo_seguradoras')
+            .select('id, nome, contato')
+            .order('nome');
+        if (error) throw error;
+        if (data && data.length > 0) {
+            veiculoSeguradoras = data;
+        } else {
+            // Auto-seed no Supabase para que fique gravado de fato no banco
+            try {
+                const { data: seeded, error: seedErr } = await client
+                    .from('veiculo_seguradoras')
+                    .insert(DEFAULT_VEICULO_SEGURADORAS)
+                    .select('id, nome, contato');
+                if (!seedErr && seeded && seeded.length > 0) {
+                    veiculoSeguradoras = seeded;
+                } else {
+                    veiculoSeguradoras = DEFAULT_VEICULO_SEGURADORAS.map((m, i) => ({ id: `default-${i}`, ...m }));
+                }
+            } catch {
+                veiculoSeguradoras = DEFAULT_VEICULO_SEGURADORAS.map((m, i) => ({ id: `default-${i}`, ...m }));
+            }
+        }
+    } catch (err) {
+        console.warn('Erro ao buscar seguradoras ou tabela ainda não criada no Supabase:', err);
+        veiculoSeguradoras = DEFAULT_VEICULO_SEGURADORAS.map((m, i) => ({ id: `default-${i}`, ...m }));
+    }
+    renderVeiculoSeguradorasList();
+    updateSeguradoraDropdown();
+}
+
+function renderVeiculoSeguradorasList() {
+    const list = document.getElementById('veiculo_seguradoras_list');
+    const badge = document.getElementById('seguradoras_count_badge');
+    if (badge) badge.innerText = `${veiculoSeguradoras.length} seguradoras`;
+    if (!list) return;
+
+    if (!veiculoSeguradoras || veiculoSeguradoras.length === 0) {
+        list.innerHTML = '<div style="text-align: center; color: var(--text-muted); font-size: 0.8rem; padding: 1rem;">Nenhuma seguradora cadastrada.</div>';
+        return;
+    }
+
+    list.innerHTML = veiculoSeguradoras.map(s => `
+        <div style="background: var(--bg-main); padding: 0.85rem 1rem; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--border-card);">
+            <div>
+                <span style="font-weight: 700; font-size: 0.85rem; text-transform: uppercase; color: var(--text-main); display: block;">${s.nome}</span>
+                <span style="font-size: 0.78rem; color: #10b981; font-weight: 600;">${s.contato ? maskContato0800Dynamic(s.contato) : 'Sem contato cadastrado'}</span>
+            </div>
+            <div style="display: flex; gap: 0.35rem; align-items: center;">
+                <button onclick="editVeiculoSeguradora('${s.id}')" data-perm="frota_cadastros:edit" style="background: none; border: none; color: #3b82f6; cursor: pointer; padding: 0.25rem; display: flex; align-items: center;" title="Editar seguradora">
+                    <i data-lucide="edit-2" style="width: 15px; height: 15px;"></i>
+                </button>
+                <button onclick="deleteVeiculoSeguradora('${s.id}', '${s.nome}')" data-perm="frota_cadastros:delete" style="background: none; border: none; color: #ef4444; cursor: pointer; padding: 0.25rem; display: flex; align-items: center;" title="Excluir seguradora">
+                    <i data-lucide="x" style="width: 15px; height: 15px;"></i>
+                </button>
+            </div>
+        </div>
+    `).join('');
+    if (window.lucide) lucide.createIcons();
+}
+
+function handleSeguradoraChange() {
+    const segSelect = document.getElementById('addSeguradora');
+    const contatoInput = document.getElementById('addContatoSeguro');
+    if (!segSelect || !contatoInput) return;
+
+    const val = (segSelect.value || '').trim().toUpperCase();
+    if (!val) {
+        contatoInput.value = '';
+        return;
+    }
+
+    const found = veiculoSeguradoras.find(s => s.nome.toUpperCase() === val) ||
+        veiculoSeguradoras.find(s => s.nome.toUpperCase().includes(val) || val.includes(s.nome.toUpperCase()));
+    if (found && found.contato) {
+        contatoInput.value = maskContato0800Dynamic(found.contato);
+    } else {
+        contatoInput.value = '';
+    }
+}
+window.handleSeguradoraChange = handleSeguradoraChange;
+
+function updateSeguradoraDropdown(selectedVal) {
+    const select = document.getElementById('addSeguradora');
+    if (!select) return;
+
+    const rawVal = selectedVal !== undefined ? selectedVal : select.value;
+    const currentVal = (rawVal || '').trim().toUpperCase();
+    select.innerHTML = '<option value="">Selecione a seguradora...</option>' +
+        veiculoSeguradoras.map(s => `<option value="${s.nome}">${s.nome}</option>`).join('');
+
+    if (currentVal) {
+        const match = veiculoSeguradoras.find(s => s.nome.toUpperCase() === currentVal);
+        if (match) {
+            select.value = match.nome;
+        } else {
+            const opt = document.createElement('option');
+            opt.value = currentVal;
+            opt.textContent = currentVal;
+            select.appendChild(opt);
+            select.value = currentVal;
+        }
+    } else {
+        select.value = '';
+    }
+    handleSeguradoraChange();
+}
+window.updateSeguradoraDropdown = updateSeguradoraDropdown;
+
+function editVeiculoSeguradora(id) {
+    const s = veiculoSeguradoras.find(item => item.id === id);
+    if (!s) return;
+
+    const editIdInput = document.getElementById('edit_seguradora_id');
+    const nomeInput = document.getElementById('new_seguradora_nome');
+    const contatoInput = document.getElementById('new_seguradora_contato');
+    const btnSave = document.getElementById('btn_save_seguradora');
+    const btnCancel = document.getElementById('btn_cancel_seguradora');
+
+    if (editIdInput) editIdInput.value = s.id;
+    if (nomeInput) {
+        nomeInput.value = s.nome;
+        nomeInput.focus();
+    }
+    if (contatoInput) contatoInput.value = s.contato || '';
+
+    if (btnSave) {
+        btnSave.title = 'Salvar Alterações';
+        btnSave.innerHTML = '<i data-lucide="check" style="width: 16px; height: 16px;"></i>';
+    }
+    if (btnCancel) btnCancel.style.display = 'flex';
+    if (window.lucide) lucide.createIcons();
+}
+window.editVeiculoSeguradora = editVeiculoSeguradora;
+
+function cancelEditVeiculoSeguradora() {
+    const editIdInput = document.getElementById('edit_seguradora_id');
+    const nomeInput = document.getElementById('new_seguradora_nome');
+    const contatoInput = document.getElementById('new_seguradora_contato');
+    const btnSave = document.getElementById('btn_save_seguradora');
+    const btnCancel = document.getElementById('btn_cancel_seguradora');
+
+    if (editIdInput) editIdInput.value = '';
+    if (nomeInput) nomeInput.value = '';
+    if (contatoInput) contatoInput.value = '';
+
+    if (btnSave) {
+        btnSave.title = 'Adicionar Seguradora';
+        btnSave.innerHTML = '<i data-lucide="plus" style="width: 16px; height: 16px;"></i>';
+    }
+    if (btnCancel) btnCancel.style.display = 'none';
+    if (window.lucide) lucide.createIcons();
+}
+window.cancelEditVeiculoSeguradora = cancelEditVeiculoSeguradora;
+
+async function saveVeiculoSeguradora() {
+    const editIdInput = document.getElementById('edit_seguradora_id');
+    const editId = editIdInput ? editIdInput.value.trim() : '';
+
+    if (editId) {
+        if (!canDo('frota_cadastros', 'edit')) {
+            alert('Você não tem permissão para editar seguradoras.');
+            return;
+        }
+        const nomeInput = document.getElementById('new_seguradora_nome');
+        const contatoInput = document.getElementById('new_seguradora_contato');
+        if (!nomeInput) return;
+
+        const nome = nomeInput.value.trim().toUpperCase();
+        const contato = contatoInput ? contatoInput.value.trim() : '';
+        if (!nome) return alert('Digite o nome da seguradora.');
+
+        try {
+            if (String(editId).startsWith('default-')) {
+                const idx = veiculoSeguradoras.findIndex(s => s.id === editId);
+                if (idx >= 0) {
+                    veiculoSeguradoras[idx].nome = nome;
+                    veiculoSeguradoras[idx].contato = contato;
+                }
+            } else {
+                const { error } = await client
+                    .from('veiculo_seguradoras')
+                    .update({ nome, contato })
+                    .eq('id', editId);
+                if (error) throw error;
+            }
+
+            if (window.registrarLog) {
+                window.registrarLog('frota', 'ALTERAÇÃO', `Atualizou seguradora: "${nome}" (${contato || 'Sem contato'})`);
+            }
+
+            cancelEditVeiculoSeguradora();
+            await fetchVeiculoSeguradoras();
+        } catch (err) {
+            alert('Erro ao atualizar seguradora: ' + err.message);
+        }
+    } else {
+        await addVeiculoSeguradora();
+    }
+}
+window.saveVeiculoSeguradora = saveVeiculoSeguradora;
+
+async function addVeiculoSeguradora() {
+    if (!canDo('frota_cadastros', 'add')) {
+        alert('Você não tem permissão para cadastrar seguradoras.');
+        return;
+    }
+    const nomeInput = document.getElementById('new_seguradora_nome');
+    const contatoInput = document.getElementById('new_seguradora_contato');
+    if (!nomeInput) return;
+
+    const nome = nomeInput.value.trim().toUpperCase();
+    const contato = contatoInput ? contatoInput.value.trim() : '';
+
+    if (!nome) return alert('Digite o nome da seguradora.');
+
+    try {
+        const { error } = await client.from('veiculo_seguradoras').insert([{ nome, contato }]);
+        if (error) throw error;
+
+        if (window.registrarLog) {
+            window.registrarLog('frota', 'INCLUSÃO', `Cadastrou seguradora: "${nome}" (${contato || 'Sem contato'})`);
+        }
+
+        nomeInput.value = '';
+        if (contatoInput) contatoInput.value = '';
+        await fetchVeiculoSeguradoras();
+    } catch (err) {
+        alert('Erro ao cadastrar seguradora: ' + err.message);
+    }
+}
+window.addVeiculoSeguradora = addVeiculoSeguradora;
+
+async function deleteVeiculoSeguradora(id, nome) {
+    if (!canDo('frota_cadastros', 'delete')) {
+        alert('Você não tem permissão para excluir seguradoras.');
+        return;
+    }
+    if (!confirm(`Deseja realmente excluir a seguradora "${nome || id}"?`)) return;
+
+    try {
+        if (String(id).startsWith('default-')) {
+            veiculoSeguradoras = veiculoSeguradoras.filter(s => s.id !== id);
+            renderVeiculoSeguradorasList();
+            updateSeguradoraDropdown();
+            return;
+        }
+
+        const { error } = await client.from('veiculo_seguradoras').delete().eq('id', id);
+        if (error) throw error;
+
+        if (window.registrarLog) {
+            window.registrarLog('frota', 'EXCLUSÃO', `Excluiu seguradora: "${nome || id}"`);
+        }
+
+        await fetchVeiculoSeguradoras();
+    } catch (err) {
+        alert('Erro ao excluir seguradora: ' + err.message);
+    }
+}
+window.deleteVeiculoSeguradora = deleteVeiculoSeguradora;
+
+// ============================================================
+//  FORMAS DE PAGAMENTO DE SEGURO DINÂMICAS
+// ============================================================
+
+const DEFAULT_SEGURO_FORMAS = ['BOLETO', 'CARTÃO', 'PIX', 'DÉBITO EM CONTA', 'TRANSFERÊNCIA', 'FATURADO'];
+
+async function fetchSeguroFormasPagamento() {
+    if (!client) return;
+    try {
+        const { data, error } = await client
+            .from('veiculo_seguro_formas_pagamento')
+            .select('id, nome')
+            .order('nome');
+        if (error) throw error;
+        if (data && data.length > 0) {
+            seguroFormasPagamento = data;
+        } else {
+            // Auto-seed no Supabase para que fique gravado de fato no banco
+            try {
+                const seedList = DEFAULT_SEGURO_FORMAS.map(nome => ({ nome }));
+                const { data: seeded, error: seedErr } = await client
+                    .from('veiculo_seguro_formas_pagamento')
+                    .insert(seedList)
+                    .select('id, nome');
+                if (!seedErr && seeded && seeded.length > 0) {
+                    seguroFormasPagamento = seeded;
+                } else {
+                    seguroFormasPagamento = DEFAULT_SEGURO_FORMAS.map((m, i) => ({ id: `default-${i}`, nome: m }));
+                }
+            } catch {
+                seguroFormasPagamento = DEFAULT_SEGURO_FORMAS.map((m, i) => ({ id: `default-${i}`, nome: m }));
+            }
+        }
+    } catch (err) {
+        console.warn('Erro ao buscar formas de pagamento ou tabela ainda não criada no Supabase:', err);
+        seguroFormasPagamento = DEFAULT_SEGURO_FORMAS.map((m, i) => ({ id: `default-${i}`, nome: m }));
+    }
+    renderSeguroFormasPagamentoList();
+    updateSeguroFormaPagamentoDropdown();
+}
+
+function renderSeguroFormasPagamentoList() {
+    const list = document.getElementById('seguro_formas_pagamento_list');
+    const badge = document.getElementById('formas_pagamento_count_badge');
+    if (badge) badge.innerText = `${seguroFormasPagamento.length} opções`;
+    if (!list) return;
+
+    if (!seguroFormasPagamento || seguroFormasPagamento.length === 0) {
+        list.innerHTML = '<div style="text-align: center; color: var(--text-muted); font-size: 0.8rem; padding: 1rem;">Nenhuma forma cadastrada.</div>';
+        return;
+    }
+
+    list.innerHTML = seguroFormasPagamento.map(m => `
+        <div style="background: var(--bg-main); padding: 0.85rem 1rem; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--border-card);">
+            <span style="font-weight: 700; font-size: 0.85rem; text-transform: uppercase; color: var(--text-main);">${m.nome}</span>
+            <button onclick="deleteSeguroFormaPagamento('${m.id}', '${m.nome}')" data-perm="frota_cadastros:delete" style="background: none; border: none; color: #ef4444; cursor: pointer; padding: 0.2rem; display: flex; align-items: center;" title="Excluir forma de pagamento">
+                <i data-lucide="x" style="width: 14px; height: 14px;"></i>
+            </button>
+        </div>
+    `).join('');
+    if (window.lucide) lucide.createIcons();
+}
+
+function updateSeguroFormaPagamentoDropdown(selectedVal) {
+    const select = document.getElementById('addFormaPagamento');
+    if (!select) return;
+
+    const rawVal = selectedVal !== undefined ? selectedVal : select.value;
+    const currentVal = (rawVal || '').trim().toUpperCase();
+    select.innerHTML = '<option value="">Selecione...</option>' +
+        seguroFormasPagamento.map(m => `<option value="${m.nome}">${m.nome}</option>`).join('');
+
+    if (currentVal) {
+        const match = seguroFormasPagamento.find(m => m.nome.toUpperCase() === currentVal);
+        if (match) {
+            select.value = match.nome;
+        } else {
+            const opt = document.createElement('option');
+            opt.value = currentVal;
+            opt.textContent = currentVal;
+            select.appendChild(opt);
+            select.value = currentVal;
+        }
+    } else {
+        select.value = '';
+    }
+}
+
+async function addSeguroFormaPagamento() {
+    if (!canDo('frota_cadastros', 'add')) {
+        alert('Você não tem permissão para cadastrar formas de pagamento.');
+        return;
+    }
+    const input = document.getElementById('new_seguro_forma_pagamento');
+    if (!input) return;
+    const nome = input.value.trim().toUpperCase();
+    if (!nome) return alert('Digite o nome da forma de pagamento.');
+
+    try {
+        const { error } = await client.from('veiculo_seguro_formas_pagamento').insert([{ nome }]);
+        if (error) throw error;
+
+        if (window.registrarLog) {
+            window.registrarLog('frota', 'INCLUSÃO', `Cadastrou forma de pagamento de seguro: "${nome}"`);
+        }
+
+        input.value = '';
+        await fetchSeguroFormasPagamento();
+    } catch (err) {
+        alert('Erro ao cadastrar forma de pagamento: ' + err.message);
+    }
+}
+window.addSeguroFormaPagamento = addSeguroFormaPagamento;
+
+async function deleteSeguroFormaPagamento(id, nome) {
+    if (!canDo('frota_cadastros', 'delete')) {
+        alert('Você não tem permissão para excluir formas de pagamento.');
+        return;
+    }
+    if (!confirm(`Deseja realmente excluir a forma de pagamento "${nome || id}"?`)) return;
+
+    try {
+        if (String(id).startsWith('default-')) {
+            seguroFormasPagamento = seguroFormasPagamento.filter(m => m.id !== id);
+            renderSeguroFormasPagamentoList();
+            updateSeguroFormaPagamentoDropdown();
+            return;
+        }
+
+        const { error } = await client.from('veiculo_seguro_formas_pagamento').delete().eq('id', id);
+        if (error) throw error;
+
+        if (window.registrarLog) {
+            window.registrarLog('frota', 'EXCLUSÃO', `Excluiu forma de pagamento de seguro: "${nome || id}"`);
+        }
+
+        await fetchSeguroFormasPagamento();
+    } catch (err) {
+        alert('Erro ao excluir forma de pagamento: ' + err.message);
+    }
+}
+window.deleteSeguroFormaPagamento = deleteSeguroFormaPagamento;
+
+// ============================================================
+//  SUB-ABAS EM CADASTROS
+// ============================================================
+
+function switchSetupSubTab(subTabKey) {
+    const tabs = ['marcas', 'seguradoras', 'formas_pagamento', 'motivos_inativo'];
+    tabs.forEach(t => {
+        const btn = document.getElementById(`subtab-btn-${t}`);
+        const panel = document.getElementById(`setupPanel-${t}`);
+        if (btn) {
+            if (t === subTabKey) {
+                btn.classList.add('active');
+            } else {
+                btn.classList.remove('active');
+            }
+        }
+        if (panel) {
+            panel.style.display = (t === subTabKey) ? 'block' : 'none';
+        }
+    });
+    if (window.lucide) lucide.createIcons();
+}
+window.switchSetupSubTab = switchSetupSubTab;
+
+
 
