@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>FROTALINK | Estoque & Inventário</title>
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -613,11 +613,29 @@
             font-weight: 700 !important;
         }
 
-        /* Corrigir placeholders cortados e altura nos inputs/selects do Modal de Venda */
+        /* Corrigir placeholders cortados e altura nos inputs/selects do Modal de Venda sem sobrescrever ícones */
         #vendaModal input,
         #vendaModal select {
-            padding: 0.4rem 0.8rem !important;
+            padding: 0.4rem 0.8rem;
             box-sizing: border-box !important;
+        }
+        #vendaModal input.v-item-prod-search {
+            padding-left: 38px !important;
+            padding-right: 150px !important;
+        }
+        #vendaModal input.v-item-unit {
+            padding-left: 28px !important;
+            padding-right: 8px !important;
+        }
+        #vendaModal input.v-item-qtd {
+            padding: 0 4px !important;
+            text-align: center !important;
+        }
+        .mobile-only-app-el,
+        #mobile_app_bottom_nav,
+        .v-mobile-chips-bar,
+        .v-qty-step-btn {
+            display: none;
         }
 
         /* Fix select native dropdown white background and text visibility */
@@ -1118,58 +1136,67 @@
         }
 
         /* ═══════════════════════════════════════════════════════════════════
-           📱 FROTALINK ESTOQUE — DESIGN SYSTEM APP MOBILE (Max-Width: 768px)
+           📱 FROTALINK ESTOQUE — DESIGN SYSTEM APP NATIVO MOBILE (Max-Width: 768px)
            ═══════════════════════════════════════════════════════════════════ */
         @media (max-width: 768px) {
-            /* 1. Container Geral — Preenche 100% da tela real, sem espaço morto à direita */
+            body {
+                background: #f4f7f5 !important;
+            }
+
+            /* 1. Container Geral — App Full Bleed com Safe Area iOS */
             .ops-container {
-                padding: 0.5rem 0.65rem 95px 0.65rem !important;
+                padding: calc(0.65rem + env(safe-area-inset-top, 0px)) 0.8rem calc(96px + env(safe-area-inset-bottom, 12px)) 0.8rem !important;
                 width: 100% !important;
                 max-width: 100vw !important;
                 box-sizing: border-box !important;
                 overflow-x: hidden !important;
                 margin: 0 !important;
+                background: #f4f7f5 !important;
             }
 
-            /* 2. Header Mobile App */
+            /* 2. Header Mobile App Limpo */
             .header-actions {
                 display: flex !important;
-                flex-direction: column !important;
-                gap: 0.15rem !important;
-                margin-bottom: 0.5rem !important;
-                padding-bottom: 0.4rem !important;
-            }
-            .header-actions .nav-back {
-                font-size: 0.72rem !important;
-                margin-bottom: 0.1rem !important;
-                display: inline-flex !important;
+                flex-direction: row !important;
                 align-items: center !important;
-                gap: 0.25rem !important;
-                color: var(--text-muted) !important;
+                justify-content: space-between !important;
+                gap: 0.5rem !important;
+                margin-bottom: 0.75rem !important;
+                padding-bottom: 0.35rem !important;
+                padding-right: 44px !important;
+            }
+            .header-actions > div:first-child a {
+                font-size: 0.72rem !important;
+                margin-bottom: 0.15rem !important;
             }
             .header-actions h1 {
-                font-size: 1.2rem !important;
-                font-weight: 800 !important;
-                letter-spacing: -0.3px !important;
+                font-size: 1.25rem !important;
+                font-weight: 900 !important;
+                letter-spacing: -0.4px !important;
                 margin: 0 !important;
+                color: #0f172a !important;
             }
-            #connectionStatus {
+            #connectionStatus,
+            #btn_top_saida_estoque,
+            .tabs-header,
+            .control-header,
+            .mobile-hide-dup-btn {
                 display: none !important;
             }
 
-            /* 3. Auth Widget Compacto (Apenas Avatar Circular no topo direito para não empurrar a tela) */
+            /* 3. Auth Widget Compacto */
             #auth-user-widget {
                 position: fixed !important;
-                top: 0.55rem !important;
-                right: 0.65rem !important;
-                z-index: 9999 !important;
+                top: calc(0.55rem + env(safe-area-inset-top, 0px)) !important;
+                right: 0.75rem !important;
+                z-index: 9997 !important;
             }
             #auth-user-btn {
                 padding: 2px !important;
                 border-radius: 50% !important;
                 gap: 0 !important;
                 background: #ffffff !important;
-                box-shadow: 0 2px 8px rgba(0,0,0,0.15) !important;
+                box-shadow: 0 2px 10px rgba(0,0,0,0.12) !important;
             }
             #auth-user-btn > div,
             #auth-user-btn > span:not(:first-child),
@@ -1177,58 +1204,32 @@
                 display: none !important;
             }
             #auth-user-btn span:first-child {
-                width: 30px !important;
-                height: 30px !important;
-                font-size: 0.72rem !important;
+                width: 32px !important;
+                height: 32px !important;
+                font-size: 0.74rem !important;
             }
 
-            /* 4. Tabs Estilo App Nativo (Pills com rolagem horizontal touch sem quebrar a largura) */
-            .tabs-header {
-                display: flex !important;
-                overflow-x: auto !important;
-                -webkit-overflow-scrolling: touch !important;
-                scrollbar-width: none !important;
-                width: 100% !important;
-                max-width: 100% !important;
-                box-sizing: border-box !important;
-                margin-bottom: 0.75rem !important;
-                padding: 0.3rem !important;
-                gap: 0.4rem !important;
-                border-radius: 12px !important;
-                background: #ffffff !important;
-                border: 1px solid #cbd5e1 !important;
-            }
-            .tabs-header::-webkit-scrollbar {
-                display: none !important;
-            }
-            .tab-item {
-                padding: 0.55rem 0.9rem !important;
-                font-size: 0.8rem !important;
-                font-weight: 700 !important;
-                flex-shrink: 0 !important;
-                border-radius: 9px !important;
-            }
-
-            /* 5. KPIs no Topo (Grid 3 colunas 100% da largura) */
+            /* 4. KPIs no Topo (Cards App limpos) */
             .top-stats-grid {
                 display: grid !important;
                 grid-template-columns: repeat(3, 1fr) !important;
-                gap: 0.45rem !important;
-                margin-bottom: 0.75rem !important;
+                gap: 0.5rem !important;
+                margin-bottom: 0.85rem !important;
                 width: 100% !important;
                 box-sizing: border-box !important;
             }
             .mini-stat-card {
-                padding: 0.55rem 0.35rem !important;
+                padding: 0.65rem 0.45rem !important;
                 min-width: 0 !important;
-                border-radius: 12px !important;
+                border-radius: 14px !important;
                 text-align: center !important;
                 display: flex !important;
                 flex-direction: column !important;
                 justify-content: center !important;
                 align-items: center !important;
                 background: #ffffff !important;
-                box-shadow: 0 2px 6px rgba(0,0,0,0.03) !important;
+                border: 1px solid #e2e8f0 !important;
+                box-shadow: 0 2px 8px rgba(15,23,42,0.04) !important;
             }
             .mini-stat-label {
                 font-size: 0.58rem !important;
@@ -1237,44 +1238,34 @@
                 text-overflow: ellipsis !important;
                 max-width: 100% !important;
                 font-weight: 700 !important;
+                color: #64748b !important;
             }
             .mini-stat-value {
-                font-size: 0.95rem !important;
-                font-weight: 800 !important;
+                font-size: 0.92rem !important;
+                font-weight: 900 !important;
             }
 
-            /* 6. Card Principal de Inventário — 100% da largura */
+            /* 5. Card de Inventário Frameless para Lista App */
             .inventory-control-card {
                 width: 100% !important;
                 max-width: 100% !important;
                 box-sizing: border-box !important;
-                padding: 0.65rem !important;
-                border-radius: 14px !important;
-                margin-bottom: 0.65rem !important;
-                background: #ffffff !important;
-                border: 1px solid #cbd5e1 !important;
-            }
-            .control-header {
-                margin-bottom: 0.45rem !important;
-            }
-            .control-header h2 {
-                font-size: 1.05rem !important;
-                font-weight: 800 !important;
-                margin-bottom: 0.15rem !important;
-                color: #0f172a !important;
-            }
-            .control-header p {
-                font-size: 0.7rem !important;
-                color: #64748b !important;
+                padding: 0 !important;
+                border-radius: 0 !important;
+                margin-bottom: 0.75rem !important;
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
             }
 
-            /* 7. Barra de Filtros e Busca no Mobile */
+            /* 6. Barra de Busca + Chips Horizontais Roláveis */
             .filter-bar {
                 display: flex !important;
                 flex-direction: column !important;
-                gap: 0.45rem !important;
-                margin-bottom: 0.65rem !important;
-                padding-bottom: 0.55rem !important;
+                gap: 0.55rem !important;
+                margin-bottom: 0.8rem !important;
+                padding-bottom: 0 !important;
+                border-bottom: none !important;
                 width: 100% !important;
                 box-sizing: border-box !important;
             }
@@ -1284,140 +1275,265 @@
             }
             .search-input-wrapper input {
                 width: 100% !important;
-                height: 38px !important;
-                font-size: 0.82rem !important;
-                border-radius: 8px !important;
+                height: 44px !important;
+                font-size: 0.88rem !important;
+                border-radius: 14px !important;
+                background: #ffffff !important;
+                border: 1px solid #d1fae5 !important;
+                box-shadow: 0 2px 8px rgba(5, 150, 105, 0.06) !important;
             }
             .filter-row-selects {
-                display: grid !important;
-                grid-template-columns: 1fr 1fr !important;
-                gap: 0.4rem !important;
+                display: flex !important;
+                flex-wrap: nowrap !important;
+                overflow-x: auto !important;
+                -webkit-overflow-scrolling: touch !important;
+                scrollbar-width: none !important;
+                gap: 0.45rem !important;
                 width: 100% !important;
+                padding-bottom: 2px !important;
+            }
+            .filter-row-selects::-webkit-scrollbar {
+                display: none !important;
             }
             .filter-select {
-                width: 100% !important;
-                min-width: 100% !important;
-                height: 38px !important;
-                border-radius: 8px !important;
-                font-size: 0.78rem !important;
+                width: auto !important;
+                min-width: 128px !important;
+                flex-shrink: 0 !important;
+                height: 36px !important;
+                border-radius: 999px !important;
+                font-size: 0.76rem !important;
+                font-weight: 700 !important;
+                background: #ffffff !important;
+                border: 1px solid #cbd5e1 !important;
+                padding: 0 0.75rem !important;
             }
             .filter-row-actions {
                 display: flex !important;
-                flex-direction: column !important;
-                gap: 0.4rem !important;
+                flex-direction: row !important;
+                gap: 0.45rem !important;
                 width: 100% !important;
             }
             .btn-alert-toggle {
-                width: 100% !important;
+                width: auto !important;
+                flex-shrink: 0 !important;
                 justify-content: center !important;
-                height: 38px !important;
-                border-radius: 8px !important;
-                font-size: 0.78rem !important;
-                font-weight: 700 !important;
-            }
-            .btn-new-product {
-                width: 100% !important;
-                justify-content: center !important;
-                height: 40px !important;
-                border-radius: 8px !important;
-                font-size: 0.82rem !important;
+                height: 36px !important;
+                border-radius: 999px !important;
+                font-size: 0.76rem !important;
                 font-weight: 800 !important;
+                padding: 0 0.95rem !important;
             }
 
-            /* 8. Tabela Mobile em Cards 100% Fluidos */
+            /* 7. Cards de Produtos Nativos (#inventory_table) e outras mobile-cards */
             .table-container {
                 overflow-x: hidden !important;
                 width: 100% !important;
             }
-            table.mobile-cards {
+            table.mobile-cards,
+            .mobile-cards tbody {
                 width: 100% !important;
                 display: block !important;
             }
             .mobile-cards thead {
                 display: none !important;
             }
-            .mobile-cards tbody,
             .mobile-cards tr,
             .mobile-cards td {
                 display: block !important;
                 width: 100% !important;
                 box-sizing: border-box !important;
             }
+
+            /* Cards genéricos (Histórico, etc.) */
             .mobile-cards tr {
                 background: #ffffff !important;
-                border: 1px solid #cbd5e1 !important;
-                border-radius: 14px !important;
+                border: 1px solid #e2e8f0 !important;
+                border-radius: 16px !important;
                 padding: 0.85rem !important;
-                margin-bottom: 0.85rem !important;
-                box-shadow: 0 4px 10px rgba(0,0,0,0.04) !important;
+                margin-bottom: 0.75rem !important;
+                box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
             }
             .mobile-cards td {
                 display: flex !important;
                 justify-content: space-between !important;
                 align-items: center !important;
-                padding: 0.45rem 0 !important;
+                padding: 0.4rem 0 !important;
                 border-bottom: 1px solid #f1f5f9 !important;
-                min-height: 36px !important;
-                font-size: 0.85rem !important;
+                min-height: 34px !important;
+                font-size: 0.84rem !important;
                 color: #0f172a !important;
             }
             .mobile-cards td:last-child {
                 border-bottom: none !important;
-                margin-top: 0.4rem !important;
-                padding-top: 0.6rem !important;
+                margin-top: 0.3rem !important;
+                padding-top: 0.5rem !important;
                 border-top: 1px dashed #e2e8f0 !important;
                 justify-content: flex-end !important;
             }
             .mobile-cards td::before {
                 content: attr(data-label);
                 font-weight: 700;
-                font-size: 0.68rem;
+                font-size: 0.66rem;
                 color: #64748b;
                 text-transform: uppercase;
                 letter-spacing: 0.4px;
                 flex: 1;
                 text-align: left;
             }
-            .product-name {
+
+            /* Grid App Nativo específico para #inventory_table */
+            #inventory_table.mobile-cards tr {
+                display: grid !important;
+                grid-template-columns: 1fr auto !important;
+                gap: 0.35rem 0.65rem !important;
+                padding: 0.85rem 0.95rem !important;
+                margin-bottom: 0.65rem !important;
+                border-radius: 16px !important;
+                border: 1px solid #e2e8f0 !important;
+            }
+            #inventory_table.mobile-cards td {
+                border-bottom: none !important;
+                border-top: none !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                min-height: 0 !important;
+                width: auto !important;
+            }
+            #inventory_table.mobile-cards td::before {
+                display: none !important;
+            }
+            #inventory_table.mobile-cards td:nth-child(1) {
+                grid-column: 1;
+                grid-row: 1;
+                display: block !important;
+            }
+            #inventory_table.mobile-cards td:nth-child(3) {
+                grid-column: 2;
+                grid-row: 1;
+                align-self: start;
+                justify-self: end;
+                background: #ecfdf5 !important;
+                border: 1px solid #a7f3d0 !important;
+                border-radius: 10px !important;
+                padding: 4px 9px !important;
+            }
+            #inventory_table.mobile-cards td:nth-child(2) {
+                grid-column: 1 / -1;
+                grid-row: 2;
+                justify-content: flex-start !important;
+                padding-bottom: 0.25rem !important;
+            }
+            #inventory_table.mobile-cards td:nth-child(4) {
+                display: none !important;
+            }
+            #inventory_table.mobile-cards td:nth-child(5) {
+                grid-column: 1;
+                grid-row: 3;
+                justify-content: flex-start !important;
+                align-self: center;
+            }
+            #inventory_table.mobile-cards td:nth-child(5) span {
+                font-size: 0.98rem !important;
+                font-weight: 900 !important;
                 color: #059669 !important;
+            }
+            #inventory_table.mobile-cards td:nth-child(6) {
+                grid-column: 2;
+                grid-row: 3;
+                justify-self: end;
+                align-self: center;
+            }
+            #inventory_table.mobile-cards td:nth-child(6) .action-btn {
+                width: 34px !important;
+                height: 34px !important;
+                border-radius: 10px !important;
+                padding: 0 !important;
+            }
+            .product-name {
+                color: #0f172a !important;
                 font-weight: 800 !important;
-                font-size: 0.95rem !important;
+                font-size: 0.92rem !important;
+                text-decoration: none !important;
+                display: block;
+                line-height: 1.25;
             }
             .product-meta {
                 color: #64748b !important;
                 font-size: 0.72rem !important;
             }
 
-            /* 9. Botão Flutuante (FAB) Mobile de Saída — Barra inferior espaçosa */
+            /* 8. Barra Inferior Nativa (#mobile_app_bottom_nav) */
             #btn_mobile_venda_fab {
+                display: none !important;
+            }
+            #mobile_app_bottom_nav {
+                display: grid !important;
+                grid-template-columns: repeat(5, 1fr) !important;
+                align-items: end !important;
+                position: fixed !important;
+                left: 0 !important;
+                right: 0 !important;
+                bottom: 0 !important;
+                z-index: 9998 !important;
+                background: rgba(255, 255, 255, 0.96) !important;
+                backdrop-filter: blur(16px) !important;
+                -webkit-backdrop-filter: blur(16px) !important;
+                border-top: 1px solid rgba(15, 23, 42, 0.08) !important;
+                box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.08) !important;
+                padding: 0.35rem 0.25rem calc(0.45rem + env(safe-area-inset-bottom, 6px)) 0.25rem !important;
+            }
+            .app-nav-item {
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 3px !important;
+                border: none !important;
+                background: transparent !important;
+                color: #64748b !important;
+                font-size: 0.64rem !important;
+                font-weight: 700 !important;
+                padding: 0.25rem 0 !important;
+                cursor: pointer !important;
+            }
+            .app-nav-item.active {
+                color: #059669 !important;
+            }
+            .app-nav-fab-wrap {
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+                justify-content: flex-end !important;
+                gap: 3px !important;
+                border: none !important;
+                background: transparent !important;
+                color: #059669 !important;
+                font-size: 0.64rem !important;
+                font-weight: 800 !important;
+                padding: 0 !important;
+                cursor: pointer !important;
+            }
+            .app-nav-fab-btn {
+                width: 50px !important;
+                height: 50px !important;
+                border-radius: 50% !important;
+                margin-top: -20px !important;
+                background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+                color: #ffffff !important;
                 display: flex !important;
                 align-items: center !important;
                 justify-content: center !important;
-                gap: 8px !important;
-                position: fixed !important;
-                bottom: 20px !important;
-                left: 16px !important;
-                right: 90px !important;
-                background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
-                color: #ffffff !important;
-                border: none !important;
-                border-radius: 50px !important;
-                height: 50px !important;
-                padding: 0 16px !important;
-                font-size: 0.88rem !important;
-                font-weight: 800 !important;
-                box-shadow: 0 10px 25px -4px rgba(5, 150, 105, 0.6), 0 0 0 2px rgba(255, 255, 255, 0.3) !important;
-                z-index: 9998 !important;
-                cursor: pointer !important;
-                white-space: nowrap !important;
-                text-transform: uppercase !important;
-                letter-spacing: 0.3px !important;
+                box-shadow: 0 8px 20px rgba(5, 150, 105, 0.42), 0 0 0 4px #ffffff !important;
             }
-            #btn_mobile_venda_fab:active {
-                transform: scale(0.96) !important;
+            .app-nav-fab-wrap:active .app-nav-fab-btn {
+                transform: scale(0.94);
             }
 
-            /* 10. Modal de Venda como App Sheet Nativo no Mobile (Zero Rolagem Lateral) */
+            .mobile-only-app-el {
+                display: inline-flex !important;
+            }
+
+            /* 9. Modal de Venda como App Checkout Sheet Nativo */
             #vendaModal {
                 width: 100vw !important;
                 max-width: 100vw !important;
@@ -1428,7 +1544,8 @@
                 transform: none !important;
                 border-radius: 0 !important;
                 border: none !important;
-                padding: 0.65rem 0.65rem 85px 0.65rem !important;
+                background: #f4f7f5 !important;
+                padding: 0 0.75rem calc(115px + env(safe-area-inset-bottom, 16px)) 0.75rem !important;
                 box-sizing: border-box !important;
                 overflow-x: hidden !important;
                 overflow-y: auto !important;
@@ -1439,80 +1556,109 @@
                 transform: none !important;
             }
             #vendaModal .modal-header {
-                position: sticky;
-                top: -0.65rem;
-                background: #ffffff;
-                z-index: 30;
-                padding: 0.5rem 0 !important;
-                margin-top: -0.65rem;
-                margin-bottom: 0.5rem !important;
-                border-bottom: 1px solid #e2e8f0;
+                position: sticky !important;
+                top: 0 !important;
+                background: rgba(255, 255, 255, 0.96) !important;
+                backdrop-filter: blur(12px) !important;
+                -webkit-backdrop-filter: blur(12px) !important;
+                z-index: 30 !important;
+                margin: 0 -0.75rem 0.75rem -0.75rem !important;
+                padding: calc(0.65rem + env(safe-area-inset-top, 0px)) 0.85rem 0.65rem 0.85rem !important;
+                border-bottom: 1px solid #e2e8f0 !important;
+                display: flex !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                gap: 0.5rem !important;
             }
             #vendaModal .modal-header h2 {
                 font-size: 1.05rem !important;
+                font-weight: 800 !important;
+                color: #0f172a !important;
             }
-            #vendaModal .modal-header p {
-                font-size: 0.6rem !important;
-            }
+            #vendaModal .modal-header p,
+            #vendaModal .modal-header .venda-desktop-icon-box,
             #vendaModal .modal-header .close-btn {
-                width: 32px !important;
-                height: 32px !important;
-                border-radius: 8px !important;
+                display: none !important;
             }
-            #vendaModal .modal-header > div:first-child > div:first-child {
-                padding: 0.4rem !important;
-                border-radius: 8px !important;
+            .app-modal-back-btn,
+            .app-modal-scan-btn {
+                width: 36px !important;
+                height: 36px !important;
+                border-radius: 50% !important;
+                border: 1px solid #e2e8f0 !important;
+                background: #f8fafc !important;
+                color: #0f172a !important;
+                align-items: center !important;
+                justify-content: center !important;
+                cursor: pointer !important;
+                flex-shrink: 0 !important;
+                padding: 0 !important;
             }
-            #vendaModal .modal-header > div:first-child > div:first-child svg {
-                width: 18px !important;
-                height: 18px !important;
+            .app-modal-scan-btn {
+                background: #ecfdf5 !important;
+                border-color: #a7f3d0 !important;
+                color: #059669 !important;
             }
 
-            /* Configurações do Topo do Modal (Tipo, Veículo/OS, Data) em coluna única */
+            /* Configurações do Topo em Card 2 Colunas */
             .venda-top-config-grid {
-                grid-template-columns: 1fr !important;
-                gap: 0.45rem !important;
+                background: #ffffff !important;
+                border: 1px solid #e2e8f0 !important;
+                border-radius: 16px !important;
+                padding: 0.75rem !important;
+                display: grid !important;
+                grid-template-columns: 1fr 1fr !important;
+                gap: 0.55rem !important;
                 width: 100% !important;
+                box-sizing: border-box !important;
             }
             .venda-top-config-grid .form-group {
                 margin: 0 !important;
                 width: 100% !important;
             }
+            #group_v_placa,
+            #group_v_os,
+            #group_v_cliente {
+                grid-column: span 2 !important;
+            }
             .venda-top-config-grid label {
-                font-size: 0.68rem !important;
+                font-size: 0.66rem !important;
                 margin-bottom: 2px !important;
-                color: #475569 !important;
+                color: #64748b !important;
+                text-transform: uppercase;
+                letter-spacing: 0.3px;
             }
             .venda-top-config-grid input,
             .venda-top-config-grid select {
-                height: 36px !important;
-                font-size: 0.8rem !important;
-                padding: 0 0.55rem !important;
-                border-radius: 8px !important;
+                height: 38px !important;
+                font-size: 0.82rem !important;
+                padding: 0 0.6rem !important;
+                border-radius: 10px !important;
                 width: 100% !important;
                 box-sizing: border-box !important;
             }
 
-            /* Container e Cards de Itens de Venda Compactos */
+            /* Cards de Itens Estilo Carrinho Nativo */
             #v_itens_container {
-                gap: 0.55rem !important;
+                gap: 0.65rem !important;
                 width: 100% !important;
             }
             .v-item-card {
-                padding: 0.6rem !important;
-                gap: 0.45rem !important;
-                border-radius: 12px !important;
+                padding: 0.8rem !important;
+                gap: 0.55rem !important;
+                border-radius: 16px !important;
                 width: 100% !important;
                 box-sizing: border-box !important;
-                border: 1px solid #cbd5e1 !important;
+                border: 1px solid #e2e8f0 !important;
                 background: #ffffff !important;
+                box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
             }
 
-            /* Linha 1 do Item: Quebra em Busca 100% em cima + Calculadora embaixo */
+            /* Linha 1 do Item: Input produto limpo + tag estoque abaixo */
             .v-item-line-1 {
                 display: flex !important;
                 flex-direction: column !important;
-                gap: 0.45rem !important;
+                gap: 0.55rem !important;
                 width: 100% !important;
                 align-items: stretch !important;
             }
@@ -1520,138 +1666,222 @@
                 width: 100% !important;
                 flex: unset !important;
             }
-            .v-item-line-1 .v-item-prod-search {
-                height: 36px !important;
-                font-size: 0.8rem !important;
-                padding-left: 38px !important;
-                padding-right: 155px !important;
-                border-radius: 8px !important;
+            .v-item-prod-input-box {
+                flex-wrap: wrap !important;
+                align-items: flex-start !important;
+            }
+            .v-item-prod-input-box > svg[data-lucide="search"],
+            .v-item-prod-input-box > i[data-lucide="search"] {
+                top: 21px !important;
+                transform: translateY(-50%) !important;
+            }
+            #vendaModal input.v-item-prod-search {
+                height: 42px !important;
+                font-size: 0.85rem !important;
+                padding-left: 36px !important;
+                padding-right: 42px !important;
+                border-radius: 12px !important;
+                font-weight: 700 !important;
             }
             .v-item-stock-tag {
-                font-size: 0.6rem !important;
-                padding: 1px 5px !important;
-                right: 36px !important;
+                position: static !important;
+                margin-top: 6px !important;
+                font-size: 0.68rem !important;
+                padding: 2px 8px !important;
+                border-radius: 999px !important;
             }
+            .btn-clear-prod-row,
             .btn-scan-item-row {
-                width: 28px !important;
-                height: 26px !important;
-                right: 5px !important;
+                top: 7px !important;
+                right: 6px !important;
+                width: 30px !important;
+                height: 28px !important;
+                border-radius: 8px !important;
             }
 
-            /* Grupo de Cálculo: Qtd, Unitário, Subtotal, Excluir em Grid sem overflow */
+            /* Calculadora + Stepper Touch (− / +) */
             .v-item-calc-group {
                 display: grid !important;
-                grid-template-columns: 58px 1fr 1.15fr 36px !important;
-                gap: 0.35rem !important;
+                grid-template-columns: 102px 1fr 1fr 34px !important;
+                gap: 0.4rem !important;
                 width: 100% !important;
                 align-items: flex-end !important;
                 box-sizing: border-box !important;
             }
             .v-mobile-mini-label {
                 display: block !important;
-                font-size: 0.55rem !important;
+                font-size: 0.58rem !important;
                 font-weight: 800 !important;
                 color: #64748b !important;
                 text-transform: uppercase !important;
-                margin-bottom: 2px !important;
+                margin-bottom: 3px !important;
                 letter-spacing: 0.3px !important;
             }
-            .v-item-calc-group input {
+            .v-qty-stepper {
+                display: flex !important;
+                align-items: center !important;
+                gap: 2px !important;
+                background: #f1f5f9 !important;
+                border: 1px solid #cbd5e1 !important;
+                border-radius: 10px !important;
+                padding: 2px !important;
                 height: 36px !important;
-                font-size: 0.78rem !important;
-                padding: 0 0.35rem !important;
-                border-radius: 8px !important;
                 box-sizing: border-box !important;
             }
-            .v-item-calc-group input.v-item-unit {
-                padding-left: 28px !important;
+            .v-qty-step-btn {
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                width: 28px !important;
+                height: 30px !important;
+                border-radius: 8px !important;
+                border: none !important;
+                background: #ffffff !important;
+                color: #059669 !important;
+                font-size: 1rem !important;
+                font-weight: 900 !important;
+                cursor: pointer !important;
+                padding: 0 !important;
+                box-shadow: 0 1px 2px rgba(0,0,0,0.06) !important;
+                flex-shrink: 0 !important;
+            }
+            .v-qty-step-btn:active {
+                background: #ecfdf5 !important;
+                transform: scale(0.92);
+            }
+            #vendaModal .v-qty-stepper input.v-item-qtd {
+                height: 30px !important;
+                border: none !important;
+                background: transparent !important;
+                font-size: 0.85rem !important;
+                font-weight: 800 !important;
+                padding: 0 !important;
+                min-width: 0 !important;
+            }
+            .v-item-calc-group input.v-item-unit,
+            .v-item-calc-group input.v-item-subtotal {
+                height: 36px !important;
+                font-size: 0.8rem !important;
+                border-radius: 10px !important;
+                box-sizing: border-box !important;
+            }
+            #vendaModal .v-item-calc-group input.v-item-unit {
+                padding-left: 26px !important;
+                padding-right: 4px !important;
             }
             .v-item-calc-group .btn-remove-v-item {
-                width: 36px !important;
+                width: 34px !important;
                 height: 36px !important;
-                border-radius: 8px !important;
+                border-radius: 10px !important;
                 padding: 0 !important;
             }
 
-            /* Linha 2 do Item: Vínculo Placa/Pessoa e Switch de Manutenção */
+            /* Chips Compactos na Base do Card (Vincular / Ajuste / Manutenção) */
+            .v-mobile-chips-bar {
+                display: flex !important;
+                flex-wrap: wrap !important;
+                gap: 0.4rem !important;
+                padding-top: 0.55rem !important;
+                border-top: 1px dashed #e2e8f0 !important;
+            }
+            .v-mob-chip {
+                display: inline-flex !important;
+                align-items: center !important;
+                gap: 5px !important;
+                height: 30px !important;
+                padding: 0 0.7rem !important;
+                border-radius: 999px !important;
+                background: #f8fafc !important;
+                border: 1px solid #cbd5e1 !important;
+                color: #475569 !important;
+                font-size: 0.72rem !important;
+                font-weight: 700 !important;
+                cursor: pointer !important;
+            }
+            .v-mob-chip.active {
+                background: #ecfdf5 !important;
+                border-color: #10b981 !important;
+                color: #059669 !important;
+            }
+
+            /* Ocultar linha 2 desktop no mobile; abrir só o Vínculo se chip ativo */
             .v-item-line-2 {
+                display: none !important;
+                padding-top: 0.45rem !important;
+                border-top: none !important;
+            }
+            .v-item-card.v-mobile-link-open .v-item-line-2 {
                 display: flex !important;
                 flex-direction: column !important;
                 gap: 0.45rem !important;
-                padding-top: 0.45rem !important;
-                border-top: 1px dashed #e2e8f0 !important;
-                align-items: stretch !important;
-                width: 100% !important;
             }
-            .v-item-line-2 > div:first-child {
+            .v-item-card.v-mobile-link-open .v-item-desktop-actions {
+                display: none !important;
+            }
+            .v-item-line-2 .v-item-link-block {
                 min-width: 0 !important;
                 width: 100% !important;
                 gap: 0.35rem !important;
                 display: flex !important;
                 align-items: center !important;
             }
-            .v-item-line-2 > div:last-child {
-                display: flex !important;
-                align-items: center !important;
-                justify-content: space-between !important;
-                width: 100% !important;
-            }
             .v-item-line-2 label {
                 font-size: 0.68rem !important;
             }
             .v-item-veic-wrapper input,
             .v-item-pess-wrapper input {
-                height: 32px !important;
-                font-size: 0.75rem !important;
-                border-radius: 6px !important;
+                height: 36px !important;
+                font-size: 0.78rem !important;
+                border-radius: 8px !important;
             }
             .btn-vinculo-type {
-                height: 32px !important;
-                padding: 0 8px !important;
-                border-radius: 6px !important;
+                height: 36px !important;
+                padding: 0 10px !important;
+                border-radius: 8px !important;
             }
 
             /* Painel de Manutenção Preventiva */
             .v-item-maint-panel {
                 grid-template-columns: 1fr 1fr !important;
-                gap: 0.4rem !important;
-                padding: 0.55rem !important;
-                border-radius: 10px !important;
+                gap: 0.45rem !important;
+                padding: 0.65rem !important;
+                border-radius: 12px !important;
             }
             .v-item-maint-panel > div:first-child {
                 grid-column: span 2 !important;
             }
             .v-item-maint-panel select,
             .v-item-maint-panel input {
-                height: 32px !important;
-                font-size: 0.74rem !important;
-                border-radius: 6px !important;
+                height: 34px !important;
+                font-size: 0.75rem !important;
+                border-radius: 8px !important;
             }
 
             /* Botões Adicionar Item e Bipar */
             .btn-add-item {
-                height: 38px !important;
-                font-size: 0.78rem !important;
-                padding: 0 0.8rem !important;
-                border-radius: 8px !important;
+                height: 42px !important;
+                font-size: 0.82rem !important;
+                padding: 0 0.85rem !important;
+                border-radius: 12px !important;
             }
             .btn-scan-barcode-top {
-                height: 38px !important;
-                font-size: 0.78rem !important;
-                padding: 0 0.8rem !important;
-                border-radius: 8px !important;
+                height: 42px !important;
+                font-size: 0.82rem !important;
+                padding: 0 0.85rem !important;
+                border-radius: 12px !important;
                 flex: 1 !important;
             }
 
             /* Observações */
             #v_observacoes {
-                min-height: 44px !important;
-                font-size: 0.78rem !important;
-                padding: 0.5rem !important;
-                border-radius: 8px !important;
+                min-height: 48px !important;
+                font-size: 0.82rem !important;
+                padding: 0.6rem !important;
+                border-radius: 12px !important;
+                background: #ffffff !important;
             }
 
-            /* Sticky Footer no Celular */
+            /* Sticky Checkout Footer Nativo (Correção definitiva do botão Finalizar + Safe Area) */
             #venda_bottom_summary_bar {
                 position: fixed !important;
                 bottom: 0 !important;
@@ -1659,30 +1889,54 @@
                 right: 0 !important;
                 width: 100vw !important;
                 margin: 0 !important;
-                border-radius: 16px 16px 0 0 !important;
-                box-shadow: 0 -8px 25px rgba(0,0,0,0.15) !important;
-                background: #ffffff !important;
-                border: 1px solid #cbd5e1 !important;
+                border-radius: 20px 20px 0 0 !important;
+                box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.14) !important;
+                background: rgba(255, 255, 255, 0.98) !important;
+                backdrop-filter: blur(14px) !important;
+                -webkit-backdrop-filter: blur(14px) !important;
+                border: 1px solid #d1fae5 !important;
                 border-bottom: none !important;
-                z-index: 10020 !important;
-                padding: 0.55rem 0.85rem !important;
+                z-index: 10025 !important;
+                padding: 0.7rem 0.95rem calc(0.85rem + env(safe-area-inset-bottom, 12px)) 0.95rem !important;
                 box-sizing: border-box !important;
                 display: flex !important;
+                flex-direction: row !important;
                 justify-content: space-between !important;
                 align-items: center !important;
-                height: 60px !important;
+                gap: 0.75rem !important;
+                height: auto !important;
+                min-height: 70px !important;
             }
-            #venda_bottom_summary_bar .resumo-detalhes-desktop {
+            #venda_bottom_summary_bar .resumo-detalhes-desktop,
+            #venda_bottom_summary_bar .btn-cancel {
                 display: none !important;
             }
             #venda_bottom_summary_bar #v_total_liquido {
-                font-size: 1.15rem !important;
+                font-size: 1.3rem !important;
+                font-weight: 900 !important;
+                line-height: 1.1 !important;
             }
-            #venda_bottom_summary_bar button {
-                height: 38px !important;
-                padding: 0 0.85rem !important;
-                font-size: 0.76rem !important;
-                border-radius: 8px !important;
+            #venda_bottom_summary_bar #btn_delete_venda_edit {
+                height: 44px !important;
+                padding: 0 0.7rem !important;
+                border-radius: 12px !important;
+                font-size: 0.72rem !important;
+            }
+            #venda_bottom_summary_bar #btn_confirm_venda {
+                height: 46px !important;
+                padding: 0 1.25rem !important;
+                font-size: 0.86rem !important;
+                font-weight: 800 !important;
+                border-radius: 14px !important;
+                background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+                color: #ffffff !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 6px !important;
+                white-space: nowrap !important;
+                box-shadow: 0 6px 18px rgba(5, 150, 105, 0.35) !important;
+                flex-shrink: 0 !important;
             }
             #vendaModal .form-grid {
                 grid-template-columns: 1fr !important;
@@ -1747,19 +2001,21 @@
                 gap: 0.75rem !important;
             }
 
-            /* Desabilitar widgets e botões flutuantes que colidem com modais no mobile */
+            /* Desabilitar widgets e barra inferior que colidem com modais no mobile */
             body.venda-modal-open .orb-menu-container,
             body.venda-modal-open #auth-user-widget,
             body.venda-modal-open #btn_mobile_venda_fab,
+            body.venda-modal-open #mobile_app_bottom_nav,
             body.product-view-modal-open .orb-menu-container,
             body.product-view-modal-open #auth-user-widget,
-            body.product-view-modal-open #btn_mobile_venda_fab {
+            body.product-view-modal-open #btn_mobile_venda_fab,
+            body.product-view-modal-open #mobile_app_bottom_nav {
                 display: none !important;
                 visibility: hidden !important;
                 pointer-events: none !important;
             }
 
-            /* 11. Seção de Histórico no Mobile */
+            /* 10. Seção de Histórico no Mobile */
             #section_history > div:first-child {
                 grid-template-columns: 1fr !important;
                 gap: 0.6rem !important;
@@ -2455,11 +2711,11 @@
                         <button class="btn-alert-toggle" onclick="toggleLowStockOnly()" id="btn_low_stock_toggle">
                             <i data-lucide="alert-circle"></i> Baixo Estoque
                         </button>
-                        <button class="btn-new-product" onclick="openVendaModal()"
+                        <button class="btn-new-product mobile-hide-dup-btn" onclick="openVendaModal()"
                             style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); box-shadow: 0 4px 15px rgba(16, 185, 129, 0.3);">
                             <i data-lucide="shopping-cart"></i> Vendas / Saída de Estoque
                         </button>
-                        <button class="btn-new-product" onclick="prepareNewProduct()">
+                        <button class="btn-new-product mobile-hide-dup-btn" onclick="prepareNewProduct()">
                             <i data-lucide="plus"></i> Novo Produto
                         </button>
                     </div>
@@ -3271,8 +3527,11 @@
             style="max-width: 1200px; width: 95%; background: #ffffff; border-radius: 20px; border: 1px solid #cbd5e1; padding: 1.75rem; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25); color: #0f172a; font-family: 'Inter', sans-serif;">
             <div class="modal-header"
                 style="margin-bottom: 1.25rem; padding-bottom: 1rem; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center;">
+                <button type="button" class="mobile-only-app-el app-modal-back-btn" onclick="closeVendaModal()" title="Voltar">
+                    <i data-lucide="chevron-left" style="width: 20px; height: 20px;"></i>
+                </button>
                 <div style="display: flex; align-items: center; gap: 0.9rem;">
-                    <div
+                    <div class="venda-desktop-icon-box"
                         style="background: #f0fdf4; border: 1px solid #a7f3d0; padding: 0.6rem; border-radius: 12px; color: #059669;">
                         <i data-lucide="shopping-cart" style="width: 22px; height: 22px;"></i>
                     </div>
@@ -3284,6 +3543,9 @@
                             Geração de Código Sequencial Automático</p>
                     </div>
                 </div>
+                <button type="button" class="mobile-only-app-el app-modal-scan-btn" onclick="openBarcodeScanner(null)" title="Bipar Produto">
+                    <i data-lucide="scan-barcode" style="width: 18px; height: 18px;"></i>
+                </button>
                 <button class="close-btn" onclick="closeVendaModal()" title="Fechar (ESC)"
                     style="background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 10px; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; color: #475569; cursor: pointer;">
                     <i data-lucide="x" style="width: 20px; height: 20px;"></i>
@@ -3429,6 +3691,8 @@
                                     style="font-size: 0.65rem; color: #059669; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px;">Líquido</span>
                                 <div id="v_total_liquido" style="font-size: 1.3rem; font-weight: 800; color: #059669;">
                                     R$ 0,00</div>
+                                <span id="v_footer_items_count" class="mobile-only-app-el"
+                                    style="font-size: 0.68rem; color: #64748b; font-weight: 700;">0 itens</span>
                             </div>
                         </div>
 
@@ -3441,8 +3705,10 @@
                                 style="height: 40px; padding: 0 1.25rem; border-radius: 10px; font-weight: 700; font-size: 0.78rem; background: #ffffff; border: 1px solid #cbd5e1; color: #475569; cursor: pointer;">CANCELAR</button>
                             <button type="submit" class="btn-save" id="btn_confirm_venda" disabled
                                 title="Confirmar Saída (Ctrl + S ou Ctrl + Enter)"
-                                style="height: 40px; padding: 0 1.5rem; background: #059669; border: none; color: #ffffff; border-radius: 10px; font-weight: 800; font-size: 0.78rem; opacity: 0.5; cursor: not-allowed; box-shadow: 0 4px 12px rgba(5,150,105,0.3);">CONFIRMAR
-                                SAÍDA</button>
+                                style="height: 40px; padding: 0 1.5rem; background: #059669; border: none; color: #ffffff; border-radius: 10px; font-weight: 800; font-size: 0.78rem; opacity: 0.5; cursor: not-allowed; box-shadow: 0 4px 12px rgba(5,150,105,0.3); display: inline-flex; align-items: center; gap: 6px;">
+                                <i data-lucide="check" style="width: 16px; height: 16px;"></i>
+                                <span>FINALIZAR SAÍDA</span>
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -3812,7 +4078,33 @@
             </div>
         </div>
 
-        <script src="estoque.js?v=20261123_close_venda_fix"></script>
+        <!-- Barra Inferior Nativa Mobile (App) -->
+        <nav id="mobile_app_bottom_nav" aria-label="Navegação Mobile">
+            <button type="button" class="app-nav-item active" data-app-tab="list" onclick="switchTab('list')">
+                <i data-lucide="package" style="width: 20px; height: 20px;"></i>
+                <span>Estoque</span>
+            </button>
+            <button type="button" class="app-nav-item" data-app-tab="history" onclick="switchTab('history')">
+                <i data-lucide="history" style="width: 20px; height: 20px;"></i>
+                <span>Histórico</span>
+            </button>
+            <button type="button" class="app-nav-fab-wrap" onclick="openVendaModal()" title="Registrar Saída / Venda">
+                <div class="app-nav-fab-btn">
+                    <i data-lucide="shopping-cart" style="width: 22px; height: 22px;"></i>
+                </div>
+                <span>Saída</span>
+            </button>
+            <button type="button" class="app-nav-item" data-app-tab="new" onclick="prepareNewProduct()">
+                <i data-lucide="package-plus" style="width: 20px; height: 20px;"></i>
+                <span>Novo</span>
+            </button>
+            <button type="button" class="app-nav-item" data-app-tab="setup" onclick="switchTab('setup')">
+                <i data-lucide="settings-2" style="width: 20px; height: 20px;"></i>
+                <span>Cadastros</span>
+            </button>
+        </nav>
+
+        <script src="estoque.js?v=20261202_app_mobile_ux"></script>
         <script src="orb_menu.js"></script>
         <script>
             document.addEventListener('DOMContentLoaded', () => {

@@ -24,7 +24,7 @@
 
     <link rel="stylesheet" href="style.css?v=20260901_01">
     <link rel="stylesheet" href="orb_menu.css?v=20260901_01">
-    <link rel="stylesheet" href="financeiro.css?v=20260916_01">
+    <link rel="stylesheet" href="financeiro.css?v=20261202_fluxo_plano_v2">
     <script src="config.js"></script>
 </head>
 
@@ -387,7 +387,7 @@
                 <div id="subtab-fluxo-contas" class="fluxo-subtab-content" style="display: none;">
                     <div class="fluxo-header"
                         style="flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; margin-bottom: 1.25rem; background: #ffffff; padding: 1rem 1.25rem; border-radius: 16px; border: 1px solid rgba(45, 158, 107, 0.25); box-shadow: 0 8px 24px rgba(45, 158, 107, 0.08);">
-                        <div style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
+                        <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
                             <!-- Navegação por Mês -->
                             <div class="period-selector"
                                 style="display: flex; align-items: center; background: #ffffff; border: 1px solid rgba(45, 158, 107, 0.3); border-radius: 10px; padding: 3px 6px;">
@@ -406,18 +406,36 @@
                                         style="width:16px;height:16px;"></i></button>
                             </div>
 
+                            <!-- Alternador 3 Meses vs Só o Mês Selecionado -->
+                            <div id="fluxo-view-mode-group" class="fluxo-segmented" title="Escolher colunas de meses">
+                                <button type="button" id="btn-fluxo-mode-3m" class="fluxo-seg-btn active"
+                                    onclick="setFluxoViewMode('3m')" title="Exibir mês anterior, atual e posterior">3 Meses</button>
+                                <button type="button" id="btn-fluxo-mode-1m" class="fluxo-seg-btn"
+                                    onclick="setFluxoViewMode('1m')" title="Exibir apenas o mês selecionado">Só o Mês</button>
+                            </div>
+
+                            <!-- Expandir / Recolher Níveis da Árvore -->
+                            <div id="fluxo-level-group" class="fluxo-segmented" title="Nível de detalhamento da árvore">
+                                <button type="button" id="btn-fluxo-lvl-1" class="fluxo-seg-btn"
+                                    onclick="setFluxoLevel(1)" title="Mostrar apenas Nível 1 (Grupos principais)">N1</button>
+                                <button type="button" id="btn-fluxo-lvl-2" class="fluxo-seg-btn"
+                                    onclick="setFluxoLevel(2)" title="Mostrar até Nível 2 (Subgrupos)">N2</button>
+                                <button type="button" id="btn-fluxo-lvl-0" class="fluxo-seg-btn active"
+                                    onclick="setFluxoLevel(0)" title="Expandir todas as contas">Tudo</button>
+                            </div>
+
                             <!-- Filtro de Conta Bancária -->
                             <div style="display: flex; align-items: center; gap: 0.5rem;">
                                 <label class="fhist-label"
                                     style="font-size: 0.72rem; font-weight: 800; color: #2d9e6b; text-transform: uppercase; letter-spacing: 0.04rem;">Banco:</label>
                                 <select id="fluxo-banco-filter" class="fhist-select" onchange="renderFluxo()"
-                                    style="min-width: 180px; height: 40px; background: #ffffff; border: 1px solid rgba(45, 158, 107, 0.3); border-radius: 10px; color: #0f172a; font-weight: 600; font-size: 0.88rem; padding: 0.65rem 1rem;">
+                                    style="min-width: 170px; height: 40px; background: #ffffff; border: 1px solid rgba(45, 158, 107, 0.3); border-radius: 10px; color: #0f172a; font-weight: 600; font-size: 0.88rem; padding: 0.65rem 1rem;">
                                     <option value="">(TODOS OS BANCOS)</option>
                                 </select>
                             </div>
 
                             <!-- Busca rápida -->
-                            <div style="position: relative; min-width: 210px;">
+                            <div style="position: relative; min-width: 190px;">
                                 <input type="text" id="fluxo-search-input" class="fhist-input"
                                     oninput="filterFluxoPlanoTree()" placeholder="Buscar código ou conta..."
                                     style="padding-left: 2.3rem; width: 100%; height: 40px; background: #ffffff; border: 1px solid rgba(45, 158, 107, 0.3); border-radius: 10px; color: #0f172a; font-size: 0.88rem; font-weight: 600;">
@@ -426,7 +444,7 @@
                             </div>
                         </div>
 
-                        <div style="display: flex; gap: 0.6rem; align-items: center;">
+                        <div style="display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;">
                             <button id="btn-toggle-fluxo-zerados" class="fhist-btn-clear" onclick="toggleFluxoZerados()"
                                 style="height: 40px; border-radius: 10px; border: 1px solid rgba(45, 158, 107, 0.3); color: #2d9e6b; font-size: 0.85rem; font-weight: 700; padding: 0 1.1rem; background: #ffffff;">
                                 <i data-lucide="eye-off" style="width:16px;height:16px;color:#059669;"></i>
@@ -437,6 +455,10 @@
                                 <i data-lucide="refresh-cw" style="width:16px;height:16px;color:#059669;"></i>
                                 <span>Atualizar View</span>
                             </button>
+                            <button class="fhist-btn-clear" onclick="exportFluxoPlanoPDF()"
+                                style="height: 40px; border-radius: 10px; border: 1px solid rgba(45, 158, 107, 0.35); color: #059669; font-size: 0.85rem; font-weight: 700; padding: 0 1.15rem; background: #ecfdf5;">
+                                <i data-lucide="file-text" style="width:16px;height:16px;color:#059669;"></i> <span>PDF</span>
+                            </button>
                             <button class="fhist-btn-gerar" onclick="exportFluxoPlanoExcel()"
                                 style="height: 40px; border-radius: 10px; font-size: 0.85rem; font-weight: 700; padding: 0 1.3rem;">
                                 <i data-lucide="download" style="width:16px;height:16px;"></i> <span>Excel</span>
@@ -444,38 +466,48 @@
                         </div>
                     </div>
 
-                    <!-- Resumo KPIs (Ativo, Passivo, Receita, Despesa, Resultado) -->
+                    <!-- Resumo KPIs Clicáveis (Ativo, Passivo, Receita, Despesa, Resultado) -->
                     <div class="fluxo-summary"
                         style="margin-bottom: 1.5rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem;">
-                        <div class="item" style="display: flex; flex-direction: column;">
+                        <div class="item fluxo-kpi-card" data-group="01" onclick="setFluxoGroupFilter('01')"
+                            title="Clique para filtrar apenas contas do Ativo" style="display: flex; flex-direction: column;">
+                            <span class="fluxo-kpi-filter-tag">Filtrado</span>
                             <span
                                 style="font-size:0.72rem; color: var(--text-muted); font-weight:700; text-transform:uppercase; letter-spacing:0.04em;">01
                                 - ATIVO</span>
                             <span id="fluxo-kpi-ativo" style="font-size:1.1rem; font-weight:800; color:#38bdf8;">R$
                                 0,00</span>
                         </div>
-                        <div class="item" style="display: flex; flex-direction: column;">
+                        <div class="item fluxo-kpi-card" data-group="02" onclick="setFluxoGroupFilter('02')"
+                            title="Clique para filtrar apenas contas do Passivo" style="display: flex; flex-direction: column;">
+                            <span class="fluxo-kpi-filter-tag">Filtrado</span>
                             <span
                                 style="font-size:0.72rem; color: var(--text-muted); font-weight:700; text-transform:uppercase; letter-spacing:0.04em;">02
                                 - PASSIVO</span>
                             <span id="fluxo-kpi-passivo" style="font-size:1.1rem; font-weight:800; color:#f59e0b;">R$
                                 0,00</span>
                         </div>
-                        <div class="item" style="display: flex; flex-direction: column;">
+                        <div class="item fluxo-kpi-card" data-group="03" onclick="setFluxoGroupFilter('03')"
+                            title="Clique para filtrar apenas contas de Receita" style="display: flex; flex-direction: column;">
+                            <span class="fluxo-kpi-filter-tag">Filtrado</span>
                             <span
                                 style="font-size:0.72rem; color: var(--text-muted); font-weight:700; text-transform:uppercase; letter-spacing:0.04em;">03
                                 - RECEITA</span>
                             <span id="fluxo-kpi-receita" style="font-size:1.1rem; font-weight:800; color:#34d399;">R$
                                 0,00</span>
                         </div>
-                        <div class="item" style="display: flex; flex-direction: column;">
+                        <div class="item fluxo-kpi-card" data-group="04" onclick="setFluxoGroupFilter('04')"
+                            title="Clique para filtrar apenas contas de Despesa" style="display: flex; flex-direction: column;">
+                            <span class="fluxo-kpi-filter-tag">Filtrado</span>
                             <span
                                 style="font-size:0.72rem; color: var(--text-muted); font-weight:700; text-transform:uppercase; letter-spacing:0.04em;">04
                                 - DESPESA</span>
                             <span id="fluxo-kpi-despesa" style="font-size:1.1rem; font-weight:800; color:#f87171;">R$
                                 0,00</span>
                         </div>
-                        <div class="item" style="display: flex; flex-direction: column;">
+                        <div class="item fluxo-kpi-card fluxo-kpi-active" data-group="" onclick="setFluxoGroupFilter('')"
+                            title="Clique para exibir todos os grupos" style="display: flex; flex-direction: column;">
+                            <span class="fluxo-kpi-filter-tag">Todos</span>
                             <span
                                 style="font-size:0.72rem; color: var(--text-muted); font-weight:700; text-transform:uppercase; letter-spacing:0.04em;">RESULTADO
                                 LÍQUIDO</span>
@@ -486,14 +518,14 @@
 
                     <!-- Tabela Hierárquica do Plano de Contas com 3 Colunas Mensais -->
                     <div class="table-container" style="max-height: 680px; overflow-y: auto;">
-                        <table class="fluxo-dre-table">
+                        <table id="fluxo-dre-table" class="fluxo-dre-table">
                             <thead>
                                 <tr>
                                     <th style="min-width: 320px;">PLANO DE CONTAS / CONTA</th>
-                                    <th style="text-align: right; min-width: 180px;" id="th-mes-anterior">MAIO</th>
-                                    <th style="text-align: right; min-width: 180px;" class="dre-th-mes-atual"
+                                    <th class="dre-col-ant" style="text-align: right; min-width: 180px;" id="th-mes-anterior">MAIO</th>
+                                    <th style="text-align: right; min-width: 210px;" class="dre-th-mes-atual"
                                         id="th-mes-atual">JUNHO</th>
-                                    <th style="text-align: right; min-width: 180px;" id="th-mes-posterior">JULHO</th>
+                                    <th class="dre-col-post" style="text-align: right; min-width: 180px;" id="th-mes-posterior">JULHO</th>
                                 </tr>
                             </thead>
                             <tbody id="fluxoPlanoTbody">
@@ -3603,7 +3635,94 @@
         </div>
     </div>
 
-    <script src="financeiro.js?v=20261201_modo_fluxo_acumulativo_periodo"></script>
+    <!-- MODAL: DRILL-DOWN DE LANÇAMENTOS DO PLANO DE CONTAS -->
+    <div id="modalFluxoPlanoDrilldown" class="modal-overlay">
+        <div class="modal-v2" style="max-width: 960px; width: 96%;">
+            <div class="modal-header"
+                style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; background:#ecfdf5; padding:0.9rem 1.1rem; border-radius:12px; border:1px solid #a7f3d0;">
+                <div style="display:flex; align-items:center; gap:0.7rem;">
+                    <div
+                        style="width:38px; height:38px; border-radius:10px; background:#ffffff; border:1px solid #a7f3d0; display:flex; align-items:center; justify-content:center; color:#059669;">
+                        <i data-lucide="list-filter" style="width:20px;height:20px;"></i>
+                    </div>
+                    <div>
+                        <h2 id="fluxoDdTitle"
+                            style="color: #065f46; font-size:1.1rem; font-weight:800; margin:0; line-height:1.25;">
+                            Detalhamento da Conta
+                        </h2>
+                        <span id="fluxoDdSubtitle" style="font-size:0.78rem; color:#2d6a4f; font-weight:600;">
+                            Competência selecionada
+                        </span>
+                    </div>
+                </div>
+                <button type="button" onclick="closeModal('modalFluxoPlanoDrilldown')"
+                    style="background:#ffffff; border:1px solid #a7f3d0; border-radius:8px; color:#059669; cursor:pointer; padding:0.4rem; display:flex; align-items:center;"
+                    title="Fechar">
+                    <i data-lucide="x" style="width:18px;height:18px;"></i>
+                </button>
+            </div>
+
+            <div
+                style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:0.75rem; margin-bottom:1rem;">
+                <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:0.7rem 0.9rem;">
+                    <span style="font-size:0.7rem; font-weight:700; color:#15803d; text-transform:uppercase;">Realizado (Pago)</span>
+                    <div id="fluxoDdRealizado" style="font-size:1.1rem; font-weight:800; color:#065f46;">R$ 0,00</div>
+                </div>
+                <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:0.7rem 0.9rem;">
+                    <span style="font-size:0.7rem; font-weight:700; color:#b45309; text-transform:uppercase;">Previsão (Pendente)</span>
+                    <div id="fluxoDdPrevisao" style="font-size:1.1rem; font-weight:800; color:#d97706;">R$ 0,00</div>
+                </div>
+                <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:0.7rem 0.9rem;">
+                    <span style="font-size:0.7rem; font-weight:700; color:#475569; text-transform:uppercase;">Lançamentos</span>
+                    <div id="fluxoDdCount" style="font-size:1.1rem; font-weight:800; color:#0f172a;">0</div>
+                </div>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.6rem; margin-bottom:0.8rem;">
+                <div style="display:flex; gap:0.5rem; align-items:center;">
+                    <button type="button" id="btn-dd-filter-ALL" class="fluxo-dd-chip active"
+                        onclick="filterFluxoDrilldown('ALL')">Todos</button>
+                    <button type="button" id="btn-dd-filter-REALIZADO" class="fluxo-dd-chip"
+                        onclick="filterFluxoDrilldown('REALIZADO')">Realizados</button>
+                    <button type="button" id="btn-dd-filter-PREVISAO" class="fluxo-dd-chip"
+                        onclick="filterFluxoDrilldown('PREVISAO')">Previstos</button>
+                </div>
+                <span style="font-size:0.75rem; color:#64748b; font-weight:600;">
+                    Clique em qualquer lançamento para abrir seus detalhes completos.
+                </span>
+            </div>
+
+            <div style="max-height: 360px; overflow-y: auto; border:1px solid #dcfce7; border-radius:10px; background:#ffffff; margin-bottom:1rem;">
+                <table class="fluxo-dd-table">
+                    <thead>
+                        <tr>
+                            <th>Código</th>
+                            <th>Data</th>
+                            <th>Favorecido / Cliente</th>
+                            <th>Descrição / Subconta</th>
+                            <th>Banco</th>
+                            <th>Tipo / Status</th>
+                            <th style="text-align:right;">Valor</th>
+                        </tr>
+                    </thead>
+                    <tbody id="fluxoDdTbody">
+                        <tr>
+                            <td colspan="7" style="text-align:center; padding:1.5rem; color:#64748b;">Nenhum lançamento encontrado.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div style="display:flex; justify-content:flex-end;">
+                <button type="button" onclick="closeModal('modalFluxoPlanoDrilldown')"
+                    style="background:#059669; color:#ffffff; border:none; border-radius:10px; padding:0.65rem 1.4rem; font-weight:700; cursor:pointer;">
+                    Fechar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="financeiro.js?v=20261202_fluxo_plano_v2"></script>
     <script src="orb_menu.js?v=20260910_02"></script>
 </body>
 

@@ -1260,7 +1260,7 @@
 
     <!-- ─── TABS DE NAVEGAÇÃO EXECUTIVA (6 ABAS DEDICADAS) ─── -->
     <nav class="tabs-header">
-        <button class="tab-item active" id="tab-btn-cockpit" onclick="switchTab('cockpit')">
+        <button class="tab-item" id="tab-btn-cockpit" style="display:none;" onclick="switchTab('cockpit')">
             <i data-lucide="layout-dashboard"></i> Cockpit Executivo
         </button>
         <button class="tab-item" id="tab-btn-financeiro" onclick="switchTab('financeiro')">
@@ -1283,7 +1283,7 @@
     <!-- ══════════════════════════════════════════════════════════════
          ABA 1 — COCKPIT EXECUTIVO (VISÃO GERAL DO DONO)
     ══════════════════════════════════════════════════════════════ -->
-    <section id="view-cockpit" class="view-section active">
+    <section id="view-cockpit" class="view-section">
 
         <!-- 1.1 RADAR DE SAÚDE EMPRESARIAL (HEALTH SCORE 0-100) -->
         <div class="health-radar-card">
@@ -2813,6 +2813,6 @@
 </div>
 
 <!-- Script do Painel Gerencial -->
-<script src="gerencial.js?v=20261111_fuel_tags_colors"></script>
+<script src="gerencial.js?v=20261202_cockpit_permissoes"></script>
 </body>
 </html>

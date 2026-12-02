@@ -591,6 +591,206 @@
     font-weight: 700 !important;
 }
 
+/* ── Aprimoramentos Sub-aba Movimentações de Plano Conta ── */
+#fluxo-dre-table.fluxo-mode-1m .dre-col-ant,
+#fluxo-dre-table.fluxo-mode-1m .dre-col-post {
+    display: none !important;
+}
+
+.fluxo-segmented {
+    display: inline-flex;
+    align-items: center;
+    background: #ffffff;
+    border: 1px solid rgba(45, 158, 107, 0.3);
+    border-radius: 10px;
+    padding: 3px;
+    height: 40px;
+    gap: 3px;
+}
+
+.fluxo-seg-btn {
+    border: none;
+    background: transparent;
+    color: #2d6a4f;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 0 0.75rem;
+    height: 32px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    white-space: nowrap;
+}
+
+.fluxo-seg-btn:hover {
+    background: rgba(16, 185, 129, 0.12);
+    color: #065f46;
+}
+
+.fluxo-seg-btn.active {
+    background: #059669;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(5, 150, 105, 0.25);
+}
+
+.fluxo-kpi-card {
+    cursor: pointer;
+    background: #ffffff;
+    border: 1.5px solid rgba(45, 158, 107, 0.18);
+    border-radius: 12px;
+    padding: 0.75rem 0.95rem;
+    transition: all 0.18s ease;
+    position: relative;
+}
+
+.fluxo-kpi-card:hover {
+    border-color: #10b981;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(5, 150, 105, 0.10);
+}
+
+.fluxo-kpi-card.fluxo-kpi-active {
+    border-color: #059669;
+    background: #ecfdf5;
+    box-shadow: 0 4px 14px rgba(5, 150, 105, 0.18);
+}
+
+.fluxo-kpi-filter-tag {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    font-size: 0.62rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #059669;
+    color: #ffffff;
+    display: none;
+}
+
+.fluxo-kpi-card.fluxo-kpi-active .fluxo-kpi-filter-tag {
+    display: inline-block;
+}
+
+.dre-name-clickable {
+    cursor: pointer;
+    user-select: none;
+}
+
+.dre-name-clickable:hover {
+    text-decoration: underline;
+    text-decoration-color: rgba(5, 150, 105, 0.45);
+}
+
+.dre-tree-chevron {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    margin-right: 4px;
+    color: #059669;
+    background: rgba(16, 185, 129, 0.12);
+    transition: transform 0.16s ease, background 0.16s ease;
+    vertical-align: middle;
+}
+
+tr.dre-node-collapsed .dre-tree-chevron {
+    transform: rotate(-90deg);
+}
+
+.dre-val-cell {
+    cursor: pointer;
+    transition: background 0.14s ease;
+}
+
+.dre-val-cell:hover {
+    background: rgba(16, 185, 129, 0.16) !important;
+}
+
+.dre-mom-badge {
+    font-size: 0.68rem;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: 4px;
+    margin-left: 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.dre-mom-good {
+    color: #059669;
+    background: rgba(5, 150, 105, 0.12);
+}
+
+.dre-mom-bad {
+    color: #dc2626;
+    background: rgba(220, 38, 38, 0.10);
+}
+
+.dre-mom-neutral {
+    color: #64748b;
+    background: rgba(100, 116, 139, 0.10);
+}
+
+.fluxo-dd-chip {
+    border: 1px solid rgba(45, 158, 107, 0.3);
+    background: #ffffff;
+    color: #2d6a4f;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 0.35rem 0.85rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.fluxo-dd-chip:hover {
+    background: #ecfdf5;
+    border-color: #059669;
+}
+
+.fluxo-dd-chip.active {
+    background: #059669;
+    border-color: #059669;
+    color: #ffffff;
+}
+
+.fluxo-dd-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.82rem;
+}
+
+.fluxo-dd-table thead th {
+    position: sticky;
+    top: 0;
+    background: #ecfdf5;
+    color: #065f46;
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 0.65rem 0.75rem;
+    text-align: left;
+    border-bottom: 1.5px solid #bbf7d0;
+    z-index: 2;
+}
+
+.fluxo-dd-table tbody td {
+    padding: 0.6rem 0.75rem;
+    border-bottom: 1px solid #e2e8f0;
+    color: #1e293b;
+}
+
+.fluxo-dd-row:hover {
+    background: #f0fdf4;
+    cursor: pointer;
+}
+
 .day-card {
     background: var(--bg-card);
     padding: 1rem;

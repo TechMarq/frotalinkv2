@@ -172,11 +172,12 @@ window.currentEmpresa     = null;  // ← NOVO: dados completos da empresa
         }
         window.currentUserAccess  = accessData;
         window.currentUserPermissions = accessData.permissions || {};
-        // Se for admin ou perfil gerencial, garantir permissões completas para 'dp' e 'gerencial' em memória
-        if (accessData.role === 'admin' || accessData.role === 'gerencial') {
+        // Se for admin ou perfil gerencial/diretor, garantir permissões completas para 'dp' e 'gerencial' em memória
+        const normalizedRole = (accessData.role || '').toLowerCase();
+        if (['admin', 'gerencial', 'diretor'].includes(normalizedRole)) {
             if (!window.currentUserPermissions['dp']) window.currentUserPermissions['dp'] = { view: true, create: true, edit: true, delete: true };
             if (!window.currentUserPermissions['gerencial']) window.currentUserPermissions['gerencial'] = { view: true, create: true, edit: true, delete: true };
-            ['financeiro', 'frota', 'operacoes', 'pessoas', 'comercial'].forEach(tab => {
+            ['cockpit', 'financeiro', 'frota', 'operacoes', 'pessoas', 'comercial'].forEach(tab => {
                 if (!window.currentUserPermissions[`gerencial_${tab}`]) {
                     window.currentUserPermissions[`gerencial_${tab}`] = { view: true, create: true, edit: true, delete: true };
                 }

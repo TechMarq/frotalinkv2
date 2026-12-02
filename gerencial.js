@@ -45,14 +45,25 @@ let chartEstoqueCategorias = null;
 // ============================================================
 function aplicarPermissoesGerencial() {
     const role = (window.currentUserRole || '').toLowerCase();
-    const isUserAdmin = role === 'admin' || role === 'gerencial';
+    const isUserAdmin = role === 'admin' || role === 'gerencial' || role === 'diretor';
     const perms = window.currentUserPermissions || {};
 
+    const orderedTabs = ['cockpit', 'financeiro', 'frota', 'operacoes', 'pessoas', 'comercial'];
+    const tabPermMap = {
+        'cockpit': isUserAdmin || !!perms['gerencial_cockpit']?.view,
+        'financeiro': isUserAdmin || !!perms['gerencial_financeiro']?.view,
+        'frota': isUserAdmin || !!perms['gerencial_frota']?.view,
+        'operacoes': isUserAdmin || !!perms['gerencial_operacoes']?.view,
+        'pessoas': isUserAdmin || !!perms['gerencial_pessoas']?.view,
+        'comercial': isUserAdmin || !!perms['gerencial_comercial']?.view
+    };
+
+    const allowedTabs = orderedTabs.filter(t => tabPermMap[t]);
     const hasAnyGerencial = isUserAdmin ||
         (perms['gerencial'] && perms['gerencial'].view) ||
-        Object.keys(perms).some(k => k.startsWith('gerencial_') && perms[k].view);
+        allowedTabs.length > 0;
 
-    if (!hasAnyGerencial) {
+    if (!hasAnyGerencial || allowedTabs.length === 0) {
         if (typeof showNoPermissionOverlay === 'function') {
             showNoPermissionOverlay('gerencial');
         } else {
@@ -66,25 +77,13 @@ function aplicarPermissoesGerencial() {
     const existingOverlay = document.getElementById('auth-no-permission');
     if (existingOverlay) existingOverlay.remove();
 
-    // Mapa de permissões das abas setoriais
-    const tabPermMap = {
-        'financeiro': isUserAdmin || !!perms['gerencial_financeiro']?.view,
-        'frota': isUserAdmin || !!perms['gerencial_frota']?.view,
-        'operacoes': isUserAdmin || !!perms['gerencial_operacoes']?.view,
-        'pessoas': isUserAdmin || !!perms['gerencial_pessoas']?.view,
-        'comercial': isUserAdmin || !!perms['gerencial_comercial']?.view
-    };
-
-    // Cockpit Executivo é sempre liberado se o usuário tem acesso ao Gerencial
-    const cockpitBtn = document.getElementById('tab-btn-cockpit');
-    if (cockpitBtn) cockpitBtn.style.display = 'inline-flex';
-
-    // Ajusta visibilidade dos botões das abas
-    Object.keys(tabPermMap).forEach(tabId => {
+    // Ajusta visibilidade de todas as abas (incluindo Cockpit)
+    orderedTabs.forEach(tabId => {
         const canView = tabPermMap[tabId];
         const btn = document.getElementById(`tab-btn-${tabId}`) || document.querySelector(`.tab-item[onclick*="${tabId}"]`);
         if (btn) {
             btn.style.display = canView ? 'inline-flex' : 'none';
+            if (!canView) btn.classList.remove('active');
         }
         const section = document.getElementById(`view-${tabId}`);
         if (!canView && section) {
@@ -99,13 +98,11 @@ function aplicarPermissoesGerencial() {
     const btnFrota = document.getElementById('cockpit-btn-frota');
     if (btnFrota) btnFrota.style.display = tabPermMap['frota'] ? 'inline-flex' : 'none';
 
-    // Se estiver em uma seção sem permissão, volta para o Cockpit
+    // Se nenhuma seção estiver ativa ou a seção atual não tiver permissão, abre a primeira aba permitida
     const currentActiveSection = document.querySelector('.view-section.active');
-    if (currentActiveSection) {
-        const currentId = currentActiveSection.id.replace('view-', '');
-        if (currentId !== 'cockpit' && !tabPermMap[currentId]) {
-            switchTab('cockpit');
-        }
+    const currentId = currentActiveSection ? currentActiveSection.id.replace('view-', '') : null;
+    if (!currentId || !tabPermMap[currentId]) {
+        switchTab(allowedTabs[0]);
     }
 
     return true;
@@ -418,15 +415,13 @@ function mostrarLoading(show) {
 }
 
 window.switchTab = function(tabId) {
-    if (tabId !== 'cockpit') {
-        const role = (window.currentUserRole || '').toLowerCase();
-        const isUserAdmin = role === 'admin' || role === 'gerencial';
-        const perms = window.currentUserPermissions || {};
-        const canView = isUserAdmin || !!perms[`gerencial_${tabId}`]?.view;
-        if (!canView) {
-            alert('Acesso restrito: você não possui permissão para visualizar esta aba.');
-            return;
-        }
+    const role = (window.currentUserRole || '').toLowerCase();
+    const isUserAdmin = role === 'admin' || role === 'gerencial' || role === 'diretor';
+    const perms = window.currentUserPermissions || {};
+    const canView = isUserAdmin || !!perms[`gerencial_${tabId}`]?.view;
+    if (!canView) {
+        alert('Acesso restrito: você não possui permissão para visualizar esta aba.');
+        return;
     }
 
     document.querySelectorAll('.tabs-header .tab-item').forEach(b => b.classList.remove('active'));

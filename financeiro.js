@@ -1431,17 +1431,144 @@ window.changeFluxoPeriod = function(dir) {
     renderFluxo();
 };
 
+window.fluxoViewMode = '3m';
+window.fluxoActiveGroup = '';
+window.fluxoMaxLevel = 0;
+window.fluxoCollapsedCodes = new Set();
+
+function isFluxoCodeHiddenByCollapse(code) {
+    if (!code || !window.fluxoCollapsedCodes || window.fluxoCollapsedCodes.size === 0) return false;
+    const parts = code.split('.');
+    for (let i = 1; i < parts.length; i++) {
+        const ancestor = parts.slice(0, i).join('.');
+        if (window.fluxoCollapsedCodes.has(ancestor)) return true;
+    }
+    return false;
+}
+
+function calcFluxoMoM(atualPago, antPago, mainGroupCode) {
+    const cur = parseFloat(atualPago) || 0;
+    const prev = parseFloat(antPago) || 0;
+    const isOutflow = (mainGroupCode === '02' || mainGroupCode === '04');
+
+    if (Math.abs(prev) <= 0.001) {
+        if (Math.abs(cur) > 0.001) {
+            return {
+                text: 'Novo',
+                pdfText: 'Novo',
+                pct: null,
+                cls: isOutflow ? 'dre-mom-bad' : 'dre-mom-good'
+            };
+        }
+        return null;
+    }
+
+    const pct = ((cur - prev) / Math.abs(prev)) * 100;
+    const rounded = pct.toFixed(1).replace('.', ',');
+    if (Math.abs(pct) < 0.05) {
+        return { text: '0,0%', pdfText: '0,0%', pct: 0, cls: 'dre-mom-neutral' };
+    }
+    if (pct > 0) {
+        return {
+            text: `▲ +${rounded}%`,
+            pdfText: `+${rounded}%`,
+            pct,
+            cls: isOutflow ? 'dre-mom-bad' : 'dre-mom-good'
+        };
+    }
+    return {
+        text: `▼ ${rounded}%`,
+        pdfText: `${rounded}%`,
+        pct,
+        cls: isOutflow ? 'dre-mom-good' : 'dre-mom-bad'
+    };
+}
+
+window.setFluxoViewMode = function(mode) {
+    window.fluxoViewMode = (mode === '1m') ? '1m' : '3m';
+    const btn3m = document.getElementById('btn-fluxo-mode-3m');
+    const btn1m = document.getElementById('btn-fluxo-mode-1m');
+    if (btn3m) btn3m.classList.toggle('active', window.fluxoViewMode === '3m');
+    if (btn1m) btn1m.classList.toggle('active', window.fluxoViewMode === '1m');
+
+    const tbl = document.getElementById('fluxo-dre-table');
+    if (tbl) tbl.classList.toggle('fluxo-mode-1m', window.fluxoViewMode === '1m');
+
+    window.filterFluxoPlanoTree();
+};
+
+window.setFluxoGroupFilter = function(groupCode) {
+    if (groupCode && window.fluxoActiveGroup === groupCode) {
+        window.fluxoActiveGroup = '';
+    } else {
+        window.fluxoActiveGroup = groupCode || '';
+    }
+    document.querySelectorAll('.fluxo-kpi-card').forEach(card => {
+        const g = card.getAttribute('data-group') || '';
+        const isActive = g === window.fluxoActiveGroup;
+        card.classList.toggle('fluxo-kpi-active', isActive);
+    });
+    window.filterFluxoPlanoTree();
+};
+
+window.setFluxoLevel = function(lvl) {
+    const levelNum = parseInt(lvl, 10) || 0;
+    window.fluxoMaxLevel = levelNum;
+    const btn1 = document.getElementById('btn-fluxo-lvl-1');
+    const btn2 = document.getElementById('btn-fluxo-lvl-2');
+    const btn0 = document.getElementById('btn-fluxo-lvl-0');
+    if (btn1) btn1.classList.toggle('active', levelNum === 1);
+    if (btn2) btn2.classList.toggle('active', levelNum === 2);
+    if (btn0) btn0.classList.toggle('active', levelNum === 0);
+
+    window.fluxoCollapsedCodes.clear();
+    if (levelNum > 0 && fluxoPlanoCacheData && fluxoPlanoCacheData.categorias) {
+        const parentCodes = fluxoPlanoCacheData.parentCodes || new Set();
+        fluxoPlanoCacheData.categorias.forEach(c => {
+            const code = c.codigo || '';
+            const cLvl = code.split('.').length;
+            if (parentCodes.has(code) && cLvl >= levelNum) {
+                window.fluxoCollapsedCodes.add(code);
+            }
+        });
+    }
+    window.filterFluxoPlanoTree();
+};
+
+window.toggleFluxoNode = function(code) {
+    if (!code) return;
+    if (window.fluxoCollapsedCodes.has(code)) {
+        window.fluxoCollapsedCodes.delete(code);
+    } else {
+        window.fluxoCollapsedCodes.add(code);
+    }
+    ['btn-fluxo-lvl-1', 'btn-fluxo-lvl-2', 'btn-fluxo-lvl-0'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove('active');
+    });
+    window.filterFluxoPlanoTree();
+};
+
 window.filterFluxoPlanoTree = function() {
     const query = (document.getElementById('fluxo-search-input')?.value || '').toLowerCase().trim();
+    const isOneMonth = window.fluxoViewMode === '1m';
+    const activeGroup = window.fluxoActiveGroup || '';
     const rows = document.querySelectorAll('#fluxoPlanoTbody tr[data-code]');
     rows.forEach(tr => {
         const code = tr.getAttribute('data-code') || '';
         const name = tr.getAttribute('data-name') || '';
-        const hasVal = tr.getAttribute('data-has-value') === 'true';
+        const group = tr.getAttribute('data-group') || code.split('.')[0];
+        const hasVal = isOneMonth
+            ? (tr.getAttribute('data-has-value-atual') === 'true')
+            : (tr.getAttribute('data-has-value') === 'true');
         const matchesQuery = !query || code.toLowerCase().includes(query) || name.toLowerCase().includes(query);
         const matchesZerado = !window.fluxoHideZeradosActive || hasVal;
-        
-        if (matchesQuery && matchesZerado) {
+        const matchesGroup = !activeGroup || group === activeGroup;
+        const hiddenByCollapse = !query && isFluxoCodeHiddenByCollapse(code);
+
+        tr.classList.toggle('dre-node-collapsed', window.fluxoCollapsedCodes.has(code));
+
+        if (matchesQuery && matchesZerado && matchesGroup && !hiddenByCollapse) {
             tr.style.display = '';
         } else {
             tr.style.display = 'none';
@@ -1786,12 +1913,49 @@ async function renderFluxo() {
         return;
     }
 
-    fluxoPlanoCacheData = { labelAnt, labelAtual, labelPost, categorias, nodeValues };
+    const bancoSel = document.getElementById('fluxo-banco-filter');
+    const bancoLabel = bancoSel ? (bancoSel.options[bancoSel.selectedIndex]?.text || '(TODOS OS BANCOS)') : '(TODOS OS BANCOS)';
+
+    const parentCodes = new Set();
+    categorias.forEach(c => {
+        const parts = (c.codigo || '').split('.');
+        for (let i = 1; i < parts.length; i++) {
+            parentCodes.add(parts.slice(0, i).join('.'));
+        }
+    });
+
+    fluxoPlanoCacheData = {
+        labelAnt,
+        labelAtual,
+        labelPost,
+        keyAnt,
+        keyAtual,
+        keyPost,
+        bancoId,
+        bancoLabel,
+        categorias,
+        nodeValues,
+        parentCodes,
+        kpis: {
+            ativo: gAtivo.atual,
+            passivo: gPassivo.atual,
+            receita: gReceita.atual,
+            despesa: gDespesa.atual,
+            resultado: { pago: resAtualPago, prev: resAtualPrev }
+        },
+        headerTotals: {
+            ant: { pago: resAntPago, prev: resAntPrev },
+            atual: { pago: resAtualPago, prev: resAtualPrev },
+            post: { pago: resPostPago, prev: resPostPrev }
+        }
+    };
 
     // 5. Renderizar Tabela DRE (Foco Principal: REALIZADO PAGO + PREVISÃO EM LARANJA)
     tbody.innerHTML = categorias.map(c => {
         const code = c.codigo;
+        const safeCodeAttr = String(code).replace(/'/g, "\\'");
         const level = code.split('.').length;
+        const hasChildren = parentCodes.has(code);
         const emptyNode = { pago: 0, prev: 0 };
         const vals = nodeValues[code] || { ant: emptyNode, atual: emptyNode, post: emptyNode };
         const mainGroupCode = code.split('.')[0];
@@ -1800,13 +1964,18 @@ async function renderFluxo() {
         const indentPx = (level - 1) * 18;
         const levelClass = `dre-row-level-${Math.min(level, 4)}`;
 
-        const formatCol = (itemMonth, groupMonth) => {
+        const formatCol = (itemMonth, groupMonth, momInfo = null) => {
             const valPago = itemMonth.pago || 0;
             const valPrev = itemMonth.prev || 0;
             const basePago = groupMonth.pago || 0;
 
             const numStrPago = formatCurrency(valPago);
             const pctPago = basePago > 0 ? ((valPago / basePago) * 100).toFixed(2) + '%' : '0,00%';
+
+            let momBadgeHtml = '';
+            if (momInfo) {
+                momBadgeHtml = `<span class="dre-mom-badge ${momInfo.cls}" title="Variação em relação ao mês anterior (${labelAnt})">${momInfo.text}</span>`;
+            }
 
             let prevBadge = '';
             if (valPrev && Math.abs(valPrev) > 0.001) {
@@ -1815,37 +1984,48 @@ async function renderFluxo() {
 
             return `<div style="display:flex; flex-direction:column; align-items:flex-end;">
                         <span style="font-weight:700; color:${valPago > 0 ? 'inherit' : 'var(--text-muted)'}">${numStrPago}</span>
-                        <span style="font-size:0.72rem; opacity:0.75;">(${pctPago})</span>
+                        <span style="font-size:0.72rem; opacity:0.85; display:inline-flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:2px;">(${pctPago})${momBadgeHtml}</span>
                         ${prevBadge}
                     </div>`;
         };
 
+        const momInfo = calcFluxoMoM(vals.atual.pago, vals.ant.pago, mainGroupCode);
+
+        const hasValueAtual = Math.abs(vals.atual.pago) > 0.001 || Math.abs(vals.atual.prev) > 0.001;
         const hasValue = Math.abs(vals.ant.pago) > 0.001 || Math.abs(vals.ant.prev) > 0.001 ||
-                         Math.abs(vals.atual.pago) > 0.001 || Math.abs(vals.atual.prev) > 0.001 ||
+                         hasValueAtual ||
                          Math.abs(vals.post.pago) > 0.001 || Math.abs(vals.post.prev) > 0.001;
 
+        const nameControlHtml = hasChildren
+            ? `<span class="dre-tree-chevron"><i data-lucide="chevron-down" style="width:13px;height:13px;"></i></span>`
+            : `<span style="display:inline-block; width:18px; margin-right:4px;"></span>`;
+
         return `
-            <tr data-code="${code}" data-name="${c.nome}" data-has-value="${hasValue}" class="${levelClass}">
-                <td style="padding: 0.65rem 1rem 0.65rem ${indentPx + 12}px;">
-                    <span class="dre-code-badge" style="margin-right: 8px;">${code}</span>
-                    <span>${c.nome}</span>
+            <tr data-code="${code}" data-name="${c.nome}" data-level="${level}" data-group="${mainGroupCode}" data-has-children="${hasChildren}" data-has-value="${hasValue}" data-has-value-atual="${hasValueAtual}" class="${levelClass}">
+                <td class="${hasChildren ? 'dre-name-clickable' : ''}" ${hasChildren ? `onclick="toggleFluxoNode('${safeCodeAttr}')"` : ''} style="padding: 0.65rem 1rem 0.65rem ${indentPx + 12}px;" title="${hasChildren ? 'Clique para expandir ou recolher subcontas' : ''}">
+                    ${nameControlHtml}<span class="dre-code-badge" style="margin-right: 8px;">${code}</span><span>${c.nome}</span>
                 </td>
-                <td style="padding: 0.65rem 1rem; text-align: right; font-family: 'JetBrains Mono', monospace;">
+                <td class="dre-col-ant dre-val-cell" onclick="openFluxoDrilldown('${safeCodeAttr}', 'ant')" title="Clique para ver os lançamentos de ${labelAnt}" style="padding: 0.65rem 1rem; text-align: right; font-family: 'JetBrains Mono', monospace;">
                     ${formatCol(vals.ant, groupBaseVal.ant)}
                 </td>
-                <td class="dre-cell-mes-atual" style="padding: 0.65rem 1rem; text-align: right; font-family: 'JetBrains Mono', monospace;">
-                    ${formatCol(vals.atual, groupBaseVal.atual)}
+                <td class="dre-cell-mes-atual dre-val-cell" onclick="openFluxoDrilldown('${safeCodeAttr}', 'atual')" title="Clique para ver os lançamentos de ${labelAtual}" style="padding: 0.65rem 1rem; text-align: right; font-family: 'JetBrains Mono', monospace;">
+                    ${formatCol(vals.atual, groupBaseVal.atual, momInfo)}
                 </td>
-                <td style="padding: 0.65rem 1rem; text-align: right; font-family: 'JetBrains Mono', monospace;">
+                <td class="dre-col-post dre-val-cell" onclick="openFluxoDrilldown('${safeCodeAttr}', 'post')" title="Clique para ver os lançamentos de ${labelPost}" style="padding: 0.65rem 1rem; text-align: right; font-family: 'JetBrains Mono', monospace;">
                     ${formatCol(vals.post, groupBaseVal.post)}
                 </td>
             </tr>
         `;
     }).join('');
 
-    // Re-aplicar ocultação de zerados se o filtro estiver ativo
-    if (window.fluxoHideZeradosActive) {
-        window.applyFluxoZeradosFilter();
+    if (window.lucide) lucide.createIcons();
+
+    const tbl = document.getElementById('fluxo-dre-table');
+    if (tbl) tbl.classList.toggle('fluxo-mode-1m', window.fluxoViewMode === '1m');
+
+    // Re-aplicar ocultação de zerados, grupo, árvore e busca rápida
+    if (typeof window.filterFluxoPlanoTree === 'function') {
+        window.filterFluxoPlanoTree();
     }
 }
 
@@ -1879,41 +2059,732 @@ window.toggleFluxoZerados = function() {
 };
 
 window.applyFluxoZeradosFilter = function() {
-    const rows = document.querySelectorAll('#fluxoPlanoTbody tr[data-code]');
-    rows.forEach(tr => {
-        const hasVal = tr.getAttribute('data-has-value') === 'true';
-        if (window.fluxoHideZeradosActive && !hasVal) {
-            tr.style.display = 'none';
-        } else {
-            tr.style.display = '';
-        }
-    });
+    if (typeof window.filterFluxoPlanoTree === 'function') {
+        window.filterFluxoPlanoTree();
+    }
 };
 
+function getVisibleFluxoPlanoRows() {
+    if (!fluxoPlanoCacheData || !fluxoPlanoCacheData.categorias) return [];
+    const { categorias, nodeValues } = fluxoPlanoCacheData;
+    const query = (document.getElementById('fluxo-search-input')?.value || '').toLowerCase().trim();
+    const hideZerados = !!window.fluxoHideZeradosActive;
+    const isOneMonth = window.fluxoViewMode === '1m';
+    const activeGroup = window.fluxoActiveGroup || '';
+    const emptyNode = { pago: 0, prev: 0 };
+
+    return categorias.filter(c => {
+        const code = c.codigo || '';
+        const name = c.nome || '';
+        const group = code.split('.')[0];
+        const vals = nodeValues[code] || { ant: emptyNode, atual: emptyNode, post: emptyNode };
+        const hasValAtual = Math.abs(vals.atual?.pago || 0) > 0.001 || Math.abs(vals.atual?.prev || 0) > 0.001;
+        const hasVal = isOneMonth
+            ? hasValAtual
+            : (Math.abs(vals.ant?.pago || 0) > 0.001 || Math.abs(vals.ant?.prev || 0) > 0.001 ||
+               hasValAtual ||
+               Math.abs(vals.post?.pago || 0) > 0.001 || Math.abs(vals.post?.prev || 0) > 0.001);
+        const matchesQuery = !query || code.toLowerCase().includes(query) || name.toLowerCase().includes(query);
+        const matchesZerado = !hideZerados || hasVal;
+        const matchesGroup = !activeGroup || group === activeGroup;
+        const hiddenByCollapse = !query && isFluxoCodeHiddenByCollapse(code);
+        return matchesQuery && matchesZerado && matchesGroup && !hiddenByCollapse;
+    });
+}
+
+function getFluxoExportMeta() {
+    const query = (document.getElementById('fluxo-search-input')?.value || '').trim();
+    const bancoSel = document.getElementById('fluxo-banco-filter');
+    const bancoLabel = bancoSel
+        ? (bancoSel.options[bancoSel.selectedIndex]?.text || fluxoPlanoCacheData?.bancoLabel || '(TODOS OS BANCOS)')
+        : (fluxoPlanoCacheData?.bancoLabel || '(TODOS OS BANCOS)');
+    const emptyMonth = { pago: 0, prev: 0 };
+    const kpis = fluxoPlanoCacheData?.kpis || {
+        ativo: emptyMonth,
+        passivo: emptyMonth,
+        receita: emptyMonth,
+        despesa: emptyMonth,
+        resultado: emptyMonth
+    };
+    const headerTotals = fluxoPlanoCacheData?.headerTotals || {
+        ant: emptyMonth,
+        atual: emptyMonth,
+        post: emptyMonth
+    };
+    const groupLabels = {
+        '01': '01 - ATIVO',
+        '02': '02 - PASSIVO',
+        '03': '03 - RECEITA',
+        '04': '04 - DESPESA'
+    };
+    const activeGroup = window.fluxoActiveGroup || '';
+    const viewMode = window.fluxoViewMode === '1m' ? '1m' : '3m';
+    return {
+        query,
+        bancoLabel,
+        hideZerados: !!window.fluxoHideZeradosActive,
+        viewMode,
+        activeGroup,
+        activeGroupLabel: groupLabels[activeGroup] || 'Todos',
+        kpis,
+        headerTotals
+    };
+}
+
 window.exportFluxoPlanoExcel = function() {
+    if (typeof XLSX === 'undefined') {
+        alert('Biblioteca XLSX não carregada. Recarregue a página.');
+        return;
+    }
     if (!fluxoPlanoCacheData || !fluxoPlanoCacheData.categorias) {
         alert('Nenhum dado do movimento de contas para exportar.');
         return;
     }
-    const { labelAnt, labelAtual, labelPost, categorias, nodeValues } = fluxoPlanoCacheData;
 
-    const rows = categorias.map(c => {
-        const vals = nodeValues[c.codigo] || { ant: 0, atual: 0, post: 0 };
-        return {
-            'Código': c.codigo,
-            'Plano de Contas / Conta': c.nome,
-            'Tipo': c.tipo || '',
-            [labelAnt]: vals.ant,
-            [labelAtual]: vals.atual,
-            [labelPost]: vals.post
-        };
+    const visibleRows = getVisibleFluxoPlanoRows();
+    if (!visibleRows.length) {
+        if (typeof showToast === 'function') showToast('Nenhum registro visível com os filtros atuais.', 'info');
+        else alert('Nenhum registro visível com os filtros atuais.');
+        return;
+    }
+
+    const { labelAnt, labelAtual, labelPost, nodeValues } = fluxoPlanoCacheData;
+    const { query, bancoLabel, hideZerados, viewMode, activeGroup, activeGroupLabel, kpis, headerTotals } = getFluxoExportMeta();
+    const isOneMonth = viewMode === '1m';
+    const emptyNode = { pago: 0, prev: 0 };
+    const toNum = (v) => Number((parseFloat(v) || 0).toFixed(2));
+
+    const filterParts = [
+        `Competência: ${labelAtual}`,
+        `Exibição: ${isOneMonth ? 'Apenas Mês Selecionado' : '3 Meses'}`,
+        `Banco: ${bancoLabel}`,
+        `Ocultar Zerados: ${hideZerados ? 'SIM' : 'NÃO'}`,
+        `Contas Exibidas: ${visibleRows.length}`
+    ];
+    if (activeGroup) filterParts.push(`Grupo: ${activeGroupLabel}`);
+    if (query) filterParts.push(`Busca: "${query}"`);
+
+    const headerRow = isOneMonth
+        ? [
+            'Código',
+            'Plano de Contas / Conta',
+            'Tipo',
+            `${labelAtual} (Realizado)`,
+            `${labelAtual} (Previsão)`,
+            `Var. % vs ${labelAnt}`
+        ]
+        : [
+            'Código',
+            'Plano de Contas / Conta',
+            'Tipo',
+            `${labelAnt} (Realizado)`,
+            `${labelAnt} (Previsão)`,
+            `${labelAtual} (Realizado)`,
+            `${labelAtual} (Previsão)`,
+            `${labelPost} (Realizado)`,
+            `${labelPost} (Previsão)`,
+            `Var. % vs ${labelAnt}`
+        ];
+
+    const totalMom = calcFluxoMoM(headerTotals.atual?.pago, headerTotals.ant?.pago, '03');
+    const totalRow = isOneMonth
+        ? [
+            'TOTAL',
+            'RESULTADO LÍQUIDO DO PERÍODO',
+            '',
+            toNum(headerTotals.atual?.pago),
+            toNum(headerTotals.atual?.prev),
+            totalMom ? totalMom.pdfText : '-'
+        ]
+        : [
+            'TOTAL',
+            'RESULTADO LÍQUIDO DO PERÍODO',
+            '',
+            toNum(headerTotals.ant?.pago),
+            toNum(headerTotals.ant?.prev),
+            toNum(headerTotals.atual?.pago),
+            toNum(headerTotals.atual?.prev),
+            toNum(headerTotals.post?.pago),
+            toNum(headerTotals.post?.prev),
+            totalMom ? totalMom.pdfText : '-'
+        ];
+
+    const aoa = [
+        ['FROTALINK - MOVIMENTAÇÃO DO PLANO DE CONTAS'],
+        [filterParts.join('  |  ')],
+        [],
+        [
+            `01 - ATIVO: ${formatCurrency(kpis.ativo.pago)} (Prev: ${formatCurrency(kpis.ativo.prev)})`,
+            `02 - PASSIVO: ${formatCurrency(kpis.passivo.pago)} (Prev: ${formatCurrency(kpis.passivo.prev)})`,
+            `03 - RECEITA: ${formatCurrency(kpis.receita.pago)} (Prev: ${formatCurrency(kpis.receita.prev)})`,
+            `04 - DESPESA: ${formatCurrency(kpis.despesa.pago)} (Prev: ${formatCurrency(kpis.despesa.prev)})`,
+            `RESULTADO LÍQUIDO: ${formatCurrency(kpis.resultado.pago)} (Prev: ${formatCurrency(kpis.resultado.prev)})`
+        ],
+        [],
+        headerRow,
+        totalRow
+    ];
+
+    visibleRows.forEach(c => {
+        const code = c.codigo || '';
+        const level = Math.max(1, code.split('.').length);
+        const indent = '  '.repeat(level - 1);
+        const mainGroupCode = code.split('.')[0];
+        const vals = nodeValues[code] || { ant: emptyNode, atual: emptyNode, post: emptyNode };
+        const momInfo = calcFluxoMoM(vals.atual?.pago, vals.ant?.pago, mainGroupCode);
+
+        if (isOneMonth) {
+            aoa.push([
+                code,
+                `${indent}${c.nome || ''}`,
+                c.tipo || '',
+                toNum(vals.atual?.pago),
+                toNum(vals.atual?.prev),
+                momInfo ? momInfo.pdfText : '-'
+            ]);
+        } else {
+            aoa.push([
+                code,
+                `${indent}${c.nome || ''}`,
+                c.tipo || '',
+                toNum(vals.ant?.pago),
+                toNum(vals.ant?.prev),
+                toNum(vals.atual?.pago),
+                toNum(vals.atual?.prev),
+                toNum(vals.post?.pago),
+                toNum(vals.post?.prev),
+                momInfo ? momInfo.pdfText : '-'
+            ]);
+        }
     });
 
-    const ws = XLSX.utils.json_to_sheet(rows);
+    const lastColIdx = headerRow.length - 1;
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!merges'] = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: lastColIdx } },
+        { s: { r: 1, c: 0 }, e: { r: 1, c: lastColIdx } }
+    ];
+    ws['!cols'] = isOneMonth
+        ? [
+            { wch: 18 },
+            { wch: 48 },
+            { wch: 11 },
+            { wch: 22 },
+            { wch: 22 },
+            { wch: 18 }
+        ]
+        : [
+            { wch: 18 },
+            { wch: 46 },
+            { wch: 11 },
+            { wch: 21 },
+            { wch: 21 },
+            { wch: 21 },
+            { wch: 21 },
+            { wch: 21 },
+            { wch: 21 },
+            { wch: 18 }
+        ];
+
+    const lastNumCol = isOneMonth ? 4 : 8;
+    for (let r = 6; r < aoa.length; r++) {
+        for (let c = 3; c <= lastNumCol; c++) {
+            const addr = XLSX.utils.encode_cell({ r, c });
+            if (ws[addr] && typeof ws[addr].v === 'number') {
+                ws[addr].t = 'n';
+                ws[addr].z = 'R$ #,##0.00;[Red]-R$ #,##0.00';
+            }
+        }
+    }
+
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Movimento de Contas');
-    XLSX.writeFile(wb, `fluxo_movimento_contas_${new Date().toISOString().slice(0,10)}.xlsx`);
+    XLSX.writeFile(wb, `fluxo_movimento_contas_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    if (typeof showToast === 'function') showToast('Planilha Excel gerada com sucesso!', 'success');
 };
+
+window.exportFluxoPlanoPDF = function() {
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+        alert('Biblioteca jsPDF não carregada. Recarregue a página.');
+        return;
+    }
+    if (!fluxoPlanoCacheData || !fluxoPlanoCacheData.categorias) {
+        alert('Nenhum dado do movimento de contas para gerar o PDF.');
+        return;
+    }
+
+    const visibleRows = getVisibleFluxoPlanoRows();
+    if (!visibleRows.length) {
+        if (typeof showToast === 'function') showToast('Nenhum registro visível com os filtros atuais.', 'info');
+        else alert('Nenhum registro visível com os filtros atuais.');
+        return;
+    }
+
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF('p', 'mm', 'a4');
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    const margin = 7;
+    const contentW = pageW - margin * 2;
+
+    const { labelAnt, labelAtual, labelPost, nodeValues } = fluxoPlanoCacheData;
+    const { query, bancoLabel, hideZerados, viewMode, activeGroup, activeGroupLabel, kpis, headerTotals } = getFluxoExportMeta();
+    const isOneMonth = viewMode === '1m';
+    const emptyNode = { pago: 0, prev: 0 };
+
+    // 1. Cabeçalho Clean Verde
+    doc.setFillColor(236, 253, 245);
+    doc.setDrawColor(167, 243, 208);
+    doc.roundedRect(margin, 6, contentW, 12.5, 2, 2, 'FD');
+
+    doc.setFillColor(5, 150, 105);
+    doc.rect(margin, 6, 2.2, 12.5, 'F');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(6, 95, 70);
+    doc.text('FROTALINK - MOVIMENTAÇÃO DE PLANO DE CONTAS', margin + 4.5, 11.2);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7);
+    doc.setTextColor(51, 65, 85);
+    doc.text(`Competência: ${labelAtual}   |   Banco: ${bancoLabel}`, margin + 4.5, 15.8);
+
+    const now = new Date();
+    const emittedAt = `Emissão: ${now.toLocaleDateString('pt-BR')} ${now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+    const filterInfo = `Modo: ${isOneMonth ? 'Só o Mês' : '3 Meses'} | ${hideZerados ? 'Zerados Ocultos' : 'Todos'}${activeGroup ? ` | ${activeGroupLabel}` : ''}${query ? ` | Busca: "${query}"` : ''} (${visibleRows.length})`;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.6);
+    doc.setTextColor(5, 150, 105);
+    doc.text(emittedAt, pageW - margin - 2.5, 10.8, { align: 'right' });
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(71, 85, 105);
+    doc.text(filterInfo, pageW - margin - 2.5, 15.8, { align: 'right' });
+
+    // 2. Faixa dos 5 Cards KPI (mesma disposição visual da tela)
+    const kpiGap = 2;
+    const kpiW = (contentW - kpiGap * 4) / 5;
+    const kpiY = 20.5;
+    const kpiH = 13.5;
+
+    const kpiCards = [
+        { group: '01', title: '01 - ATIVO', val: kpis.ativo, color: [2, 132, 199] },
+        { group: '02', title: '02 - PASSIVO', val: kpis.passivo, color: [217, 119, 6] },
+        { group: '03', title: '03 - RECEITA', val: kpis.receita, color: [5, 150, 105] },
+        { group: '04', title: '04 - DESPESA', val: kpis.despesa, color: [220, 38, 38] },
+        { group: '', title: 'RESULTADO LÍQUIDO', val: kpis.resultado, color: (kpis.resultado?.pago || 0) >= 0 ? [5, 150, 105] : [124, 58, 237] }
+    ];
+
+    kpiCards.forEach((card, idx) => {
+        const x = margin + idx * (kpiW + kpiGap);
+        const isSelected = activeGroup && card.group === activeGroup;
+        doc.setFillColor(isSelected ? 236 : 255, isSelected ? 253 : 255, isSelected ? 245 : 255);
+        if (isSelected) doc.setDrawColor(5, 150, 105);
+        else doc.setDrawColor(209, 250, 229);
+        doc.roundedRect(x, kpiY, kpiW, kpiH, 1.5, 1.5, 'FD');
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(5.8);
+        doc.setTextColor(100, 116, 139);
+        doc.text(card.title, x + 2, kpiY + 4);
+
+        doc.setFontSize(7.6);
+        doc.setTextColor(...card.color);
+        doc.text(formatCurrency(card.val?.pago || 0), x + 2, kpiY + 8.3);
+
+        const prevVal = card.val?.prev || 0;
+        if (Math.abs(prevVal) > 0.001) {
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(5.6);
+            doc.setTextColor(217, 119, 6);
+            doc.text(`Prev: ${formatCurrency(prevVal)}`, x + 2, kpiY + 11.7);
+        }
+    });
+
+    // 3. Densidade adaptativa para caber em 1 única página A4 vertical sempre que possível
+    const rowCount = visibleRows.length;
+    let densityMode = 'full';
+    let bodyFontSize = 7.0;
+    let headFontSize = 6.8;
+    let cellPadV = 1.4;
+    if (rowCount > 28 && rowCount <= 44) {
+        densityMode = 'compact2';
+        bodyFontSize = 6.2;
+        headFontSize = 6.4;
+        cellPadV = 0.95;
+    } else if (rowCount > 44 && rowCount <= 68) {
+        densityMode = 'single';
+        bodyFontSize = 5.6;
+        headFontSize = 6.1;
+        cellPadV = 0.7;
+    } else if (rowCount > 68) {
+        densityMode = 'single';
+        bodyFontSize = 5.2;
+        headFontSize = 5.9;
+        cellPadV = 0.55;
+    }
+
+    const formatMonthCell = (itemMonth, groupMonth, momInfo = null) => {
+        const valPago = itemMonth?.pago || 0;
+        const valPrev = itemMonth?.prev || 0;
+        const basePago = groupMonth?.pago || 0;
+        const pct = basePago > 0 ? ((valPago / basePago) * 100).toFixed(2).replace('.', ',') + '%' : '0,00%';
+        const hasPrev = Math.abs(valPrev) > 0.001;
+        const momTag = momInfo ? ` | ${momInfo.pdfText}` : '';
+
+        if (densityMode === 'full') {
+            let txt = `${formatCurrency(valPago)}\n(${pct})${momTag}`;
+            if (hasPrev) txt += `\nPrev: ${formatCurrency(valPrev)}`;
+            return txt;
+        }
+        if (densityMode === 'compact2') {
+            let txt = `${formatCurrency(valPago)} (${pct})${momTag}`;
+            if (hasPrev) txt += `\nPrev: ${formatCurrency(valPrev)}`;
+            return txt;
+        }
+        let txt = `${formatCurrency(valPago)} (${pct})${momTag}`;
+        if (hasPrev) txt += ` | P: ${formatCurrency(valPrev)}`;
+        return txt;
+    };
+
+    const formatHeaderCol = (title, tot) => {
+        const pago = tot?.pago || 0;
+        const prev = tot?.prev || 0;
+        let txt = `${title}\n${formatCurrency(pago)}`;
+        if (Math.abs(prev) > 0.001) txt += `\nPrev: ${formatCurrency(prev)}`;
+        return txt;
+    };
+
+    const head = isOneMonth
+        ? [[
+            'PLANO DE CONTAS / CONTA',
+            formatHeaderCol(labelAtual, headerTotals.atual)
+        ]]
+        : [[
+            'PLANO DE CONTAS / CONTA',
+            formatHeaderCol(labelAnt, headerTotals.ant),
+            formatHeaderCol(labelAtual, headerTotals.atual),
+            formatHeaderCol(labelPost, headerTotals.post)
+        ]];
+
+    const rowLevels = [];
+    const body = visibleRows.map(c => {
+        const code = c.codigo || '';
+        const level = Math.max(1, code.split('.').length);
+        rowLevels.push(level);
+
+        const vals = nodeValues[code] || { ant: emptyNode, atual: emptyNode, post: emptyNode };
+        const mainGroupCode = code.split('.')[0];
+        const groupBaseVal = nodeValues[mainGroupCode] || { ant: emptyNode, atual: emptyNode, post: emptyNode };
+        const momInfo = calcFluxoMoM(vals.atual?.pago, vals.ant?.pago, mainGroupCode);
+
+        const labelText = `${code}  ${c.nome}`;
+        if (isOneMonth) {
+            return [
+                labelText,
+                formatMonthCell(vals.atual, groupBaseVal.atual, momInfo)
+            ];
+        }
+        return [
+            labelText,
+            formatMonthCell(vals.ant, groupBaseVal.ant),
+            formatMonthCell(vals.atual, groupBaseVal.atual, momInfo),
+            formatMonthCell(vals.post, groupBaseVal.post)
+        ];
+    });
+
+    const colStyles = isOneMonth
+        ? {
+            0: { cellWidth: 126, halign: 'left' },
+            1: { cellWidth: 70, halign: 'right' }
+        }
+        : {
+            0: { cellWidth: 82, halign: 'left' },
+            1: { cellWidth: 38, halign: 'right' },
+            2: { cellWidth: 38, halign: 'right' },
+            3: { cellWidth: 38, halign: 'right' }
+        };
+
+    const centerColIndex = isOneMonth ? 1 : 2;
+
+    doc.autoTable({
+        startY: kpiY + kpiH + 2.5,
+        margin: { left: margin, right: margin, bottom: 9 },
+        head,
+        body,
+        theme: 'grid',
+        showHead: 'everyPage',
+        rowPageBreak: 'avoid',
+        styles: {
+            font: 'helvetica',
+            fontSize: bodyFontSize,
+            lineColor: [209, 250, 229],
+            lineWidth: 0.15,
+            cellPadding: { top: cellPadV, bottom: cellPadV, left: 1.4, right: 1.4 },
+            valign: 'middle',
+            overflow: 'linebreak'
+        },
+        headStyles: {
+            fillColor: [220, 247, 232],
+            textColor: [6, 95, 70],
+            fontStyle: 'bold',
+            fontSize: headFontSize,
+            cellPadding: { top: 1.3, bottom: 1.3, left: 1.4, right: 1.4 },
+            valign: 'middle'
+        },
+        columnStyles: colStyles,
+        didParseCell: function(data) {
+            if (data.section === 'head') {
+                data.cell.styles.halign = data.column.index === 0 ? 'left' : 'right';
+                if (data.column.index === centerColIndex) {
+                    data.cell.styles.fillColor = [187, 247, 208];
+                    data.cell.styles.textColor = [4, 78, 56];
+                }
+                return;
+            }
+            if (data.section !== 'body') return;
+
+            const level = rowLevels[data.row.index] || 1;
+            const isCenterCol = data.column.index === centerColIndex;
+
+            if (level === 1) {
+                data.cell.styles.fillColor = isCenterCol ? [167, 243, 208] : [209, 250, 229];
+                data.cell.styles.textColor = [6, 95, 70];
+                data.cell.styles.fontStyle = 'bold';
+            } else if (level === 2) {
+                data.cell.styles.fillColor = isCenterCol ? [209, 250, 229] : [236, 253, 245];
+                data.cell.styles.textColor = [4, 120, 87];
+                data.cell.styles.fontStyle = 'bold';
+            } else if (level === 3) {
+                data.cell.styles.fillColor = isCenterCol ? [236, 253, 245] : [255, 255, 255];
+                data.cell.styles.textColor = [30, 41, 59];
+                data.cell.styles.fontStyle = 'bold';
+            } else {
+                data.cell.styles.fillColor = isCenterCol ? [240, 253, 244] : [255, 255, 255];
+                data.cell.styles.textColor = [71, 85, 105];
+                data.cell.styles.fontStyle = 'normal';
+            }
+
+            if (data.column.index === 0) {
+                const baseLeft = 1.4;
+                const indentMm = Math.min(level - 1, 4) * 3.0;
+                data.cell.styles.cellPadding = {
+                    top: cellPadV,
+                    bottom: cellPadV,
+                    left: baseLeft + indentMm,
+                    right: 1.4
+                };
+            }
+        }
+    });
+
+    const totalPages = doc.internal.getNumberOfPages();
+    for (let i = 1; i <= totalPages; i++) {
+        doc.setPage(i);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(6.8);
+        doc.setTextColor(100, 116, 139);
+        doc.text('FrotaLink • Financeiro - Movimentação de Plano de Contas', margin, pageH - 4);
+        doc.text(`Página ${i} de ${totalPages}`, pageW - margin, pageH - 4, { align: 'right' });
+    }
+
+    const safeComp = (labelAtual || 'periodo').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    doc.save(`fluxo_plano_contas_${safeComp}_${now.toISOString().slice(0, 10)}.pdf`);
+    if (typeof showToast === 'function') showToast('PDF do Fluxo de Caixa gerado com sucesso!', 'success');
+};
+
+window.fluxoDrilldownItems = [];
+window.fluxoDrilldownFilter = 'ALL';
+
+window.openFluxoDrilldown = function(code, monthSlot) {
+    if (!fluxoPlanoCacheData || !fluxoPlanoCacheData.categorias) return;
+    const { categorias, keyAnt, keyAtual, keyPost, labelAnt, labelAtual, labelPost, bancoId, bancoLabel, nodeValues } = fluxoPlanoCacheData;
+
+    const slotMap = {
+        ant:   { key: keyAnt,   label: labelAnt },
+        atual: { key: keyAtual, label: labelAtual },
+        post:  { key: keyPost,  label: labelPost }
+    };
+    const slot = slotMap[monthSlot] || slotMap.atual;
+    if (!slot.key) return;
+
+    const targetCat = categorias.find(c => c.codigo === code);
+    const catName = targetCat ? `${targetCat.codigo} - ${targetCat.nome}` : code;
+    const targetCatIds = new Set(
+        categorias
+            .filter(c => c.codigo === code || (c.codigo || '').startsWith(code + '.'))
+            .map(c => c.id)
+    );
+
+    const catJuros = (state.categorias || []).find(c =>
+        (c.codigo && (c.codigo.includes('04.004.0009.0268') || c.codigo === '4.3.01')) ||
+        (c.nome && c.nome.toUpperCase().includes('JUROS PAGOS')) ||
+        (c.nome && c.nome.toUpperCase().includes('JUROS PASSIVOS')) ||
+        (c.nome && c.nome.toUpperCase().includes('JUROS'))
+    );
+    const includesJurosCat = !!(catJuros && targetCatIds.has(catJuros.id));
+
+    const catById = new Map((state.categorias || []).map(c => [c.id, c]));
+    const contaById = new Map((state.contas || []).map(c => [c.id, c]));
+
+    const items = [];
+    (state.lancamentos || []).forEach(l => {
+        if (l.status === 'CANCELADO' || !l.categoria_id) return;
+        if (bancoId && l.conta_bancaria_id !== bancoId) return;
+
+        const isPago = (l.status === 'PAGO' || l.status === 'RECEBIDO');
+        const isParcial = (l.status === 'PARCIAL');
+
+        let valValido = 0;
+        let valPrevisao = 0;
+        if (l.tipo === 'RECEBER') {
+            const bruto = parseFloat(l.valor_total) || 0;
+            const trib = parseFloat(l.valor_tributo_total) || ((parseFloat(l.valor_inss) || 0) + (parseFloat(l.valor_iss) || 0) + (parseFloat(l.valor_ir) || 0));
+            const liquido = Math.max(0, bruto - trib);
+            valValido = parseFloat(l.valor_pago) || liquido;
+            valPrevisao = liquido;
+        } else {
+            valValido = parseFloat(l.valor_pago) || parseFloat(l.valor_total) || 0;
+            valPrevisao = parseFloat(l.valor_total) || parseFloat(l.valor_pago) || 0;
+        }
+
+        const catObj = catById.get(l.categoria_id);
+        const contaObj = contaById.get(l.conta_bancaria_id);
+        const bancoNome = contaObj ? (contaObj.nome_banco || contaObj.nome || '-') : '-';
+        const catSubNome = catObj ? `${catObj.codigo} - ${catObj.nome}` : '-';
+
+        if (targetCatIds.has(l.categoria_id)) {
+            if (isParcial) {
+                const pagoVal = parseFloat(l.valor_pago) || 0;
+                const prevVal = Math.max(0, valPrevisao - pagoVal);
+                if (pagoVal > 0) {
+                    const datePagStr = l.data_pagamento || l.data_vencimento || l.data_competencia;
+                    if (datePagStr && datePagStr.substring(0, 7) === slot.key) {
+                        items.push({ ...l, ddTipo: 'REALIZADO', ddValor: pagoVal, ddData: datePagStr, ddNota: 'Pgto Parcial', ddSubconta: catSubNome, ddBanco: bancoNome });
+                    }
+                }
+                if (prevVal > 0) {
+                    const dateVencStr = l.data_vencimento || l.data_competencia || l.data_pagamento;
+                    if (dateVencStr && dateVencStr.substring(0, 7) === slot.key) {
+                        items.push({ ...l, ddTipo: 'PREVISAO', ddValor: prevVal, ddData: dateVencStr, ddNota: 'Saldo Parcial', ddSubconta: catSubNome, ddBanco: bancoNome });
+                    }
+                }
+            } else if (isPago) {
+                const dateStr = l.data_pagamento || l.data_vencimento || l.data_competencia;
+                if (dateStr && dateStr.substring(0, 7) === slot.key) {
+                    const valJuros = parseFloat(l.valor_juros) || 0;
+                    if (l.tipo === 'PAGAR' && valJuros > 0 && catJuros && l.categoria_id !== catJuros.id && !includesJurosCat) {
+                        const baseVal = Math.max(0, valValido - valJuros);
+                        items.push({ ...l, ddTipo: 'REALIZADO', ddValor: baseVal, ddData: dateStr, ddNota: 'Base (juros segregado)', ddSubconta: catSubNome, ddBanco: bancoNome });
+                    } else {
+                        items.push({ ...l, ddTipo: 'REALIZADO', ddValor: valValido, ddData: dateStr, ddNota: '', ddSubconta: catSubNome, ddBanco: bancoNome });
+                    }
+                }
+            } else {
+                const dateStr = l.data_vencimento || l.data_competencia || l.data_pagamento;
+                if (dateStr && dateStr.substring(0, 7) === slot.key) {
+                    items.push({ ...l, ddTipo: 'PREVISAO', ddValor: valPrevisao, ddData: dateStr, ddNota: '', ddSubconta: catSubNome, ddBanco: bancoNome });
+                }
+            }
+        } else if (includesJurosCat && isPago && l.tipo === 'PAGAR') {
+            const valJuros = parseFloat(l.valor_juros) || 0;
+            if (valJuros > 0) {
+                const dateStr = l.data_pagamento || l.data_vencimento || l.data_competencia;
+                if (dateStr && dateStr.substring(0, 7) === slot.key) {
+                    items.push({ ...l, ddTipo: 'REALIZADO', ddValor: valJuros, ddData: dateStr, ddNota: 'Juros segregado da conta original', ddSubconta: catSubNome, ddBanco: bancoNome });
+                }
+            }
+        }
+    });
+
+    items.sort((a, b) => (b.ddData || '').localeCompare(a.ddData || ''));
+    window.fluxoDrilldownItems = items;
+
+    const totReal = items.filter(i => i.ddTipo === 'REALIZADO').reduce((s, i) => s + (i.ddValor || 0), 0);
+    const totPrev = items.filter(i => i.ddTipo === 'PREVISAO').reduce((s, i) => s + (i.ddValor || 0), 0);
+    const cacheNode = nodeValues[code]?.[monthSlot] || { pago: 0, prev: 0 };
+
+    const titleEl = document.getElementById('fluxoDdTitle');
+    const subEl = document.getElementById('fluxoDdSubtitle');
+    const realEl = document.getElementById('fluxoDdRealizado');
+    const prevEl = document.getElementById('fluxoDdPrevisao');
+    const cntEl = document.getElementById('fluxoDdCount');
+
+    if (titleEl) titleEl.textContent = catName;
+    if (subEl) subEl.textContent = `${slot.label}   |   Banco: ${bancoLabel}`;
+    if (realEl) realEl.textContent = formatCurrency(items.length ? totReal : (cacheNode.pago || 0));
+    if (prevEl) prevEl.textContent = formatCurrency(items.length ? totPrev : (cacheNode.prev || 0));
+    if (cntEl) cntEl.textContent = `${items.length} registro(s)`;
+
+    window.filterFluxoDrilldown('ALL');
+    openModal('modalFluxoPlanoDrilldown');
+};
+
+window.filterFluxoDrilldown = function(filterType) {
+    window.fluxoDrilldownFilter = filterType || 'ALL';
+    ['ALL', 'REALIZADO', 'PREVISAO'].forEach(key => {
+        const btn = document.getElementById(`btn-dd-filter-${key}`);
+        if (btn) btn.classList.toggle('active', key === window.fluxoDrilldownFilter);
+    });
+    renderFluxoDrilldownTable();
+};
+
+function renderFluxoDrilldownTable() {
+    const tbody = document.getElementById('fluxoDdTbody');
+    if (!tbody) return;
+
+    const list = (window.fluxoDrilldownItems || []).filter(item => {
+        if (window.fluxoDrilldownFilter === 'ALL') return true;
+        return item.ddTipo === window.fluxoDrilldownFilter;
+    });
+
+    if (!list.length) {
+        const hasTotal = (window.fluxoDrilldownItems || []).length > 0;
+        const msg = hasTotal
+            ? 'Nenhum lançamento encontrado para este filtro de status.'
+            : 'Nenhum lançamento detalhado encontrado em memória para este período/conta.';
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:1.5rem; color:#64748b; font-weight:600;">${msg}</td></tr>`;
+        return;
+    }
+
+    const fmtData = (d) => {
+        if (!d) return '-';
+        if (typeof formatDate === 'function') return formatDate(d);
+        return d.substring(0, 10).split('-').reverse().join('/');
+    };
+
+    tbody.innerHTML = list.map(item => {
+        const isReal = item.ddTipo === 'REALIZADO';
+        const statusBadge = isReal
+            ? `<span style="background:#dcfce7; color:#15803d; padding:2px 7px; border-radius:999px; font-size:0.7rem; font-weight:800;">REALIZADO</span>`
+            : `<span style="background:#fef3c7; color:#b45309; padding:2px 7px; border-radius:999px; font-size:0.7rem; font-weight:800;">PREVISÃO</span>`;
+        const tipoTag = item.tipo === 'RECEBER'
+            ? `<span style="color:#059669; font-weight:800; font-size:0.72rem;">REC</span>`
+            : `<span style="color:#dc2626; font-weight:800; font-size:0.72rem;">PAG</span>`;
+        const descText = item.descricao || item.historico || '-';
+        const entidadeText = item.entidade_nome || item.fornecedor_nome || item.cliente_nome || '-';
+        const notaHtml = item.ddNota ? `<div style="font-size:0.68rem; color:#d97706; font-weight:700;">${item.ddNota}</div>` : '';
+        const safeId = String(item.id || '').replace(/'/g, "\\'");
+
+        return `
+            <tr class="fluxo-dd-row" onclick="closeModal('modalFluxoPlanoDrilldown'); if (typeof viewEntry === 'function') viewEntry('${safeId}');">
+                <td style="font-family:'JetBrains Mono', monospace; font-weight:700; color:#059669;">${item.codigo_sequencial || '-'}</td>
+                <td style="white-space:nowrap;">${fmtData(item.ddData)}</td>
+                <td style="font-weight:700;">${entidadeText}</td>
+                <td>
+                    <div style="font-weight:600; color:#0f172a;">${descText}</div>
+                    <div style="font-size:0.7rem; color:#64748b;">${item.ddSubconta}</div>
+                    ${notaHtml}
+                </td>
+                <td style="font-size:0.76rem; color:#334155;">${item.ddBanco}</td>
+                <td>${tipoTag} ${statusBadge}</td>
+                <td style="text-align:right; font-family:'JetBrains Mono', monospace; font-weight:800; color:${isReal ? '#065f46' : '#d97706'}; white-space:nowrap;">
+                    ${formatCurrency(item.ddValor)}
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
 
 
 // --- CRUD Operations ---

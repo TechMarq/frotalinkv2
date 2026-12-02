@@ -2390,6 +2390,10 @@ function switchTab(tab) {
         }
     });
 
+    document.querySelectorAll('#mobile_app_bottom_nav .app-nav-item[data-app-tab]').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-app-tab') === tab);
+    });
+
     if (tab === 'new') {
         setTimeout(() => {
             const barrasInput = document.getElementById('mp_barras');
@@ -3078,7 +3082,7 @@ async function openVendaModal() {
         currentVendaId = null; // Reset ID de edição
         const btnConfirm = document.getElementById('btn_confirm_venda');
         if (btnConfirm) {
-            btnConfirm.innerText = 'CONFIRMAR SAÍDA';
+            btnConfirm.innerHTML = '<i data-lucide="check" style="width: 16px; height: 16px;"></i> <span>FINALIZAR SAÍDA</span>';
             btnConfirm.style.background = '#059669';
         }
         
@@ -3097,6 +3101,7 @@ async function openVendaModal() {
             vModal.style.zIndex = '10010';
             vModal.classList.add('active');
             document.body.classList.add('venda-modal-open');
+            if (typeof lucide !== 'undefined') lucide.createIcons();
 
             // Foco inicial imediato no campo 'Tipo de Saída'
             setTimeout(() => {
@@ -3260,11 +3265,16 @@ function addVendaItemRow(data = {}, shouldFocus = true) {
         badgeAjusteText = parts.join(' | ');
     }
 
+    const linkChipActive = !!(vehDisplay || (isPessoa && data.vinculo_pessoa));
+    const linkChipLabel = vehDisplay
+        ? `${vehDisplay}`
+        : ((isPessoa && data.vinculo_pessoa) ? `${data.vinculo_pessoa}` : 'Vincular');
+
     card.innerHTML = `
         <!-- Linha 1: Produto, Qtd, Preço Unitário, Subtotal, Excluir -->
         <div class="v-item-line-1">
             <div class="autocomplete-wrapper" style="position: relative; min-width: 0;">
-                <div style="position: relative; display: flex; align-items: center;">
+                <div class="v-item-prod-input-box" style="position: relative; display: flex; align-items: center;">
                     <i data-lucide="search" style="position: absolute; left: 12px; width: 14px; height: 14px; color: #94a3b8; pointer-events: none;"></i>
                     <input type="text" class="v-item-prod-search" placeholder="Buscar peça ou ler código de barras..." value="${prodDisplay}" ${hasProd ? 'readonly' : ''} oninput="handleVendaProdSearch(this)" onfocus="handleVendaProdSearch(this)" onkeydown="handleVendaProdKeydown(event, this)" autocomplete="off" style="width: 100%; height: 38px; padding-left: 38px; padding-right: 155px; background: ${hasProd ? '#f1f5f9' : '#f8fafc'}; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.82rem; font-weight: 600; color: #0f172a; cursor: ${hasProd ? 'not-allowed' : 'text'};">
                     <span class="v-item-stock-tag" style="position: absolute; right: 42px; font-size: 0.65rem; font-weight: 700; color: #059669; background: #ecfdf5; padding: 2px 6px; border-radius: 6px; border: 1px solid #a7f3d0; ${stockQty !== null ? '' : 'display:none;'}">Estoque: ${stockQty !== null ? stockQty : 0} ${stockUnit}</span>
@@ -3289,7 +3299,11 @@ function addVendaItemRow(data = {}, shouldFocus = true) {
             <div class="v-item-calc-group">
                 <div>
                     <span class="v-mobile-mini-label">Qtd</span>
-                    <input type="number" class="v-item-qtd" min="1" step="1" placeholder="QTD" value="${qtd}" oninput="updateVendaCardSubtotal(this)" style="width: 100%; height: 38px; text-align: center; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.82rem; font-weight: 700; color: #0f172a;">
+                    <div class="v-qty-stepper">
+                        <button type="button" class="v-qty-step-btn" onclick="stepVendaCardQty(this, -1)" aria-label="Diminuir quantidade">−</button>
+                        <input type="number" class="v-item-qtd" min="1" step="1" placeholder="QTD" value="${qtd}" oninput="updateVendaCardSubtotal(this)" style="width: 100%; height: 38px; text-align: center; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.82rem; font-weight: 700; color: #0f172a;">
+                        <button type="button" class="v-qty-step-btn" onclick="stepVendaCardQty(this, 1)" aria-label="Aumentar quantidade">+</button>
+                    </div>
                 </div>
 
                 <div style="position: relative;">
@@ -3314,9 +3328,25 @@ function addVendaItemRow(data = {}, shouldFocus = true) {
             </div>
         </div>
 
+        <!-- Barra de Chips Compactos (Mobile App) -->
+        <div class="v-mobile-chips-bar">
+            <button type="button" class="v-mob-chip v-mob-chip-link ${linkChipActive ? 'active' : ''}" onclick="toggleVendaCardMobileLink(this)">
+                <i data-lucide="link-2" style="width: 12px; height: 12px;"></i>
+                <span class="v-mob-chip-link-text">${linkChipLabel}</span>
+            </button>
+            <button type="button" class="v-mob-chip v-mob-chip-ajustes ${hasAdjustments ? 'active' : ''}" onclick="toggleVendaCardAjustes(this)">
+                <i data-lucide="percent" style="width: 12px; height: 12px;"></i>
+                <span class="v-mob-chip-ajustes-text">${hasAdjustments ? badgeAjusteText : '% Ajuste'}</span>
+            </button>
+            <button type="button" class="v-mob-chip v-mob-chip-maint ${maintActive ? 'active' : ''}" onclick="toggleVendaCardMaint(this)">
+                <i data-lucide="wrench" style="width: 12px; height: 12px;"></i>
+                <span class="v-mob-chip-maint-text">${maintActive ? 'Manut: SIM' : 'Manut.'}</span>
+            </button>
+        </div>
+
         <!-- Linha 2: Vínculo (Placa/Pessoa), Toggle Manutenção e Botão Ajustes -->
         <div class="v-item-line-2">
-            <div style="display: flex; align-items: center; gap: 0.6rem; flex: 1; min-width: 280px;">
+            <div class="v-item-link-block" style="display: flex; align-items: center; gap: 0.6rem; flex: 1; min-width: 280px;">
                 <label style="font-size: 0.72rem; font-weight: 700; color: #475569; min-width: 65px;">Vincular a:</label>
                 <div class="vinculo-btns" style="display: flex; gap: 4px;">
                     <button type="button" class="btn-vinculo-type btn-v-veic ${!isPessoa ? 'active' : ''}" onclick="setVendaCardLinkType(this, 'veiculo')" title="Vincular a Veículo" style="height: 34px; padding: 0 10px; border-radius: 6px; border: 1px solid ${!isPessoa ? '#059669' : '#cbd5e1'}; background: ${!isPessoa ? '#059669' : '#f1f5f9'}; color: ${!isPessoa ? '#fff' : '#64748b'}; cursor: pointer; display: flex; align-items: center; justify-content: center;">
@@ -3329,20 +3359,20 @@ function addVendaItemRow(data = {}, shouldFocus = true) {
 
                 <!-- Busca Veículo (Placa) -->
                 <div class="v-item-veic-wrapper autocomplete-wrapper" style="flex: 1; position: relative; ${isPessoa ? 'display: none;' : ''}">
-                    <input type="text" class="v-item-veic-search" placeholder="BUSCAR PLACA..." value="${vehDisplay}" oninput="handleVendaCardVehicleSearch(this)" onfocus="handleVendaCardVehicleSearch(this)" autocomplete="off" style="width: 100%; height: 34px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.78rem; font-weight: 700; color: #0f172a; padding: 0 0.6rem; text-transform: uppercase;">
+                    <input type="text" class="v-item-veic-search" placeholder="BUSCAR PLACA..." value="${vehDisplay}" oninput="handleVendaCardVehicleSearch(this); syncVendaCardMobileChips(this.closest('.v-item-card'));" onfocus="handleVendaCardVehicleSearch(this)" autocomplete="off" style="width: 100%; height: 34px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.78rem; font-weight: 700; color: #0f172a; padding: 0 0.6rem; text-transform: uppercase;">
                     <input type="hidden" class="v-item-veic-id" value="${data.vinculo_veiculo_id || ''}">
                     <div class="autocomplete-results"></div>
                 </div>
 
                 <!-- Busca Pessoa -->
                 <div class="v-item-pess-wrapper autocomplete-wrapper" style="flex: 1; position: relative; ${isPessoa ? '' : 'display: none;'}">
-                    <input type="text" class="v-item-pess-search" placeholder="NOME DO MOTORISTA / PESSOA..." value="${data.vinculo_pessoa || ''}" oninput="handleVendaCardDriverSearch(this)" onfocus="handleVendaCardDriverSearch(this)" autocomplete="off" style="width: 100%; height: 34px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.78rem; font-weight: 600; color: #0f172a; padding: 0 0.6rem;">
+                    <input type="text" class="v-item-pess-search" placeholder="NOME DO MOTORISTA / PESSOA..." value="${data.vinculo_pessoa || ''}" oninput="handleVendaCardDriverSearch(this); syncVendaCardMobileChips(this.closest('.v-item-card'));" onfocus="handleVendaCardDriverSearch(this)" autocomplete="off" style="width: 100%; height: 34px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.78rem; font-weight: 600; color: #0f172a; padding: 0 0.6rem;">
                     <div class="autocomplete-results"></div>
                 </div>
             </div>
 
             <!-- Botão Ajustes e Toggle Controlar Manutenção -->
-            <div style="display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap;">
+            <div class="v-item-desktop-actions" style="display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap;">
                 <button type="button" class="btn-open-ajustes ${hasAdjustments ? 'has-adjustments' : ''}" onclick="toggleVendaCardAjustes(this)" title="Aplicar Desconto ou Acréscimo no item">
                     <i data-lucide="percent" style="width: 12px; height: 12px;"></i>
                     <span class="btn-ajustes-text">${badgeAjusteText}</span>
@@ -3488,8 +3518,79 @@ function updateVendaItemsCount() {
     if (badge) {
         badge.innerText = `${cards.length} item(s)`;
     }
+    const footerCount = document.getElementById('v_footer_items_count');
+    if (footerCount) {
+        footerCount.innerText = `${cards.length} ${cards.length === 1 ? 'item' : 'itens'}`;
+    }
 }
 window.updateVendaItemsCount = updateVendaItemsCount;
+
+window.stepVendaCardQty = function(btn, delta) {
+    const card = btn ? btn.closest('.v-item-card') : null;
+    if (!card) return;
+    const qtdInput = card.querySelector('.v-item-qtd');
+    if (!qtdInput) return;
+    const current = parseInt(qtdInput.value, 10) || 0;
+    const next = Math.max(1, current + delta);
+    qtdInput.value = next;
+    updateVendaCardSubtotal(qtdInput);
+};
+
+window.toggleVendaCardMobileLink = function(btn) {
+    const card = btn ? btn.closest('.v-item-card') : null;
+    if (!card) return;
+    const opened = card.classList.toggle('v-mobile-link-open');
+    if (opened) {
+        setTimeout(() => {
+            const veicWrap = card.querySelector('.v-item-veic-wrapper');
+            const isVeicVisible = veicWrap && veicWrap.style.display !== 'none';
+            const input = isVeicVisible ? card.querySelector('.v-item-veic-search') : card.querySelector('.v-item-pess-search');
+            if (input) input.focus();
+        }, 50);
+    }
+    syncVendaCardMobileChips(card);
+};
+
+window.syncVendaCardMobileChips = function(card) {
+    if (!card) return;
+    const linkChip = card.querySelector('.v-mob-chip-link');
+    const linkText = card.querySelector('.v-mob-chip-link-text');
+    if (linkChip && linkText) {
+        const veicVal = (card.querySelector('.v-item-veic-search')?.value || '').trim();
+        const pessVal = (card.querySelector('.v-item-pess-search')?.value || '').trim();
+        const isOpen = card.classList.contains('v-mobile-link-open');
+        const activeVal = veicVal || pessVal;
+        linkText.innerText = activeVal ? activeVal.substring(0, 14) : 'Vincular';
+        linkChip.classList.toggle('active', !!(activeVal || isOpen));
+    }
+
+    const adjChip = card.querySelector('.v-mob-chip-ajustes');
+    const adjText = card.querySelector('.v-mob-chip-ajustes-text');
+    if (adjChip && adjText) {
+        const descTipo = card.dataset.descTipo || 'VALOR';
+        const acrescTipo = card.dataset.acrescTipo || 'VALOR';
+        const descRaw = parseFloat(card.querySelector('.v-item-desc-val')?.value) || 0;
+        const acrescRaw = parseFloat(card.querySelector('.v-item-acresc-val')?.value) || 0;
+        if (descRaw > 0 || acrescRaw > 0) {
+            const parts = [];
+            if (descRaw > 0) parts.push(`-${descTipo === 'PERCENT' ? descRaw + '%' : 'R$' + descRaw.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+            if (acrescRaw > 0) parts.push(`+${acrescTipo === 'PERCENT' ? acrescRaw + '%' : 'R$' + acrescRaw.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+            adjText.innerText = parts.join(' ');
+            adjChip.classList.add('active');
+        } else {
+            adjText.innerText = '% Ajuste';
+            adjChip.classList.remove('active');
+        }
+    }
+
+    const maintChip = card.querySelector('.v-mob-chip-maint');
+    const maintText = card.querySelector('.v-mob-chip-maint-text');
+    if (maintChip && maintText) {
+        const isMaint = card.querySelector('.v-item-maint-active')?.value === 'true';
+        maintText.innerText = isMaint ? 'Manut: SIM' : 'Manut.';
+        maintChip.classList.toggle('active', isMaint);
+    }
+};
 
 function updateVendaCardSubtotal(inputEl) {
     const card = inputEl.closest('.v-item-card');
@@ -3530,6 +3631,7 @@ function updateVendaCardSubtotal(inputEl) {
         }
     }
 
+    syncVendaCardMobileChips(card);
     calculateVendaTotal();
 }
 window.updateVendaCardSubtotal = updateVendaCardSubtotal;
@@ -3635,6 +3737,7 @@ function setVendaCardLinkType(btnEl, type) {
         if (wrapVeic) wrapVeic.style.display = 'none';
         if (wrapPess) wrapPess.style.display = 'block';
     }
+    syncVendaCardMobileChips(card);
 }
 window.setVendaCardLinkType = setVendaCardLinkType;
 
@@ -3674,6 +3777,7 @@ function toggleVendaCardMaint(switchWrap) {
         label.style.color = '#64748b';
         panel.style.display = 'none';
     }
+    syncVendaCardMobileChips(card);
 }
 window.toggleVendaCardMaint = toggleVendaCardMaint;
 
@@ -4311,6 +4415,7 @@ function selectVendaCardVehicle(id, placa, itemEl) {
     hiddenId.value = id;
     resultsDiv.style.display = 'none';
     resultsDiv.innerHTML = '';
+    syncVendaCardMobileChips(card);
 
     // Sugestão automática de último KM caso esteja vazio
     const kmInput = card.querySelector('.v-item-maint-km');
@@ -4357,6 +4462,7 @@ function selectVendaCardDriver(nome, itemEl) {
     searchInput.value = nome;
     resultsDiv.style.display = 'none';
     resultsDiv.innerHTML = '';
+    syncVendaCardMobileChips(card);
 }
 window.selectVendaCardDriver = selectVendaCardDriver;
 
@@ -5271,7 +5377,7 @@ async function editSale(vendaId) {
 
             // Mudar texto do botão de salvar
             const saveBtn = document.getElementById('btn_confirm_venda');
-            saveBtn.innerText = 'SALVAR ALTERAÇÕES';
+            saveBtn.innerHTML = '<i data-lucide="check" style="width: 16px; height: 16px;"></i> <span>SALVAR ALTERAÇÕES</span>';
             saveBtn.style.background = 'var(--primary)';
             saveBtn.disabled = false;
             saveBtn.style.opacity = '1';
