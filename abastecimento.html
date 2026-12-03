@@ -238,6 +238,37 @@
             color: white;
         }
 
+        #fuelTable thead th,
+        .glass-table-container thead th {
+            background: #1e293b !important;
+            z-index: 20 !important;
+        }
+
+        [data-theme="green_pastel"] #fuelTable thead th,
+        [data-theme="green_pastel"] .glass-table-container thead th {
+            background: #ecfdf5 !important;
+            color: #065f46 !important;
+            border-bottom: 2px solid #bbf7d0 !important;
+            z-index: 20 !important;
+            box-shadow: 0 2px 6px rgba(5, 150, 105, 0.08);
+        }
+
+        [data-theme="green_pastel"] #fuelTable thead th:hover,
+        [data-theme="green_pastel"] .glass-table-container thead th:hover {
+            background: #d1fae5 !important;
+            color: #064e3b !important;
+        }
+
+        @keyframes fuelRowUpdatedFlash {
+            0% { background-color: rgba(16, 185, 129, 0.30); }
+            35% { background-color: rgba(16, 185, 129, 0.22); }
+            100% { background-color: transparent; }
+        }
+
+        #fuelList tr.fuel-row-updated-flash td {
+            animation: fuelRowUpdatedFlash 2.2s ease-out forwards;
+        }
+
         th .sort-icon {
             display: inline-flex;
             align-items: center;
@@ -2859,7 +2890,7 @@
             </button>
         </nav>
 
-        <script src="abastecimento.js?v=20261201_alertas_mes_filtros_modelo"></script>
+        <script src="abastecimento.js?v=20261202_preservar_filtros_scroll"></script>
         <script src="orb_menu.js?v=20260904_01"></script>
         <script>
             function switchTab(tabId) {

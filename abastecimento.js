@@ -1283,7 +1283,7 @@ window.handleFuelImport = (event) => {
                 await supabaseClient.from('importacoes_abastecimento').delete().eq('id', importId);
                 return;
             }
-            await loadInitialData();
+            await loadInitialData({ preserveState: true });
         } else {
             // Local Mode
             importId = generateUUID();
@@ -1431,7 +1431,7 @@ window.deleteImportBatch = async (importId, displayId) => {
             if (window.registrarLog) {
                 window.registrarLog('abastecimento', 'EXCLUSÃO', `Excluiu lote de importação ${displayId}. Motivo: ${motivoTxt}`);
             }
-            await loadInitialData();
+            await loadInitialData({ preserveState: true });
             renderImportsTable();
         }
     } else {
@@ -1547,8 +1547,35 @@ function updateStatus(text, type) {
     `;
 }
 
-async function loadInitialData() {
-    if (!supabaseClient) return;
+function applyFuelRowHighlight(highlightId) {
+    if (!highlightId) return false;
+    const row = document.querySelector(`#fuelList tr[data-record-id="${highlightId}"]`);
+    if (!row) return false;
+    row.classList.remove('fuel-row-updated-flash');
+    void row.offsetWidth;
+    row.classList.add('fuel-row-updated-flash');
+    setTimeout(() => row.classList.remove('fuel-row-updated-flash'), 2300);
+    return true;
+}
+
+async function loadInitialData(options = {}) {
+    if (!supabaseClient) return { recordVisibleInCurrentView: true };
+    const { preserveState = false, highlightId = null } = options || {};
+
+    const tableWrap = document.querySelector('#fuelTable')?.closest('.glass-table-container');
+    const snapshot = preserveState ? {
+        filters: { ...state.fuelFilters },
+        search: document.getElementById('fuelSearch')?.value || '',
+        alertFilter: state.activeAlertFilter || null,
+        page: state.currentPage || 1,
+        tableScroll: tableWrap ? tableWrap.scrollTop : 0,
+        windowScroll: window.scrollY || 0,
+        periodVal: document.getElementById('fuel_filter_periodo')?.value || state.fuelFilters?.periodo || 'current_month',
+        monthVal: document.getElementById('fuel_filter_month')?.value || '',
+        startVal: document.getElementById('fuel_filter_start')?.value || '',
+        endVal: document.getElementById('fuel_filter_end')?.value || ''
+    } : null;
+
     try {
         console.log('Iniciando carregamento de dados do Supabase...');
 
@@ -1582,40 +1609,46 @@ async function loadInitialData() {
         } catch (e) { console.warn("Erro ao carregar alertas ignorados do Supabase:", e); }
         state.dismissedAlerts = localDismissed;
 
-        // Busca em lotes para superar o limite padrão de 1000 linhas do PostgREST (max_rows do servidor)
-        // Cada lote usa .range() para paginar e combinamos client-side
-        const now = new Date();
-        const firstDayOfMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
-        const lastDayDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-        const lastDayOfMonth = `${lastDayDate.getFullYear()}-${String(lastDayDate.getMonth() + 1).padStart(2, '0')}-${String(lastDayDate.getDate()).padStart(2, '0')}`;
-
-        state.fuelFilters.periodo = 'current_month';
-        state.fuelFilters.data_inicio = firstDayOfMonth;
-        state.fuelFilters.data_fim = lastDayOfMonth;
-        const pSelInit = document.getElementById('fuel_filter_periodo');
-        if (pSelInit) pSelInit.value = 'current_month';
-
-        const BATCH_SIZE = 1000;
-        const MAX_REGISTROS = 5000;
         let allAbastecimentos = [];
+        if (preserveState && snapshot) {
+            const fetchStart = snapshot.filters.periodo === 'all' ? null : snapshot.filters.data_inicio;
+            const fetchEnd = snapshot.filters.periodo === 'all' ? null : snapshot.filters.data_fim;
+            allAbastecimentos = await fetchAbastecimentosRange(fetchStart, fetchEnd);
+        } else {
+            // Busca em lotes para superar o limite padrão de 1000 linhas do PostgREST (max_rows do servidor)
+            // Cada lote usa .range() para paginar e combinamos client-side
+            const now = new Date();
+            const firstDayOfMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+            const lastDayDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+            const lastDayOfMonth = `${lastDayDate.getFullYear()}-${String(lastDayDate.getMonth() + 1).padStart(2, '0')}-${String(lastDayDate.getDate()).padStart(2, '0')}`;
 
-        for (let offset = 0; offset < MAX_REGISTROS; offset += BATCH_SIZE) {
-            const { data: batchData, error: batchErr } = await supabaseClient
-                .from('view_abastecimentos_completo')
-                .select('*')
-                .gte('data', firstDayOfMonth)
-                .lte('data', lastDayOfMonth)
-                .order('km_atual', { ascending: false })
-                .range(offset, offset + BATCH_SIZE - 1);
+            state.fuelFilters.periodo = 'current_month';
+            state.fuelFilters.data_inicio = firstDayOfMonth;
+            state.fuelFilters.data_fim = lastDayOfMonth;
+            const pSelInit = document.getElementById('fuel_filter_periodo');
+            if (pSelInit) pSelInit.value = 'current_month';
 
-            if (batchErr) throw batchErr;
-            if (!batchData || batchData.length === 0) break;
+            const BATCH_SIZE = 1000;
+            const MAX_REGISTROS = 5000;
 
-            allAbastecimentos = allAbastecimentos.concat(batchData);
-            if (batchData.length < BATCH_SIZE) break; // Não há mais registros
+            for (let offset = 0; offset < MAX_REGISTROS; offset += BATCH_SIZE) {
+                const { data: batchData, error: batchErr } = await supabaseClient
+                    .from('view_abastecimentos_completo')
+                    .select('*')
+                    .gte('data', firstDayOfMonth)
+                    .lte('data', lastDayOfMonth)
+                    .order('km_atual', { ascending: false })
+                    .range(offset, offset + BATCH_SIZE - 1);
+
+                if (batchErr) throw batchErr;
+                if (!batchData || batchData.length === 0) break;
+
+                allAbastecimentos = allAbastecimentos.concat(batchData);
+                if (batchData.length < BATCH_SIZE) break; // Não há mais registros
+            }
         }
 
-        console.log(`Total de abastecimentos carregados (mês atual): ${allAbastecimentos.length}`);
+        console.log(`Total de abastecimentos carregados: ${allAbastecimentos.length}`);
         state.fuelingRecords = allAbastecimentos;
 
         // Carregar logs de alteração e mapeamento de usuários para o histórico
@@ -1649,16 +1682,65 @@ async function loadInitialData() {
         state.userMap = userMap;
 
         populateDropdowns();
+
+        if (preserveState && snapshot) {
+            state.fuelFilters = snapshot.filters;
+            state.activeAlertFilter = snapshot.alertFilter;
+            state.currentPage = snapshot.page;
+
+            const setDomVal = (id, val) => {
+                const el = document.getElementById(id);
+                if (el && val !== undefined && val !== null) el.value = val;
+            };
+            setDomVal('fuel_filter_periodo', snapshot.periodVal);
+            setDomVal('fuel_filter_month', snapshot.monthVal);
+            setDomVal('fuel_filter_start', snapshot.startVal);
+            setDomVal('fuel_filter_end', snapshot.endVal);
+            setDomVal('fuel_filter_categoria', snapshot.filters.categoria || '');
+            setDomVal('fuel_filter_posto', snapshot.filters.posto || '');
+            setDomVal('fuel_filter_veiculo', snapshot.filters.veiculo || '');
+            setDomVal('fuel_filter_motorista', snapshot.filters.motorista || '');
+            setDomVal('fuel_filter_combustivel', snapshot.filters.combustivel || '');
+            setDomVal('fuelSearch', snapshot.search);
+
+            const customRange = document.getElementById('custom_date_range');
+            const specMonthRange = document.getElementById('specific_month_range');
+            if (customRange) customRange.style.display = snapshot.periodVal === 'custom' ? 'flex' : 'none';
+            if (specMonthRange) specMonthRange.style.display = snapshot.periodVal === 'specific_month' ? 'flex' : 'none';
+
+            renderFuelTable();
+            if (typeof updateActiveFiltersBadge === 'function') updateActiveFiltersBadge();
+
+            const recordVisible = !highlightId || !!document.querySelector(`#fuelList tr[data-record-id="${highlightId}"]`);
+            requestAnimationFrame(() => {
+                if (tableWrap) tableWrap.scrollTop = snapshot.tableScroll;
+                window.scrollTo(0, snapshot.windowScroll);
+                if (highlightId) applyFuelRowHighlight(highlightId);
+            });
+            return { recordVisibleInCurrentView: recordVisible, tableScroll: snapshot.tableScroll, windowScroll: snapshot.windowScroll };
+        }
+
         renderFuelTable();
+        return { recordVisibleInCurrentView: true };
         // renderSetupTables() removido do init — só carrega quando o usuário clicar na aba Setup (lazy loading)
 
     } catch (err) {
         console.error('Falha crítica ao carregar dados:', err);
         showToast('Erro ao carregar dados: ' + err.message, 'error');
+        return { recordVisibleInCurrentView: true };
     }
 }
 
 function populateDropdowns() {
+    const setOptionsPreservingValue = (el, html) => {
+        if (!el) return;
+        const prevVal = el.value;
+        el.innerHTML = html;
+        if (prevVal && Array.from(el.options).some(o => o.value === prevVal)) {
+            el.value = prevVal;
+        }
+    };
+
     const vSelects = [
         document.getElementById('fuel_veiculo'),
         document.getElementById('dash_filter_veiculo')
@@ -1678,7 +1760,7 @@ function populateDropdowns() {
     vSelects.forEach(s => {
         if (s) {
             const label = s.id.startsWith('dash') ? 'Todas as Placas' : 'Selecione...';
-            s.innerHTML = `<option value="">${label}</option>` + vOptions;
+            setOptionsPreservingValue(s, `<option value="">${label}</option>` + vOptions);
         }
     });
 
@@ -1686,7 +1768,7 @@ function populateDropdowns() {
     dSelects.forEach(s => {
         if (s) {
             const label = s.id.startsWith('dash') ? 'Todos os Condutores' : 'Selecione o motorista...';
-            s.innerHTML = `<option value="">${label}</option>` + dOptions;
+            setOptionsPreservingValue(s, `<option value="">${label}</option>` + dOptions);
         }
     });
 
@@ -1694,67 +1776,67 @@ function populateDropdowns() {
     sFuelSelects.forEach(s => {
         if (s) {
             const label = s.id.startsWith('dash') ? 'Todos os Postos' : 'Selecione o posto...';
-            s.innerHTML = `<option value="">${label}</option>` + postOptions;
+            setOptionsPreservingValue(s, `<option value="">${label}</option>` + postOptions);
         }
     });
 
     if (catSelect) {
-        catSelect.innerHTML = '<option value="">Selecione...</option>' +
-            state.postCategories.map(c => `<option value="${c.id}">${c.descricao}</option>`).join('');
+        setOptionsPreservingValue(catSelect, '<option value="">Selecione...</option>' +
+            state.postCategories.map(c => `<option value="${c.id}">${c.descricao}</option>`).join(''));
     }
 
     if (fuelTypeSelect) {
-        fuelTypeSelect.innerHTML = '<option value="">Selecione...</option>' +
-            state.fuelTypes.map(f => `<option value="${f.descricao}">${f.descricao}</option>`).join('');
+        setOptionsPreservingValue(fuelTypeSelect, '<option value="">Selecione...</option>' +
+            state.fuelTypes.map(f => `<option value="${f.descricao}">${f.descricao}</option>`).join(''));
     }
 
     // New Dashboard Filters
     const dashCatSelect = document.getElementById('dash_filter_categoria');
     if (dashCatSelect) {
-        dashCatSelect.innerHTML = '<option value="">Todas as Categorias</option>' +
-            state.postCategories.map(c => `<option value="${c.id}">${c.descricao}</option>`).join('');
+        setOptionsPreservingValue(dashCatSelect, '<option value="">Todas as Categorias</option>' +
+            state.postCategories.map(c => `<option value="${c.id}">${c.descricao}</option>`).join(''));
     }
 
     const dashModelSelect = document.getElementById('dash_filter_modelo');
     if (dashModelSelect) {
         // Obter modelos únicos (Marca + Modelo)
         const models = [...new Set(state.vehicles.map(v => `${v.marca} ${v.modelo}`.trim()))].sort();
-        dashModelSelect.innerHTML = '<option value="">Todos os Modelos</option>' +
-            models.map(m => `<option value="${m}">${m}</option>`).join('');
+        setOptionsPreservingValue(dashModelSelect, '<option value="">Todos os Modelos</option>' +
+            models.map(m => `<option value="${m}">${m}</option>`).join(''));
     }
 
     // New Fuel List Filters (Intelligent)
     const fCatFilter = document.getElementById('fuel_filter_categoria');
     if (fCatFilter) {
-        fCatFilter.innerHTML = '<option value="">Todas as Categorias</option>' +
-            state.postCategories.map(c => `<option value="${c.id}">${c.descricao}</option>`).join('');
+        setOptionsPreservingValue(fCatFilter, '<option value="">Todas as Categorias</option>' +
+            state.postCategories.map(c => `<option value="${c.id}">${c.descricao}</option>`).join(''));
     }
 
     const fPostFilter = document.getElementById('fuel_filter_posto');
     if (fPostFilter) {
-        fPostFilter.innerHTML = '<option value="">Todos os Postos</option>' +
+        setOptionsPreservingValue(fPostFilter, '<option value="">Todos os Postos</option>' +
             '<option value="NULL_POSTO">NÃO INFORMADO</option>' +
-            state.posts.map(p => `<option value="${p.id}">${p.nome}</option>`).join('');
+            state.posts.map(p => `<option value="${p.id}">${p.nome}</option>`).join(''));
     }
 
     const fVehFilter = document.getElementById('fuel_filter_veiculo');
     if (fVehFilter) {
         const sortedVeh = [...state.vehicles].sort((a, b) => a.placa.localeCompare(b.placa));
-        fVehFilter.innerHTML = '<option value="">Todas as Placas</option>' +
-            sortedVeh.map(v => `<option value="${v.id}">${v.placa}</option>`).join('');
+        setOptionsPreservingValue(fVehFilter, '<option value="">Todas as Placas</option>' +
+            sortedVeh.map(v => `<option value="${v.id}">${v.placa}</option>`).join(''));
     }
 
     const fDriverFilter = document.getElementById('fuel_filter_motorista');
     if (fDriverFilter) {
         const sortedDrivers = [...state.drivers].sort((a, b) => a.nome_completo.localeCompare(b.nome_completo));
-        fDriverFilter.innerHTML = '<option value="">Todos os Condutores</option>' +
-            sortedDrivers.map(d => `<option value="${d.id}">${d.nome_completo}</option>`).join('');
+        setOptionsPreservingValue(fDriverFilter, '<option value="">Todos os Condutores</option>' +
+            sortedDrivers.map(d => `<option value="${d.id}">${d.nome_completo}</option>`).join(''));
     }
 
     const fFuelFilter = document.getElementById('fuel_filter_combustivel');
     if (fFuelFilter) {
-        fFuelFilter.innerHTML = '<option value="">Todos os Tipos</option>' +
-            state.fuelTypes.map(f => `<option value="${f.descricao}">${f.descricao}</option>`).join('');
+        setOptionsPreservingValue(fFuelFilter, '<option value="">Todos os Tipos</option>' +
+            state.fuelTypes.map(f => `<option value="${f.descricao}">${f.descricao}</option>`).join(''));
     }
 
     // Populate Comparativo Selectors
@@ -2502,7 +2584,7 @@ function renderFuelTable() {
         const diffClass = kmDiff !== null && kmDiff < 0 ? 'mob-diff-neg' : 'mob-diff-pos';
 
         return `
-            <tr>
+            <tr data-record-id="${f.id}">
                 <!-- COLUNAS DESKTOP (MANTIDAS 100% INTACTAS) -->
                 <td class="desktop-cell" style="text-align: center;">
                     <input type="checkbox" class="fuel-checkbox" value="${f.id}" onchange="updateSelectedUI()">
@@ -2841,16 +2923,21 @@ function setupFormListeners() {
             }
 
 
+            let savedId = isEditing ? data.id : null;
+            let reloadInfo = { recordVisibleInCurrentView: true, tableScroll: null, windowScroll: null };
+
             if (supabaseClient) {
-                const { error } = isEditing
+                const res = isEditing
                     ? await supabaseClient.from('abastecimentos').update(data).eq('id', data.id)
-                    : await supabaseClient.from('abastecimentos').insert([data]);
+                    : await supabaseClient.from('abastecimentos').insert([data]).select('id');
+                const { error } = res;
 
                 if (error) {
                     showToast('Erro ao salvar no Supabase: ' + error.message, 'error');
                     return;
                 }
-                await loadInitialData();
+                if (!isEditing) savedId = res.data?.[0]?.id || null;
+                reloadInfo = await loadInitialData({ preserveState: true, highlightId: savedId });
             } else {
                 const veiculo = state.vehicles.find(v => v.id === data.veiculo_id);
                 const motorista = state.drivers.find(d => d.id === data.motorista_id);
@@ -2865,6 +2952,10 @@ function setupFormListeners() {
                     categorias_posto: categoria ? { descricao: categoria.descricao } : null
                 };
 
+                const tableWrapLocal = document.querySelector('#fuelTable')?.closest('.glass-table-container');
+                const prevTableScrollLocal = tableWrapLocal ? tableWrapLocal.scrollTop : 0;
+                const prevWindowScrollLocal = window.scrollY || 0;
+
                 if (isEditing) {
                     const idx = state.fuelingRecords.findIndex(r => r.id === data.id);
                     if (idx !== -1) state.fuelingRecords[idx] = richData;
@@ -2873,9 +2964,20 @@ function setupFormListeners() {
                 }
                 saveLocalData();
                 refreshUI();
+                const visibleLocal = !savedId || !!document.querySelector(`#fuelList tr[data-record-id="${savedId}"]`);
+                reloadInfo = { recordVisibleInCurrentView: visibleLocal, tableScroll: prevTableScrollLocal, windowScroll: prevWindowScrollLocal };
             }
 
-            showToast(isEditing ? 'Abastecimento atualizado!' : 'Abastecimento registrado!', 'success');
+            if (reloadInfo && reloadInfo.recordVisibleInCurrentView === false) {
+                showToast(
+                    isEditing
+                        ? 'Abastecimento atualizado! (O registro ficou fora dos filtros ativos atuais)'
+                        : 'Abastecimento registrado! (Fora dos filtros ativos atuais)',
+                    'info'
+                );
+            } else {
+                showToast(isEditing ? 'Abastecimento atualizado!' : 'Abastecimento registrado!', 'success');
+            }
 
             if (window.registrarLog) {
                 const vObj = state.vehicles.find(v => v.id === data.veiculo_id);
@@ -2957,6 +3059,17 @@ function setupFormListeners() {
             fuelForm.reset();
             document.getElementById('modalFuel').classList.remove('active');
             state.editingId = null;
+
+            requestAnimationFrame(() => {
+                const tWrap = document.querySelector('#fuelTable')?.closest('.glass-table-container');
+                if (tWrap && reloadInfo?.tableScroll !== null && reloadInfo?.tableScroll !== undefined) {
+                    tWrap.scrollTop = reloadInfo.tableScroll;
+                }
+                if (reloadInfo?.windowScroll !== null && reloadInfo?.windowScroll !== undefined) {
+                    window.scrollTo(0, reloadInfo.windowScroll);
+                }
+                if (savedId) applyFuelRowHighlight(savedId);
+            });
         };
     }
 
@@ -3112,7 +3225,7 @@ async function handleSetupSubmit(e, table, modalId) {
             showToast('Erro: ' + error.message, 'error');
             return;
         }
-        await loadInitialData();
+        await loadInitialData({ preserveState: true });
     } else {
         // Local Mode
         const newItem = { id: id || crypto.randomUUID ? crypto.randomUUID() : generateUUID(), ...data };
@@ -3145,7 +3258,7 @@ window.deleteSetupRecord = async (table, id) => {
             showToast('Erro ao excluir: ' + error.message, 'error');
         } else {
             showToast('Cadastro excluído!', 'success');
-            await loadInitialData();
+            await loadInitialData({ preserveState: true });
         }
     } else {
         const listName = table === 'postos' ? 'posts' : (table === 'categorias_posto' ? 'postCategories' : 'fuelTypes');
@@ -3293,7 +3406,7 @@ window.deleteRecord = async (table, id) => {
             if (window.registrarLog) {
                 window.registrarLog('abastecimento', 'EXCLUSÃO', descLog);
             }
-            await loadInitialData();
+            await loadInitialData({ preserveState: true });
         }
     } else {
         state.fuelingRecords = state.fuelingRecords.filter(r => r.id !== id);
@@ -3397,7 +3510,7 @@ window.deleteSelectedRecords = async () => {
                     if (window.registrarLog) {
                         window.registrarLog('abastecimento', 'EXCLUSÃO EM LOTE', `Excluiu ${successCount} de ${selected.length} abastecimentos em lote. Motivo: ${motivoTxt} | Itens: ${itemsDetails}`);
                     }
-                    await loadInitialData();
+                    await loadInitialData({ preserveState: true });
                 } else {
                     throw new Error('Não foi possível excluir nenhum dos registros selecionados.');
                 }
@@ -3406,7 +3519,7 @@ window.deleteSelectedRecords = async () => {
                 if (window.registrarLog) {
                     window.registrarLog('abastecimento', 'EXCLUSÃO EM LOTE', `Excluiu ${selected.length} abastecimento(s) em lote. Motivo: ${motivoTxt} | Itens: ${itemsDetails}`);
                 }
-                await loadInitialData();
+                await loadInitialData({ preserveState: true });
             }
         } else {
             // Local Mode
