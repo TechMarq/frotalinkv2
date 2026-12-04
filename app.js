@@ -228,13 +228,14 @@ window.clearVehicleSelection = clearVehicleSelection;
 //  COLUMN MANAGER
 // ============================================================
 
-const COL_DEFS = {
+const SYSTEM_DEFAULT_COL_DEFS = {
     dashboard: [
         { key: 'placa', label: 'Placa', visible: true },
         { key: 'modelo', label: 'Modelo', visible: true },
         { key: 'km_atual', label: 'KM Atual', visible: true },
         { key: 'condutor', label: 'Alocação Atual', visible: true },
         { key: 'whats', label: 'WhatsApp', visible: true },
+        { key: 'actions', label: 'Ações', visible: true },
     ],
     vehicles: [
         { key: 'placa', label: 'Placa', visible: true },
@@ -291,11 +292,81 @@ const COL_DEFS = {
     ],
 };
 
-const LS_KEY = 'frotalink_cols_v2';
+function cloneColList(list) {
+    return (list || []).map(c => ({ key: c.key, label: c.label, visible: !!c.visible }));
+}
+
+function cloneAllColDefs(defs) {
+    const out = {};
+    ['dashboard', 'vehicles', 'drivers'].forEach(tab => {
+        if (defs && Array.isArray(defs[tab])) out[tab] = cloneColList(defs[tab]);
+    });
+    return out;
+}
+
+let COL_DEFS = cloneAllColDefs(SYSTEM_DEFAULT_COL_DEFS);
+let USER_DEFAULT_COL_DEFS = {};
+let colCloudSyncTimer = null;
+
+function getCurrentColUserEmail() {
+    const email = (window.currentUser?.email || window.currentUserAccess?.email || localStorage.getItem('user_email') || 'default').toLowerCase().trim();
+    return email || 'default';
+}
+
+function getColStorageKey() {
+    return 'frotalink_cols_v3_' + getCurrentColUserEmail();
+}
+
+function mergeTabCols(tab, savedTabCols) {
+    const sysCols = SYSTEM_DEFAULT_COL_DEFS[tab] || [];
+    if (!Array.isArray(savedTabCols) || savedTabCols.length === 0) {
+        return cloneColList(sysCols);
+    }
+    const sysMap = new Map(sysCols.map(c => [c.key, c]));
+    const savedKeys = new Set();
+    const merged = [];
+
+    savedTabCols.forEach(sc => {
+        if (!sc || !sc.key || !sysMap.has(sc.key) || savedKeys.has(sc.key)) return;
+        savedKeys.add(sc.key);
+        const sys = sysMap.get(sc.key);
+        merged.push({ key: sc.key, label: sys.label, visible: !!sc.visible });
+    });
+
+    sysCols.forEach(sys => {
+        if (!savedKeys.has(sys.key)) {
+            merged.push({ key: sys.key, label: sys.label, visible: !!sys.visible });
+        }
+    });
+
+    if (tab === 'dashboard' || tab === 'vehicles' || tab === 'drivers') {
+        const idx = merged.findIndex(c => c.key === 'actions');
+        if (idx !== -1) {
+            const [actionCol] = merged.splice(idx, 1);
+            actionCol.visible = true;
+            merged.push(actionCol);
+        } else {
+            merged.push({ key: 'actions', label: 'Ações', visible: true });
+        }
+    }
+    return merged;
+}
+
+function showColToast(msg, type = 'success') {
+    if (typeof document === 'undefined' || !document.body) return;
+    const existing = document.getElementById('frotalink-col-toast');
+    if (existing) existing.remove();
+    const toast = document.createElement('div');
+    toast.id = 'frotalink-col-toast';
+    toast.style.cssText = `position:fixed;bottom:24px;right:24px;z-index:99999;padding:0.75rem 1.15rem;border-radius:10px;font-size:0.84rem;font-weight:700;color:#fff;box-shadow:0 10px 25px rgba(0,0,0,0.2);display:flex;align-items:center;gap:8px;background:${type === 'info' ? '#0284c7' : '#059669'};transition:opacity 0.25s ease;`;
+    toast.textContent = msg;
+    document.body.appendChild(toast);
+    setTimeout(() => { toast.style.opacity = '0'; setTimeout(() => toast.remove(), 260); }, 2800);
+}
 
 function ensureActionsAtEnd(tab) {
     if (!COL_DEFS[tab]) return;
-    if (tab !== 'vehicles' && tab !== 'drivers') return;
+    if (tab !== 'dashboard' && tab !== 'vehicles' && tab !== 'drivers') return;
     const idx = COL_DEFS[tab].findIndex(c => c.key === 'actions');
     if (idx !== -1) {
         const [actionCol] = COL_DEFS[tab].splice(idx, 1);
@@ -307,33 +378,144 @@ function ensureActionsAtEnd(tab) {
 }
 
 function loadColConfig() {
+    COL_DEFS = cloneAllColDefs(SYSTEM_DEFAULT_COL_DEFS);
+    USER_DEFAULT_COL_DEFS = {};
     try {
-        const saved = localStorage.getItem(LS_KEY);
+        const saved = localStorage.getItem(getColStorageKey());
         if (saved) {
             const parsed = JSON.parse(saved);
+            const currentSource = (parsed && parsed.current) ? parsed.current : parsed;
+            const defaultsSource = (parsed && parsed.defaults) ? parsed.defaults : {};
             ['dashboard', 'vehicles', 'drivers'].forEach(tab => {
-                if (parsed[tab]) {
-                    // Merge: preserve new keys, respect saved order+visibility
-                    const savedKeys = parsed[tab].map(c => c.key);
-                    const existingKeys = COL_DEFS[tab].map(c => c.key);
-                    // Build ordered list from saved, then append any new keys not yet saved
-                    const merged = [
-                        ...parsed[tab].filter(c => existingKeys.includes(c.key)),
-                        ...COL_DEFS[tab].filter(c => !savedKeys.includes(c.key))
-                    ];
-                    COL_DEFS[tab] = merged;
+                if (currentSource && Array.isArray(currentSource[tab])) {
+                    COL_DEFS[tab] = mergeTabCols(tab, currentSource[tab]);
+                }
+                if (defaultsSource && Array.isArray(defaultsSource[tab])) {
+                    USER_DEFAULT_COL_DEFS[tab] = mergeTabCols(tab, defaultsSource[tab]);
                 }
                 ensureActionsAtEnd(tab);
             });
         } else {
+            ensureActionsAtEnd('dashboard');
             ensureActionsAtEnd('vehicles');
             ensureActionsAtEnd('drivers');
         }
-    } catch (e) { /* ignore */ }
+    } catch (e) {
+        ensureActionsAtEnd('dashboard');
+        ensureActionsAtEnd('vehicles');
+        ensureActionsAtEnd('drivers');
+    }
 }
 
-function saveColConfig() {
-    localStorage.setItem(LS_KEY, JSON.stringify(COL_DEFS));
+async function pushColConfigToCloud(payloadToSave) {
+    const sb = (typeof window !== 'undefined' && window.authClient) || client;
+    const email = getCurrentColUserEmail();
+    if (!sb || !email || email === 'default') return;
+    try {
+        const payload = payloadToSave || {
+            current: COL_DEFS,
+            defaults: USER_DEFAULT_COL_DEFS,
+            updatedAt: new Date().toISOString()
+        };
+        const { error } = await sb
+            .from('user_column_preferences')
+            .upsert({
+                user_email: email,
+                user_id: (typeof window !== 'undefined' && window.currentUser?.id) || null,
+                empresa_id: (typeof window !== 'undefined' && window.currentEmpresaId) || null,
+                modulo: 'frota',
+                current_cols: payload.current,
+                default_cols: payload.defaults,
+                updated_at: payload.updatedAt
+            }, { onConflict: 'user_email,modulo' });
+        if (error) console.warn('[ColPrefs] Cloud save skipped:', error.message);
+    } catch (e) {
+        console.warn('[ColPrefs] Cloud save exception:', e);
+    }
+}
+
+async function syncColConfigFromCloud() {
+    const sb = (typeof window !== 'undefined' && window.authClient) || client;
+    if (!sb) return;
+
+    let email = getCurrentColUserEmail();
+    if (email === 'default') {
+        for (let i = 0; i < 12 && email === 'default'; i++) {
+            await new Promise(r => setTimeout(r, 150));
+            email = getCurrentColUserEmail();
+        }
+        if (email !== 'default') loadColConfig();
+    }
+    if (!email || email === 'default') return;
+
+    try {
+        const { data, error } = await sb
+            .from('user_column_preferences')
+            .select('current_cols, default_cols, updated_at')
+            .eq('user_email', email)
+            .eq('modulo', 'frota')
+            .maybeSingle();
+
+        if (error) {
+            console.warn('[ColPrefs] Cloud load skipped:', error.message);
+            return;
+        }
+
+        const storageKey = getColStorageKey();
+        const localRaw = localStorage.getItem(storageKey);
+        const localParsed = localRaw ? JSON.parse(localRaw) : null;
+
+        if (data) {
+            const cloudTime = data.updated_at ? new Date(data.updated_at).getTime() : 0;
+            const localTime = localParsed?.updatedAt ? new Date(localParsed.updatedAt).getTime() : 0;
+
+            if (!localParsed || cloudTime >= localTime) {
+                ['dashboard', 'vehicles', 'drivers'].forEach(tab => {
+                    if (data.current_cols && Array.isArray(data.current_cols[tab])) {
+                        COL_DEFS[tab] = mergeTabCols(tab, data.current_cols[tab]);
+                    }
+                    if (data.default_cols && Array.isArray(data.default_cols[tab])) {
+                        USER_DEFAULT_COL_DEFS[tab] = mergeTabCols(tab, data.default_cols[tab]);
+                    } else {
+                        delete USER_DEFAULT_COL_DEFS[tab];
+                    }
+                    ensureActionsAtEnd(tab);
+                });
+                localStorage.setItem(storageKey, JSON.stringify({
+                    current: COL_DEFS,
+                    defaults: USER_DEFAULT_COL_DEFS,
+                    updatedAt: data.updated_at || new Date().toISOString()
+                }));
+                if (typeof renderAll === 'function') renderAll();
+                ['dashboard', 'vehicles', 'drivers'].forEach(tab => {
+                    const panel = document.getElementById('colPanel-' + tab);
+                    if (panel && panel.style.display !== 'none') renderColPanel(tab);
+                });
+            } else {
+                await pushColConfigToCloud(localParsed);
+            }
+        } else if (localParsed) {
+            await pushColConfigToCloud(localParsed);
+        }
+    } catch (e) {
+        console.warn('[ColPrefs] Cloud sync error:', e);
+    }
+}
+
+function saveColConfig(immediateCloud = false) {
+    const payload = {
+        current: COL_DEFS,
+        defaults: USER_DEFAULT_COL_DEFS,
+        updatedAt: new Date().toISOString()
+    };
+    localStorage.setItem(getColStorageKey(), JSON.stringify(payload));
+    if (immediateCloud) {
+        if (colCloudSyncTimer) clearTimeout(colCloudSyncTimer);
+        pushColConfigToCloud(payload);
+    } else {
+        if (colCloudSyncTimer) clearTimeout(colCloudSyncTimer);
+        colCloudSyncTimer = setTimeout(() => pushColConfigToCloud(payload), 300);
+    }
 }
 
 function getActiveCols(tab) {
@@ -360,6 +542,12 @@ function renderColPanel(tab) {
     if (!list) return;
 
     ensureActionsAtEnd(tab);
+
+    const hasUserDefault = !!(USER_DEFAULT_COL_DEFS && Array.isArray(USER_DEFAULT_COL_DEFS[tab]));
+    const badgeEl = document.getElementById('colDefaultBadge-' + tab);
+    const sysBtnEl = document.getElementById('btnColSystemReset-' + tab);
+    if (badgeEl) badgeEl.style.display = hasUserDefault ? 'inline-flex' : 'none';
+    if (sysBtnEl) sysBtnEl.style.display = hasUserDefault ? 'inline-block' : 'none';
 
     list.innerHTML = COL_DEFS[tab].map((col, idx) => {
         const isActions = col.key === 'actions';
@@ -400,6 +588,8 @@ function renderColPanel(tab) {
             </div>
         `;
     }).join('');
+
+    if (typeof window !== 'undefined' && window.lucide) window.lucide.createIcons();
 }
 
 function toggleColVisibility(tab, idx) {
@@ -411,69 +601,46 @@ function toggleColVisibility(tab, idx) {
     renderAll();
 }
 
-function resetColumns(tab) {
-    localStorage.removeItem(LS_KEY);
-    // Re-read from the original defaults
-    const origDefs = {
-        dashboard: [
-            { key: 'placa', label: 'Placa', visible: true },
-            { key: 'modelo', label: 'Modelo', visible: true },
-            { key: 'km_atual', label: 'KM Atual', visible: true },
-            { key: 'condutor', label: 'Alocação Atual', visible: true },
-            { key: 'whats', label: 'WhatsApp', visible: true },
-        ],
-        vehicles: [
-            { key: 'placa', label: 'Placa', visible: true },
-            { key: 'marca_modelo', label: 'Marca/Modelo', visible: true },
-            { key: 'motorista_alocado', label: 'Alocação', visible: true },
-            { key: 'proprietario', label: 'Proprietário', visible: true },
-            { key: 'venc_seguro', label: 'Venc. Seguro', visible: true },
-            { key: 'seguradora', label: 'Seguradora', visible: false },
-            { key: 'numero_apolice', label: 'Nº Apólice', visible: false },
-            { key: 'valor_premio', label: 'Valor Prêmio', visible: false },
-            { key: 'valor_franquia', label: 'Valor Franquia', visible: false },
-            { key: 'corretor_seguro', label: 'Corretor', visible: false },
-            { key: 'proponente_seguro', label: 'Proponente', visible: false },
-            { key: 'endosso_proposta', label: 'Endosso', visible: false },
-            { key: 'ci_seguro', label: 'CI Seguro', visible: false },
-            { key: 'parcelas_pagamento', label: 'Parcelas', visible: false },
-            { key: 'forma_pagamento', label: 'Forma Pgto.', visible: false },
-            { key: 'classificacao', label: 'Classificação', visible: false },
-            { key: 'status', label: 'Status', visible: false },
-            { key: 'cor', label: 'Cor', visible: false },
-            { key: 'ano_fabricacao', label: 'Ano Fab.', visible: false },
-            { key: 'ano_modelo', label: 'Ano Modelo', visible: false },
-            { key: 'renavam', label: 'RENAVAM', visible: false },
-            { key: 'chassi', label: 'Chassi', visible: false },
-            { key: 'numero_motor', label: 'Nº Motor', visible: false },
-            { key: 'codigo_fipe', label: 'Cód. FIPE', visible: false },
-            { key: 'valor_fipe_mes', label: 'Valor FIPE', visible: false },
-            { key: 'nome_documento', label: 'Nome Doc.', visible: false },
-            { key: 'cpf_cnpj', label: 'CPF/CNPJ', visible: false },
-            { key: 'condutor_principal', label: 'Condutor Seguro', visible: false },
-            { key: 'data_aquisicao_nf', label: 'Dt. Aquisição', visible: false },
-            { key: 'data_saida_nf', label: 'Dt. Saída', visible: false },
-            { key: 'fornecedor_aquisicao', label: 'Fornecedor', visible: false },
-            { key: 'actions', label: 'Ações', visible: true },
-        ],
-        drivers: [
-            { key: 'nome_completo', label: 'Nome Completo', visible: true },
-            { key: 'cpf', label: 'CPF', visible: true },
-            { key: 'cnh_cat', label: 'CNH / Categoria', visible: true },
-            { key: 'vencimento_cnh', label: 'Vencimento CNH', visible: true },
-            { key: 'idade', label: 'Idade', visible: true },
-            { key: 'contato_whatsapp', label: 'WhatsApp', visible: false },
-            { key: 'data_nascimento', label: 'Nascimento', visible: false },
-            { key: 'status', label: 'Status', visible: true },
-            { key: 'actions', label: 'Ações', visible: true },
-        ],
-    };
-    COL_DEFS[tab] = origDefs[tab];
+function saveAsMyDefaultColumns(tab) {
+    if (!COL_DEFS[tab]) return;
     ensureActionsAtEnd(tab);
-    saveColConfig();
+    USER_DEFAULT_COL_DEFS[tab] = cloneColList(COL_DEFS[tab]);
+    saveColConfig(true);
+    renderColPanel(tab);
+    showColToast('Modelo atual definido como seu padrão nesta aba!');
+}
+if (typeof window !== 'undefined') window.saveAsMyDefaultColumns = saveAsMyDefaultColumns;
+
+function resetColumns(tab) {
+    if (!SYSTEM_DEFAULT_COL_DEFS[tab]) return;
+    const hasPersonalDefault = !!(USER_DEFAULT_COL_DEFS && Array.isArray(USER_DEFAULT_COL_DEFS[tab]));
+    COL_DEFS[tab] = hasPersonalDefault
+        ? mergeTabCols(tab, USER_DEFAULT_COL_DEFS[tab])
+        : cloneColList(SYSTEM_DEFAULT_COL_DEFS[tab]);
+    ensureActionsAtEnd(tab);
+    saveColConfig(true);
     renderColPanel(tab);
     renderAll();
+    showColToast(
+        hasPersonalDefault
+            ? 'Colunas redefinidas para o seu padrão pessoal!'
+            : 'Colunas redefinidas para o padrão do sistema!',
+        'info'
+    );
 }
+if (typeof window !== 'undefined') window.resetColumns = resetColumns;
+
+function resetColumnsToSystemDefault(tab) {
+    if (!SYSTEM_DEFAULT_COL_DEFS[tab]) return;
+    delete USER_DEFAULT_COL_DEFS[tab];
+    COL_DEFS[tab] = cloneColList(SYSTEM_DEFAULT_COL_DEFS[tab]);
+    ensureActionsAtEnd(tab);
+    saveColConfig(true);
+    renderColPanel(tab);
+    renderAll();
+    showColToast('Padrão original do sistema restaurado para esta aba.', 'info');
+}
+if (typeof window !== 'undefined') window.resetColumnsToSystemDefault = resetColumnsToSystemDefault;
 
 // ---------- Drag & Drop ----------
 
@@ -937,7 +1104,7 @@ function openVehicleDetail(id) {
         </div>
         <div class="detail-item full-width"><strong>Condutor Principal (Seguro)</strong>${v.motoristas?.nome_completo ? `<span style="color:#059669; font-weight:700;">${v.motoristas.nome_completo}</span>` : '-'}</div>
         <div class="detail-item"><strong>Seguradora</strong>${v.seguradora || '-'}</div>
-        <div class="detail-item"><strong>Contato do Seguro</strong>${v.contato_seguro ? maskContato0800Dynamic(v.contato_seguro) : '-'}</div>
+        <div class="detail-item"><strong>Contato do Seguro</strong>${(() => { const c = getSeguradoraContatoForVehicle(v.seguradora, v.contato_seguro); return c ? maskContato0800Dynamic(c) : '-'; })()}</div>
         <div class="detail-item"><strong>Vencimento Seguro</strong>${formatDate(v.vencimento_seguro)}</div>
         <div class="detail-item"><strong>Nº Apólice</strong>${v.numero_apolice || '-'}</div>
         <div class="detail-item"><strong>Proponente</strong>${v.proponente_seguro || '-'}</div>
@@ -1002,7 +1169,8 @@ window.openVehicleInsuranceModal = function(vehicleId) {
     const placa = v.placa || '-';
     const marcaModelo = `${v.marca || ''} ${v.modelo || ''}`.trim() || '-';
     const seguradora = v.seguradora || 'Não informada';
-    const contato = v.contato_seguro ? maskContato0800Dynamic(v.contato_seguro) : 'Não informado';
+    const contatoRaw = getSeguradoraContatoForVehicle(v.seguradora, v.contato_seguro);
+    const contato = contatoRaw ? maskContato0800Dynamic(contatoRaw) : 'Não informado';
     const apolice = v.numero_apolice || 'Não informada';
     const proponente = v.proponente_seguro || 'Não informado';
     const cnpjProponente = v.proponente_seguro_cnpj ? maskCpfCnpjDynamic(v.proponente_seguro_cnpj) : '-';
@@ -1020,11 +1188,12 @@ window.openVehicleInsuranceModal = function(vehicleId) {
 
     codeBlock.innerText = waText;
 
-    // Atualiza tooltip/botão de envio direto se houver condutor alocado com telefone
-    const driverPhone = v.motoristas?.telefone || '';
+    // Atualiza tooltip/botão de envio direto priorizando o motorista atualmente alocado
+    const driverPhone = v.motorista_alocado?.contato_whatsapp || v.motoristas?.contato_whatsapp || v.motoristas?.telefone || '';
+    const driverName = v.motorista_alocado?.nome_completo || v.motoristas?.nome_completo || 'Condutor';
     if (sendWaBtn) {
         if (driverPhone) {
-            sendWaBtn.title = `Enviar diretamente para ${v.motoristas.nome_completo || 'Condutor'} (${driverPhone})`;
+            sendWaBtn.title = `Enviar diretamente para ${driverName} (${driverPhone})`;
         } else {
             sendWaBtn.title = 'Abrir WhatsApp para enviar a qualquer contato';
         }
@@ -1071,8 +1240,9 @@ window.sendInsuranceWhatsApp = function() {
     const text = encodeURIComponent(codeBlock.innerText);
     const v = currentInsuranceVehicle;
     let phoneDigits = '';
-    if (v && v.motoristas && v.motoristas.telefone) {
-        phoneDigits = v.motoristas.telefone.replace(/\D/g, '');
+    const targetPhone = v?.motorista_alocado?.contato_whatsapp || v?.motoristas?.contato_whatsapp || v?.motoristas?.telefone || '';
+    if (targetPhone) {
+        phoneDigits = targetPhone.replace(/\D/g, '');
     }
 
     if (phoneDigits) {
@@ -1502,6 +1672,14 @@ function renderVehicles() {
                     } else {
                         return `<td class="col-whats contact">-</td>`;
                     }
+                case 'actions':
+                    return `<td class="col-actions" style="text-align: center;">
+                        <div class="table-actions" style="justify-content: center;">
+                            <button class="btn-edit" onclick="event.stopPropagation(); openVehicleInsuranceModal('${v.id}')" title="Dados do Seguro (Copiar para WhatsApp)" style="color: #10b981; border-color: rgba(16, 185, 129, 0.3); background: rgba(16, 185, 129, 0.08);">
+                                <i data-lucide="shield-check" style="width: 16px;"></i>
+                            </button>
+                        </div>
+                    </td>`;
                 default: return `<td class="col-${col.key}">-</td>`;
             }
         }).join('');
@@ -1643,8 +1821,16 @@ function renderVehicles() {
                                     </div>
                                 `}
                             </div>
-                            <div class="mob-card-chevron">
-                                <i data-lucide="chevron-right" style="width: 16px; height: 16px; color: var(--text-muted);"></i>
+                            <div style="display: flex; align-items: center; gap: 0.45rem;">
+                                <button type="button" onclick="event.stopPropagation(); openVehicleInsuranceModal('${v.id}')"
+                                    title="Dados do Seguro (Copiar para WhatsApp)"
+                                    style="display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 0.65rem; border-radius: 999px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #059669; font-size: 0.72rem; font-weight: 800; cursor: pointer;">
+                                    <i data-lucide="shield-check" style="width: 13px; height: 13px;"></i>
+                                    <span>Seguro</span>
+                                </button>
+                                <div class="mob-card-chevron">
+                                    <i data-lucide="chevron-right" style="width: 16px; height: 16px; color: var(--text-muted);"></i>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -4507,10 +4693,12 @@ function editVehicle(id) {
     const currentFuels = v.tipo_combustivel ? v.tipo_combustivel.split(',').map(s => s.trim().toUpperCase()).filter(Boolean) : [];
     renderFuelTypeBadges(currentFuels);
 
-    // Seguradora e Contato Dinâmicos
+    // Seguradora e Contato Dinâmicos (sempre prioriza o contato atualizado do cadastro da seguradora)
     updateSeguradoraDropdown(v.seguradora || '');
-    if (v.contato_seguro && document.getElementById('addContatoSeguro')) {
-        document.getElementById('addContatoSeguro').value = maskContato0800Dynamic(v.contato_seguro);
+    const contatoInput = document.getElementById('addContatoSeguro');
+    if (contatoInput) {
+        const contatoAtualizado = getSeguradoraContatoForVehicle(v.seguradora, v.contato_seguro);
+        contatoInput.value = contatoAtualizado ? maskContato0800Dynamic(contatoAtualizado) : '';
     }
 
     document.getElementById('addVencimentoSeguro').value = v.vencimento_seguro || '';
@@ -4928,7 +5116,8 @@ document.addEventListener('DOMContentLoaded', () => {
         fetchVeiculoSeguradoras(),
         fetchSeguroFormasPagamento(),
         fetchVehicles(),
-        fetchWhatsAppConfig()
+        fetchWhatsAppConfig(),
+        syncColConfigFromCloud()
     ]).catch(err => {
         console.error('Erro ao carregar dados iniciais:', err);
     }).finally(() => {
@@ -5685,6 +5874,22 @@ function renderVeiculoSeguradorasList() {
     if (window.lucide) lucide.createIcons();
 }
 
+function getSeguradoraContatoForVehicle(seguradoraNome, fallbackContato = '') {
+    const val = (seguradoraNome || '').trim().toUpperCase();
+    if (val && Array.isArray(veiculoSeguradoras) && veiculoSeguradoras.length > 0) {
+        const found = veiculoSeguradoras.find(s => (s.nome || '').trim().toUpperCase() === val) ||
+            veiculoSeguradoras.find(s => {
+                const sNome = (s.nome || '').trim().toUpperCase();
+                return sNome && (sNome.includes(val) || val.includes(sNome));
+            });
+        if (found && found.contato) {
+            return found.contato;
+        }
+    }
+    return fallbackContato || '';
+}
+window.getSeguradoraContatoForVehicle = getSeguradoraContatoForVehicle;
+
 function handleSeguradoraChange() {
     const segSelect = document.getElementById('addSeguradora');
     const contatoInput = document.getElementById('addContatoSeguro');
@@ -5696,13 +5901,8 @@ function handleSeguradoraChange() {
         return;
     }
 
-    const found = veiculoSeguradoras.find(s => s.nome.toUpperCase() === val) ||
-        veiculoSeguradoras.find(s => s.nome.toUpperCase().includes(val) || val.includes(s.nome.toUpperCase()));
-    if (found && found.contato) {
-        contatoInput.value = maskContato0800Dynamic(found.contato);
-    } else {
-        contatoInput.value = '';
-    }
+    const contato = getSeguradoraContatoForVehicle(val, '');
+    contatoInput.value = contato ? maskContato0800Dynamic(contato) : '';
 }
 window.handleSeguradoraChange = handleSeguradoraChange;
 
@@ -5796,6 +5996,9 @@ async function saveVeiculoSeguradora() {
         const contato = contatoInput ? contatoInput.value.trim() : '';
         if (!nome) return alert('Digite o nome da seguradora.');
 
+        const prevSeg = veiculoSeguradoras.find(s => String(s.id) === String(editId));
+        const oldNome = prevSeg ? (prevSeg.nome || '').trim().toUpperCase() : nome;
+
         try {
             if (String(editId).startsWith('default-')) {
                 const idx = veiculoSeguradoras.findIndex(s => s.id === editId);
@@ -5811,8 +6014,31 @@ async function saveVeiculoSeguradora() {
                 if (error) throw error;
             }
 
+            // Propagar atualização de nome e contato para todos os veículos já vinculados a esta seguradora
+            const linkedVehicles = (vehicles || []).filter(v => {
+                const vSeg = (v.seguradora || '').trim().toUpperCase();
+                if (!vSeg) return false;
+                return vSeg === oldNome || vSeg === nome ||
+                    (vSeg.length >= 4 && (oldNome.includes(vSeg) || nome.includes(vSeg)));
+            });
+            if (linkedVehicles.length > 0 && client) {
+                const linkedIds = linkedVehicles.map(v => v.id);
+                const { error: errSyncVeh } = await client
+                    .from('veiculos')
+                    .update({ seguradora: nome, contato_seguro: contato })
+                    .in('id', linkedIds);
+                if (errSyncVeh) {
+                    console.warn('Aviso ao sincronizar contato nos veículos vinculados:', errSyncVeh.message);
+                } else {
+                    linkedVehicles.forEach(v => {
+                        v.seguradora = nome;
+                        v.contato_seguro = contato;
+                    });
+                }
+            }
+
             if (window.registrarLog) {
-                window.registrarLog('frota', 'ALTERAÇÃO', `Atualizou seguradora: "${nome}" (${contato || 'Sem contato'})`);
+                window.registrarLog('frota', 'ALTERAÇÃO', `Atualizou seguradora: "${nome}" (${contato || 'Sem contato'}) — ${linkedVehicles.length} veículo(s) sincronizado(s)`);
             }
 
             cancelEditVeiculoSeguradora();

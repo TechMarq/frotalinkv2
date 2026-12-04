@@ -841,6 +841,7 @@
             button[onclick*="toggleColumnPanel"],
             #selectAllFuel,
             #btnBulkDelete,
+            #bulkSelectionBar,
             #pageNumbers,
             .card-kpi .kpi-icon {
                 display: none !important;
@@ -1821,6 +1822,407 @@
             width: 14px;
             height: 14px;
         }
+
+        /* --- Destaque de Duplicidade (Tabela Desktop & Card Mobile) --- */
+        tr.row-duplicate-alert td {
+            background: rgba(239, 68, 68, 0.07) !important;
+        }
+        tr.row-duplicate-alert:hover td {
+            background: rgba(239, 68, 68, 0.12) !important;
+        }
+        tr.row-duplicate-alert td:first-child {
+            box-shadow: inset 3px 0 0 #ef4444 !important;
+        }
+        .mob-card.mob-card-duplicate-alert {
+            border: 1.5px solid rgba(239, 68, 68, 0.55) !important;
+            box-shadow: inset 3px 0 0 #ef4444 !important;
+            background: rgba(239, 68, 68, 0.05) !important;
+        }
+        .dup-row-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            font-size: 0.58rem;
+            font-weight: 800;
+            letter-spacing: 0.4px;
+            color: #dc2626;
+            background: rgba(239, 68, 68, 0.12);
+            border: 1px solid rgba(239, 68, 68, 0.35);
+            padding: 1px 6px;
+            border-radius: 999px;
+            margin-top: 3px;
+            line-height: 1.2;
+        }
+        :root:not([data-theme="green_pastel"]) .dup-row-badge {
+            color: #fca5a5;
+            background: rgba(239, 68, 68, 0.22);
+            border-color: rgba(248, 113, 113, 0.45);
+        }
+
+        /* --- Banner de Lote / Importação Ativa --- */
+        .import-filter-banner {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+            padding: 0.6rem 0.9rem;
+            margin-bottom: 0.85rem;
+            border-radius: 10px;
+            background: rgba(99, 102, 241, 0.08);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+        }
+        .import-filter-tag {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+            font-size: 0.8rem;
+            color: var(--text-main);
+        }
+        .import-filter-tag strong {
+            color: #4f46e5;
+            font-weight: 800;
+        }
+        :root:not([data-theme="green_pastel"]) .import-filter-tag strong {
+            color: #a5b4fc;
+        }
+        .btn-clear-import-filter {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+            height: 28px;
+            padding: 0 0.65rem;
+            border-radius: 7px;
+            border: 1px solid rgba(239, 68, 68, 0.35);
+            background: rgba(239, 68, 68, 0.1);
+            color: #dc2626;
+            font-size: 0.72rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .btn-clear-import-filter:hover {
+            background: rgba(239, 68, 68, 0.2);
+            border-color: rgba(239, 68, 68, 0.6);
+        }
+        :root:not([data-theme="green_pastel"]) .btn-clear-import-filter {
+            color: #fca5a5;
+        }
+
+        /* --- Barra Contextual de Seleção em Lote & Modal --- */
+        .bulk-selection-bar {
+            position: sticky;
+            top: 8px;
+            z-index: 40;
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+            padding: 0.65rem 1rem;
+            margin-bottom: 0.9rem;
+            border-radius: 12px;
+            background: #fef2f2;
+            border: 1.5px solid rgba(239, 68, 68, 0.42);
+            box-shadow: 0 8px 22px rgba(239, 68, 68, 0.14);
+        }
+        :root:not([data-theme="green_pastel"]) .bulk-selection-bar {
+            background: rgba(127, 29, 29, 0.35);
+            border-color: rgba(248, 113, 113, 0.45);
+        }
+        .bulk-selection-info {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+        }
+        .bulk-count-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            font-size: 0.82rem;
+            font-weight: 800;
+            color: #dc2626;
+        }
+        :root:not([data-theme="green_pastel"]) .bulk-count-pill {
+            color: #fca5a5;
+        }
+        .bulk-total-val {
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: var(--text-main);
+            background: rgba(255, 255, 255, 0.75);
+            padding: 0.2rem 0.6rem;
+            border-radius: 999px;
+            border: 1px solid rgba(239, 68, 68, 0.25);
+        }
+        :root:not([data-theme="green_pastel"]) .bulk-total-val {
+            background: rgba(15, 23, 42, 0.55);
+            border-color: rgba(248, 113, 113, 0.3);
+        }
+        .bulk-selection-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.55rem;
+            flex-wrap: wrap;
+        }
+        .btn-bulk-clear {
+            height: 34px;
+            padding: 0 0.85rem;
+            border-radius: 8px;
+            border: 1px solid var(--border-card);
+            background: rgba(255, 255, 255, 0.85);
+            color: var(--text-main);
+            font-size: 0.76rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .btn-bulk-clear:hover {
+            background: #e2e8f0;
+        }
+        :root:not([data-theme="green_pastel"]) .btn-bulk-clear {
+            background: rgba(255, 255, 255, 0.08);
+            color: #e2e8f0;
+        }
+        .btn-bulk-delete {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            height: 34px;
+            padding: 0 0.95rem;
+            border-radius: 8px;
+            border: none;
+            background: #ef4444;
+            color: #ffffff;
+            font-size: 0.76rem;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(239, 68, 68, 0.28);
+            transition: all 0.15s ease;
+        }
+        .btn-bulk-delete:hover {
+            background: #dc2626;
+        }
+        tr.row-selected td {
+            background: rgba(99, 102, 241, 0.08) !important;
+        }
+
+        /* --- Modal de Confirmação de Exclusão em Lote --- */
+        .bulk-modal-summary {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+            padding: 0.85rem 1rem;
+            border-radius: 10px;
+            background: rgba(239, 68, 68, 0.08);
+            border: 1px solid rgba(239, 68, 68, 0.25);
+            margin-bottom: 0.85rem;
+        }
+        .bulk-modal-preview {
+            max-height: 170px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+            padding-right: 2px;
+        }
+        .bulk-preview-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            font-size: 0.76rem;
+            padding: 0.42rem 0.65rem;
+            border-radius: 7px;
+            background: rgba(148, 163, 184, 0.08);
+            border: 1px solid var(--border-card);
+        }
+        .bulk-reason-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            margin: 0.4rem 0 0.55rem 0;
+        }
+        .bulk-reason-chip {
+            font-size: 0.7rem;
+            font-weight: 700;
+            padding: 0.28rem 0.65rem;
+            border-radius: 999px;
+            border: 1px solid var(--border-card);
+            background: rgba(99, 102, 241, 0.08);
+            color: var(--primary);
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .bulk-reason-chip:hover {
+            background: rgba(99, 102, 241, 0.16);
+        }
+        .bulk-modal-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 0.65rem;
+            margin-top: 1.25rem;
+        }
+        .btn-bulk-cancel {
+            height: 40px;
+            padding: 0 1.1rem;
+            border-radius: 9px;
+            border: 1px solid var(--border-card);
+            background: transparent;
+            color: var(--text-main);
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .btn-bulk-confirm {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            height: 40px;
+            padding: 0 1.25rem;
+            border-radius: 9px;
+            border: none;
+            background: #ef4444;
+            color: #ffffff;
+            font-size: 0.8rem;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(239, 68, 68, 0.28);
+        }
+        .btn-bulk-confirm:hover:not(:disabled) {
+            background: #dc2626;
+        }
+        .btn-bulk-confirm:disabled {
+            opacity: 0.65;
+            cursor: not-allowed;
+        }
+
+        /* --- Autocompletes do Modal Abastecimento & Badges de Atalho --- */
+        .fuel-ac-group {
+            position: relative;
+        }
+        .fuel-ac-wrap {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+        .fuel-ac-icon {
+            position: absolute;
+            left: 11px;
+            width: 15px;
+            height: 15px;
+            color: var(--text-muted);
+            pointer-events: none;
+        }
+        .fuel-ac-input {
+            padding-left: 2.2rem !important;
+            padding-right: 2.1rem !important;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        .fuel-ac-clear {
+            display: none;
+            position: absolute;
+            right: 7px;
+            width: 24px;
+            height: 24px;
+            border: none;
+            border-radius: 6px;
+            background: rgba(148, 163, 184, 0.22);
+            color: var(--text-muted);
+            cursor: pointer;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+        }
+        .fuel-ac-clear:hover {
+            background: rgba(239, 68, 68, 0.16);
+            color: #ef4444;
+        }
+        .fuel-ac-results {
+            display: none;
+            position: absolute;
+            top: calc(100% + 4px);
+            left: 0;
+            right: 0;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            z-index: 1200;
+            max-height: 220px;
+            overflow-y: auto;
+            box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+        }
+        :root:not([data-theme="green_pastel"]) .fuel-ac-results {
+            background: #1e293b;
+            border-color: rgba(255, 255, 255, 0.14);
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+        }
+        .fuel-ac-item {
+            padding: 0.55rem 0.8rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+            transition: background 0.12s ease;
+        }
+        .fuel-ac-item:last-child {
+            border-bottom: none;
+        }
+        .fuel-ac-item:hover,
+        .fuel-ac-item.fuel-ac-active {
+            background: rgba(16, 185, 129, 0.12);
+        }
+        .fuel-ac-badge {
+            font-weight: 800;
+            font-size: 0.76rem;
+            color: #059669;
+            background: rgba(16, 185, 129, 0.12);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+            padding: 1px 7px;
+            border-radius: 6px;
+            white-space: nowrap;
+        }
+        .fuel-ac-main {
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: var(--text-main);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            flex: 1;
+            min-width: 0;
+        }
+        .fuel-ac-sub {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            white-space: nowrap;
+        }
+        .kbd-hint {
+            display: inline-flex;
+            align-items: center;
+            font-family: inherit;
+            font-size: 0.62rem;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 5px;
+            background: rgba(255, 255, 255, 0.22);
+            border: 1px solid rgba(255, 255, 255, 0.32);
+            color: inherit;
+            letter-spacing: 0.3px;
+            margin-left: 4px;
+            line-height: 1.25;
+        }
+        .kbd-hint-muted {
+            background: rgba(148, 163, 184, 0.15);
+            border-color: rgba(148, 163, 184, 0.32);
+            color: var(--text-muted);
+        }
     </style>
     <script src="config.js"></script>
 </head>
@@ -2381,8 +2783,9 @@
                         </div>
 
                         <button class="btn-plus" onclick="openFuelModal()" data-perm="abastecimento_lancamentos:add"
+                            title="Registrar novo abastecimento (Atalho: F2)"
                             style="height: 38px; padding: 0 1rem; font-size: 0.75rem;">
-                            <i data-lucide="plus"></i> Novo Abastecimento
+                            <i data-lucide="plus"></i> Novo Abastecimento <kbd class="kbd-hint">F2</kbd>
                         </button>
                     </div>
                 </div>
@@ -2440,6 +2843,7 @@
                             <option value="last_month">Mês Anterior</option>
                             <option value="specific_month">Mês Específico</option>
                             <option value="custom">Personalizado</option>
+                            <option value="all">Todo Período</option>
                         </select>
                     </div>
                     <div id="specific_month_range"
@@ -2470,7 +2874,28 @@
                     </button>
                 </div>
 
+                <div id="importFilterBanner" class="import-filter-banner" style="display: none;"></div>
+
                 <div id="alertFilterBar" class="alert-filter-bar" style="margin-bottom: 1.2rem;"></div>
+
+                <div id="bulkSelectionBar" class="bulk-selection-bar" style="display: none;">
+                    <div class="bulk-selection-info">
+                        <span class="bulk-count-pill">
+                            <i data-lucide="check-square" style="width: 14px; height: 14px;"></i>
+                            <span id="selectedCount">0</span> selecionado(s)
+                        </span>
+                        <span class="bulk-total-val" id="selectedTotalValue">Total: R$ 0,00</span>
+                    </div>
+                    <div class="bulk-selection-actions">
+                        <button type="button" class="btn-bulk-clear" onclick="clearBulkSelection()">
+                            Limpar seleção
+                        </button>
+                        <button type="button" id="btnBulkDelete" class="btn-bulk-delete" onclick="openBulkDeleteModal()" data-perm="abastecimento_lancamentos:delete">
+                            <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
+                            Excluir Selecionados (<span id="selectedBtnCount">0</span>)
+                        </button>
+                    </div>
+                </div>
 
                 <!-- Tabela Exclusiva para Desktop -->
                 <div class="glass-table-container desktop-table-view">
@@ -2561,11 +2986,22 @@
                             </div>
                         </div>
 
-                        <div class="form-group">
-                            <label>Veículo (Placa)</label>
-                            <select id="fuel_veiculo" required onchange="handleFuelVehicleChange()">
-                                <option value="">Selecione o veiculo...</option>
-                            </select>
+                        <div class="form-group fuel-ac-group">
+                            <label for="fuel_veiculo_search">Veículo (Placa)</label>
+                            <input type="hidden" id="fuel_veiculo" value="">
+                            <div class="fuel-ac-wrap">
+                                <i data-lucide="search" class="fuel-ac-icon"></i>
+                                <input type="text" id="fuel_veiculo_search" class="fuel-ac-input"
+                                    placeholder="Buscar placa ou modelo..." autocomplete="off" required
+                                    oninput="searchFuelAutocomplete('veiculo', this.value)"
+                                    onfocus="searchFuelAutocomplete('veiculo', this.value)"
+                                    onkeydown="handleFuelAutocompleteKeydown(event, 'veiculo')">
+                                <button type="button" id="btn_clear_fuel_veiculo" class="fuel-ac-clear"
+                                    onclick="clearFuelAutocomplete('veiculo')" title="Limpar veículo">
+                                    <i data-lucide="x" style="width: 13px; height: 13px;"></i>
+                                </button>
+                            </div>
+                            <div id="fuel_veiculo_results" class="fuel-ac-results"></div>
                         </div>
                         <div class="form-group">
                             <label>Classificação / Categoria</label>
@@ -2573,18 +3009,32 @@
                                 style="background: rgba(0, 0, 0, 0.03); opacity: 0.85; color: var(--text-main); font-weight: 600;">
                         </div>
                         <div class="form-group">
-                            <label>Data</label>
+                            <label for="fuel_data">Data</label>
                             <input type="date" id="fuel_data" required>
                         </div>
                         <div class="form-group">
-                            <label>Horário</label>
-                            <input type="time" id="fuel_horario" required>
+                            <label for="fuel_horario">Horário (HH:MM ou HH:MM:SS)</label>
+                            <input type="text" id="fuel_horario" inputmode="numeric" maxlength="8" required
+                                placeholder="Ex: 14:35 ou 14:35:22"
+                                oninput="maskFuelTimeInput(this)"
+                                onblur="normalizeFuelTimeOnBlur(this)">
                         </div>
-                        <div class="form-group full">
-                            <label>Condutor / Motorista</label>
-                            <select id="fuel_motorista" required>
-                                <option value="">Selecione o motorista...</option>
-                            </select>
+                        <div class="form-group full fuel-ac-group">
+                            <label for="fuel_motorista_search">Condutor / Motorista</label>
+                            <input type="hidden" id="fuel_motorista" value="">
+                            <div class="fuel-ac-wrap">
+                                <i data-lucide="search" class="fuel-ac-icon"></i>
+                                <input type="text" id="fuel_motorista_search" class="fuel-ac-input"
+                                    placeholder="Buscar condutor..." autocomplete="off" required
+                                    oninput="searchFuelAutocomplete('motorista', this.value)"
+                                    onfocus="searchFuelAutocomplete('motorista', this.value)"
+                                    onkeydown="handleFuelAutocompleteKeydown(event, 'motorista')">
+                                <button type="button" id="btn_clear_fuel_motorista" class="fuel-ac-clear"
+                                    onclick="clearFuelAutocomplete('motorista')" title="Limpar condutor">
+                                    <i data-lucide="x" style="width: 13px; height: 13px;"></i>
+                                </button>
+                            </div>
+                            <div id="fuel_motorista_results" class="fuel-ac-results"></div>
                         </div>
 
                         <!-- Section: Estabelecimento -->
@@ -2596,11 +3046,22 @@
                             </div>
                         </div>
 
-                        <div class="form-group full">
-                            <label>Posto / Estabelecimento</label>
-                            <select id="fuel_posto" required onchange="handleFuelPostoChange()">
-                                <option value="">Selecione o posto...</option>
-                            </select>
+                        <div class="form-group full fuel-ac-group">
+                            <label for="fuel_posto_search">Posto / Estabelecimento</label>
+                            <input type="hidden" id="fuel_posto" value="">
+                            <div class="fuel-ac-wrap">
+                                <i data-lucide="search" class="fuel-ac-icon"></i>
+                                <input type="text" id="fuel_posto_search" class="fuel-ac-input"
+                                    placeholder="Buscar posto ou cidade..." autocomplete="off" required
+                                    oninput="searchFuelAutocomplete('posto', this.value)"
+                                    onfocus="searchFuelAutocomplete('posto', this.value)"
+                                    onkeydown="handleFuelAutocompleteKeydown(event, 'posto')">
+                                <button type="button" id="btn_clear_fuel_posto" class="fuel-ac-clear"
+                                    onclick="clearFuelAutocomplete('posto')" title="Limpar posto">
+                                    <i data-lucide="x" style="width: 13px; height: 13px;"></i>
+                                </button>
+                            </div>
+                            <div id="fuel_posto_results" class="fuel-ac-results"></div>
                         </div>
                         <div class="form-group">
                             <label>Cidade do Posto</label>
@@ -2633,9 +3094,9 @@
                         </div>
 
                         <div class="form-group">
-                            <label>Quantidade (L / m³)</label>
-                            <input type="number" id="fuel_litros" step="0.01" required placeholder="0,00"
-                                oninput="calculateFuelPrices()">
+                            <label for="fuel_litros">Quantidade (L / m³)</label>
+                            <input type="text" id="fuel_litros" inputmode="decimal" required placeholder="0,000"
+                                oninput="sanitizeFuelDecimalInput(this, 3); calculateFuelPrices(); calculateFuelMedia();">
                         </div>
                         <div class="form-group">
                             <label>Valor Total (Pago)</label>
@@ -2669,9 +3130,11 @@
                     </div>
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem;">
                         <button type="button" class="btn-submit btn-cancel-custom"
+                            title="Cancelar e fechar (Atalho: ESC)"
                             style="background: rgba(0, 0, 0, 0.05); color: var(--text-main); border: 1px solid var(--border-card);"
-                            onclick="closeModal('modalFuel')">CANCELAR</button>
-                        <button type="submit" class="btn-submit" style="background: var(--primary); color: white;">FINALIZAR ABASTECIMENTO</button>
+                            onclick="closeModal('modalFuel')">CANCELAR <kbd class="kbd-hint kbd-hint-muted">ESC</kbd></button>
+                        <button type="submit" class="btn-submit" title="Finalizar lançamento (Atalho: Ctrl+Enter ou Ctrl+S)"
+                            style="background: var(--primary); color: white;">FINALIZAR ABASTECIMENTO <kbd class="kbd-hint">Ctrl+Enter</kbd></button>
                     </div>
                 </form>
             </div>
@@ -2869,6 +3332,50 @@
             </div>
         </div>
 
+        <div id="modalBulkDelete" class="modal">
+            <div class="modal-content" style="max-width: 520px;">
+                <div class="modal-header">
+                    <h2 style="display: flex; align-items: center; gap: 0.5rem; color: #ef4444;">
+                        <i data-lucide="trash-2" style="width: 20px; height: 20px;"></i>
+                        Excluir Registros em Lote
+                    </h2>
+                    <button class="close-btn" type="button" onclick="closeModal('modalBulkDelete')"><i data-lucide="x"></i></button>
+                </div>
+                <form id="bulkDeleteForm" onsubmit="submitBulkDeleteModal(event)">
+                    <div class="bulk-modal-summary">
+                        <div>
+                            <span style="font-size: 0.72rem; text-transform: uppercase; font-weight: 700; opacity: 0.8;">Registros Selecionados</span>
+                            <div id="bulkDeleteCountText" style="font-size: 1.15rem; font-weight: 800;">0 registro(s)</div>
+                        </div>
+                        <div style="text-align: right;">
+                            <span style="font-size: 0.72rem; text-transform: uppercase; font-weight: 700; opacity: 0.8;">Valor Total</span>
+                            <div id="bulkDeleteTotalText" style="font-size: 1.15rem; font-weight: 800; color: #ef4444;">R$ 0,00</div>
+                        </div>
+                    </div>
+
+                    <div id="bulkDeletePreviewList" class="bulk-modal-preview"></div>
+
+                    <div class="form-group" style="margin-top: 1rem;">
+                        <label for="bulkDeleteReason">Motivo da Exclusão (Auditoria)*</label>
+                        <div class="bulk-reason-chips">
+                            <button type="button" class="bulk-reason-chip" onclick="setBulkDeleteReason('Registro duplicado')">Registro duplicado</button>
+                            <button type="button" class="bulk-reason-chip" onclick="setBulkDeleteReason('Lançamento incorreto')">Lançamento incorreto</button>
+                            <button type="button" class="bulk-reason-chip" onclick="setBulkDeleteReason('Importação indevida')">Importação indevida</button>
+                        </div>
+                        <input type="text" id="bulkDeleteReason" class="input-modern" placeholder="Informe o motivo para auditoria..." required autocomplete="off">
+                    </div>
+
+                    <div class="bulk-modal-footer">
+                        <button type="button" class="btn-bulk-cancel" onclick="closeModal('modalBulkDelete')">Cancelar</button>
+                        <button type="submit" id="btnConfirmBulkDelete" class="btn-bulk-confirm">
+                            <i data-lucide="trash-2" style="width: 15px; height: 15px;"></i>
+                            Confirmar Exclusão
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
         <div id="toast" class="toast">
             <i data-lucide="info"></i>
             <span id="toastMsg">Mensagem</span>
@@ -2890,7 +3397,7 @@
             </button>
         </nav>
 
-        <script src="abastecimento.js?v=20261202_preservar_filtros_scroll"></script>
+        <script src="abastecimento.js?v=20261203_modal_busca_atalhos_3casas"></script>
         <script src="orb_menu.js?v=20260904_01"></script>
         <script>
             function switchTab(tabId) {

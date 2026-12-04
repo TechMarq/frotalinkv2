@@ -101,18 +101,33 @@ window.openFuelModal = (id = null) => {
         state.editingId = id;
         if (title) title.innerText = id ? 'Editar Abastecimento' : 'Novo Abastecimento';
 
+        if (typeof window.clearFuelAutocomplete === 'function') {
+            window.clearFuelAutocomplete('veiculo', true);
+            window.clearFuelAutocomplete('motorista', true);
+            window.clearFuelAutocomplete('posto', true);
+        }
+
         if (id) {
             const f = state.fuelingRecords.find(r => r.id === id);
             if (f) {
-                if (document.getElementById('fuel_veiculo')) document.getElementById('fuel_veiculo').value = f.veiculo_id;
+                if (typeof window.setFuelAutocompleteById === 'function') {
+                    window.setFuelAutocompleteById('veiculo', f.veiculo_id);
+                    window.setFuelAutocompleteById('motorista', f.motorista_id || '');
+                    window.setFuelAutocompleteById('posto', f.posto_id || '');
+                } else {
+                    if (document.getElementById('fuel_veiculo')) document.getElementById('fuel_veiculo').value = f.veiculo_id;
+                    if (document.getElementById('fuel_motorista')) document.getElementById('fuel_motorista').value = f.motorista_id || '';
+                    if (document.getElementById('fuel_posto')) document.getElementById('fuel_posto').value = f.posto_id || '';
+                }
                 if (document.getElementById('fuel_data')) document.getElementById('fuel_data').value = f.data;
                 if (document.getElementById('fuel_horario')) document.getElementById('fuel_horario').value = f.horario || '';
-                if (document.getElementById('fuel_motorista')) document.getElementById('fuel_motorista').value = f.motorista_id || '';
                 if (document.getElementById('fuel_km')) document.getElementById('fuel_km').value = f.km_atual;
-                if (document.getElementById('fuel_litros')) document.getElementById('fuel_litros').value = f.litros;
+                if (document.getElementById('fuel_litros')) {
+                    const rawLitros = (f.litros !== null && f.litros !== undefined && f.litros !== '') ? String(f.litros).replace('.', ',') : '';
+                    document.getElementById('fuel_litros').value = rawLitros;
+                }
                 if (document.getElementById('fuel_total')) document.getElementById('fuel_total').value = f.valor_total;
                 if (document.getElementById('fuel_unitario')) document.getElementById('fuel_unitario').value = f.valor_unitario;
-                if (document.getElementById('fuel_posto')) document.getElementById('fuel_posto').value = f.posto_id || '';
                 if (document.getElementById('fuel_posto_categoria')) document.getElementById('fuel_posto_categoria').value = f.categoria_id || '';
                 if (document.getElementById('fuel_combustivel')) document.getElementById('fuel_combustivel').value = f.tipo_combustivel || '';
                 if (document.getElementById('fuel_obs')) document.getElementById('fuel_obs').value = f.observacoes || '';
@@ -126,6 +141,15 @@ window.openFuelModal = (id = null) => {
 
         modal.classList.add('active');
         if (window.handleFuelVehicleChange) window.handleFuelVehicleChange();
+        if (window.lucide) lucide.createIcons();
+
+        setTimeout(() => {
+            const firstField = document.getElementById('fuel_veiculo_search');
+            if (firstField) {
+                firstField.focus();
+                if (id && firstField.value) firstField.select();
+            }
+        }, 60);
 
     } catch (err) {
         console.error('Falha ao abrir modal:', err);
@@ -439,6 +463,35 @@ window.fetchAbastecimentosRange = async (startDate, endDate) => {
         return allRecords;
     } catch (e) {
         console.error("❌ Erro ao buscar abastecimentos por período:", e);
+        return [];
+    }
+};
+
+window.fetchAbastecimentosByImport = async (importId) => {
+    if (!supabaseClient || !importId) return [];
+    try {
+        let allRecords = [];
+        const BATCH_SIZE = 1000;
+        const MAX_REGISTROS = 5000;
+
+        for (let offset = 0; offset < MAX_REGISTROS; offset += BATCH_SIZE) {
+            const { data, error } = await supabaseClient
+                .from('view_abastecimentos_completo')
+                .select('*')
+                .eq('importacao_id', importId)
+                .order('data', { ascending: false })
+                .range(offset, offset + BATCH_SIZE - 1);
+
+            if (error) throw error;
+            if (!data || data.length === 0) break;
+
+            allRecords = allRecords.concat(data);
+            if (data.length < BATCH_SIZE) break;
+        }
+
+        return allRecords;
+    } catch (e) {
+        console.error("❌ Erro ao buscar abastecimentos da importação:", e);
         return [];
     }
 };
@@ -1381,21 +1434,101 @@ window.renderImportsTable = () => {
     if (window.lucide) lucide.createIcons();
 };
 
-window.viewImportRecords = (importId) => {
-    // Limpar filtros e busca para mostrar apenas o lote
-    state.fuelFilters = { categoria: '', posto: '', veiculo: '', combustivel: '', importacao_id: importId };
+window.renderImportFilterBanner = () => {
+    const banner = document.getElementById('importFilterBanner');
+    if (!banner) return;
+
+    const impId = state.fuelFilters?.importacao_id;
+    if (!impId) {
+        banner.style.display = 'none';
+        banner.innerHTML = '';
+        return;
+    }
+
+    const imp = (state.imports || []).find(i => i.id === impId);
+    const displayId = imp?.display_id || 'Importação';
+    const fileName = imp?.nome_arquivo ? ` (${imp.nome_arquivo})` : '';
+    const count = (state.fuelingRecords || []).filter(r => r.importacao_id === impId).length;
+
+    banner.innerHTML = `
+        <div class="import-filter-tag">
+            <i data-lucide="file-spreadsheet" style="width: 16px; height: 16px; color: #6366f1;"></i>
+            <span>Lote: <strong>${displayId}</strong>${fileName} — <b>${count}</b> registro(s)</span>
+        </div>
+        <button type="button" class="btn-clear-import-filter" onclick="clearImportFilter()">
+            <i data-lucide="x" style="width: 13px; height: 13px;"></i> Limpar Lote
+        </button>
+    `;
+    banner.style.display = 'flex';
+    if (window.lucide) lucide.createIcons();
+};
+
+window.clearImportFilter = async () => {
+    state.fuelFilters.importacao_id = '';
+    const periodEl = document.getElementById('fuel_filter_periodo');
+    if (periodEl) periodEl.value = 'current_month';
+
+    if (typeof window.populateDropdowns === 'function') {
+        populateDropdowns();
+    }
+    renderImportFilterBanner();
+    await handlePeriodChange('current_month');
+};
+
+window.viewImportRecords = async (importId) => {
+    state.fuelFilters = {
+        categoria: '',
+        posto: '',
+        veiculo: '',
+        motorista: '',
+        combustivel: '',
+        importacao_id: importId,
+        periodo: 'all',
+        data_inicio: null,
+        data_fim: null
+    };
+    state.activeAlertFilter = null;
 
     const searchInput = document.getElementById('fuelSearch');
     if (searchInput) searchInput.value = '';
 
-    ['categoria', 'posto', 'veiculo', 'combustivel'].forEach(id => {
+    ['categoria', 'posto', 'veiculo', 'motorista', 'combustivel'].forEach(id => {
         const el = document.getElementById('fuel_filter_' + id);
         if (el) el.value = '';
     });
 
+    const customRange = document.getElementById('custom_date_range');
+    if (customRange) customRange.style.display = 'none';
+    const specMonthRange = document.getElementById('specific_month_range');
+    if (specMonthRange) specMonthRange.style.display = 'none';
+    const specMonthInput = document.getElementById('fuel_filter_month');
+    if (specMonthInput) specMonthInput.value = '';
+
+    const periodEl = document.getElementById('fuel_filter_periodo');
+    if (periodEl) periodEl.value = 'all';
+
+    if (supabaseClient) {
+        if (typeof window.showLoader === 'function') window.showLoader();
+        try {
+            const fetched = await fetchAbastecimentosByImport(importId);
+            if (fetched) {
+                state.fuelingRecords = fetched;
+            }
+        } catch (err) {
+            console.error('Erro ao buscar registros da importação:', err);
+        } finally {
+            if (typeof window.hideLoader === 'function') window.hideLoader();
+        }
+    }
+
     state.currentPage = 1;
     switchMainTab('fuel');
-    showToast('Mostrando registros da importação selecionada', 'info');
+    handleIntelligentFilter('importacao');
+    renderImportFilterBanner();
+
+    const imp = (state.imports || []).find(i => i.id === importId);
+    const totalBatch = (state.fuelingRecords || []).filter(r => r.importacao_id === importId).length;
+    showToast(`Mostrando ${totalBatch} registro(s) do lote ${imp?.display_id || 'selecionado'}`, 'info');
 };
 
 
@@ -1611,9 +1744,13 @@ async function loadInitialData(options = {}) {
 
         let allAbastecimentos = [];
         if (preserveState && snapshot) {
-            const fetchStart = snapshot.filters.periodo === 'all' ? null : snapshot.filters.data_inicio;
-            const fetchEnd = snapshot.filters.periodo === 'all' ? null : snapshot.filters.data_fim;
-            allAbastecimentos = await fetchAbastecimentosRange(fetchStart, fetchEnd);
+            if (snapshot.filters?.importacao_id) {
+                allAbastecimentos = await fetchAbastecimentosByImport(snapshot.filters.importacao_id);
+            } else {
+                const fetchStart = snapshot.filters.periodo === 'all' ? null : snapshot.filters.data_inicio;
+                const fetchEnd = snapshot.filters.periodo === 'all' ? null : snapshot.filters.data_fim;
+                allAbastecimentos = await fetchAbastecimentosRange(fetchStart, fetchEnd);
+            }
         } else {
             // Busca em lotes para superar o limite padrão de 1000 linhas do PostgREST (max_rows do servidor)
             // Cada lote usa .range() para paginar e combinamos client-side
@@ -1742,15 +1879,12 @@ function populateDropdowns() {
     };
 
     const vSelects = [
-        document.getElementById('fuel_veiculo'),
         document.getElementById('dash_filter_veiculo')
     ];
     const dSelects = [
-        document.getElementById('fuel_motorista'),
         document.getElementById('dash_filter_motorista')
     ];
     const sFuelSelects = [
-        document.getElementById('fuel_posto'),
         document.getElementById('dash_filter_posto')
     ];
     const catSelect = document.getElementById('fuel_posto_categoria');
@@ -1877,9 +2011,328 @@ window.handleFuelPostoChange = () => {
     }
 };
 
+// --- Autocomplete Unificado do Modal (#modalFuel) ---
+const fuelAcState = {
+    veiculo: { activeIdx: -1, items: [] },
+    motorista: { activeIdx: -1, items: [] },
+    posto: { activeIdx: -1, items: [] }
+};
+
+function normAcText(val) {
+    return String(val || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
+
+const FUEL_AC_CONFIG = {
+    veiculo: {
+        hiddenId: 'fuel_veiculo',
+        searchId: 'fuel_veiculo_search',
+        clearId: 'btn_clear_fuel_veiculo',
+        resultsId: 'fuel_veiculo_results',
+        getItems: () => [...(state.vehicles || [])].sort((a, b) => (a.placa || '').localeCompare(b.placa || '')),
+        getLabel: (v) => {
+            const extra = `${v.marca || ''} ${v.modelo || ''}`.replace(/\s+/g, ' ').trim();
+            return extra ? `${v.placa} - ${extra}` : (v.placa || '');
+        },
+        matches: (v, q) => {
+            const label = normAcText(`${v.placa || ''} ${v.marca || ''} ${v.modelo || ''}`);
+            const qFlat = q.replace(/[^a-z0-9]/g, '');
+            const placaFlat = normAcText(v.placa).replace(/[^a-z0-9]/g, '');
+            return label.includes(q) || (qFlat && placaFlat.includes(qFlat));
+        },
+        renderItem: (v) => {
+            const safePlaca = String(v.placa || '').replace(/</g, '&lt;');
+            const safeExtra = `${v.marca || ''} ${v.modelo || ''}`.replace(/\s+/g, ' ').trim().replace(/</g, '&lt;');
+            return `<span class="fuel-ac-badge">${safePlaca}</span>
+                    <span class="fuel-ac-main">${safeExtra || 'Sem modelo'}</span>
+                    ${v.classificacao ? `<span class="fuel-ac-sub">${String(v.classificacao).replace(/</g, '&lt;')}</span>` : ''}`;
+        },
+        onSelect: () => {
+            if (typeof window.handleFuelVehicleChange === 'function') window.handleFuelVehicleChange();
+        }
+    },
+    motorista: {
+        hiddenId: 'fuel_motorista',
+        searchId: 'fuel_motorista_search',
+        clearId: 'btn_clear_fuel_motorista',
+        resultsId: 'fuel_motorista_results',
+        getItems: () => [...(state.drivers || [])].sort((a, b) => (a.nome_completo || '').localeCompare(b.nome_completo || '')),
+        getLabel: (d) => d.nome_completo || '',
+        matches: (d, q) => normAcText(d.nome_completo).includes(q),
+        renderItem: (d) => `<span class="fuel-ac-main">${String(d.nome_completo || '').replace(/</g, '&lt;')}</span>`,
+        onSelect: null
+    },
+    posto: {
+        hiddenId: 'fuel_posto',
+        searchId: 'fuel_posto_search',
+        clearId: 'btn_clear_fuel_posto',
+        resultsId: 'fuel_posto_results',
+        getItems: () => [...(state.posts || [])].sort((a, b) => (a.nome || '').localeCompare(b.nome || '')),
+        getLabel: (p) => p.nome || '',
+        matches: (p, q) => normAcText(`${p.nome || ''} ${p.cidade || ''} ${p.estado || ''}`).includes(q),
+        renderItem: (p) => {
+            const loc = [p.cidade, p.estado].filter(Boolean).join(' - ');
+            return `<span class="fuel-ac-main">${String(p.nome || '').replace(/</g, '&lt;')}</span>
+                    ${loc ? `<span class="fuel-ac-sub">${String(loc).replace(/</g, '&lt;')}</span>` : ''}`;
+        },
+        onSelect: () => {
+            if (typeof window.handleFuelPostoChange === 'function') window.handleFuelPostoChange();
+        }
+    }
+};
+
+function updateFuelAcActiveHighlight(type) {
+    const cfg = FUEL_AC_CONFIG[type];
+    const resultsDiv = document.getElementById(cfg.resultsId);
+    if (!resultsDiv) return;
+    const rows = resultsDiv.querySelectorAll('.fuel-ac-item');
+    const idx = fuelAcState[type].activeIdx;
+    rows.forEach((row, i) => {
+        row.classList.toggle('fuel-ac-active', i === idx);
+        if (i === idx && typeof row.scrollIntoView === 'function') {
+            row.scrollIntoView({ block: 'nearest' });
+        }
+    });
+}
+
+window.searchFuelAutocomplete = (type, query) => {
+    const cfg = FUEL_AC_CONFIG[type];
+    if (!cfg) return;
+    const hiddenEl = document.getElementById(cfg.hiddenId);
+    const clearBtn = document.getElementById(cfg.clearId);
+    const resultsDiv = document.getElementById(cfg.resultsId);
+    if (!resultsDiv) return;
+
+    const rawQ = String(query || '').trim();
+    const q = normAcText(rawQ);
+    const allItems = cfg.getItems();
+
+    if (hiddenEl && hiddenEl.value) {
+        const current = allItems.find(it => String(it.id) === String(hiddenEl.value));
+        if (!current || normAcText(cfg.getLabel(current)) !== q) {
+            hiddenEl.value = '';
+            if (cfg.onSelect) cfg.onSelect();
+        }
+    }
+
+    if (clearBtn) {
+        clearBtn.style.display = (rawQ.length > 0 || (hiddenEl && hiddenEl.value)) ? 'inline-flex' : 'none';
+    }
+
+    const filtered = (q ? allItems.filter(it => cfg.matches(it, q)) : allItems).slice(0, 40);
+    fuelAcState[type].items = filtered;
+    fuelAcState[type].activeIdx = filtered.length > 0 ? 0 : -1;
+
+    if (filtered.length === 0) {
+        const safeQ = rawQ.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        resultsDiv.innerHTML = `<div style="padding: 0.7rem 0.85rem; font-size: 0.78rem; color: var(--text-muted); font-weight: 600;">Nenhum cadastro encontrado para "${safeQ}"</div>`;
+    } else {
+        resultsDiv.innerHTML = filtered.map((it, i) => `
+            <div class="fuel-ac-item ${i === 0 ? 'fuel-ac-active' : ''}" data-ac-idx="${i}"
+                onmousedown="event.preventDefault(); selectFuelAutocomplete('${type}', '${it.id}')">
+                ${cfg.renderItem(it)}
+            </div>
+        `).join('');
+    }
+    resultsDiv.style.display = 'block';
+};
+
+window.selectFuelAutocomplete = (type, id) => {
+    const cfg = FUEL_AC_CONFIG[type];
+    if (!cfg) return;
+    const allItems = cfg.getItems();
+    const item = allItems.find(it => String(it.id) === String(id));
+    const hiddenEl = document.getElementById(cfg.hiddenId);
+    const searchEl = document.getElementById(cfg.searchId);
+    const clearBtn = document.getElementById(cfg.clearId);
+    const resultsDiv = document.getElementById(cfg.resultsId);
+
+    if (!item) return;
+    if (hiddenEl) hiddenEl.value = item.id;
+    if (searchEl) searchEl.value = cfg.getLabel(item);
+    if (clearBtn) clearBtn.style.display = 'inline-flex';
+    if (resultsDiv) resultsDiv.style.display = 'none';
+    fuelAcState[type].activeIdx = -1;
+    if (cfg.onSelect) cfg.onSelect();
+};
+
+window.setFuelAutocompleteById = (type, id) => {
+    const cfg = FUEL_AC_CONFIG[type];
+    if (!cfg) return;
+    const hiddenEl = document.getElementById(cfg.hiddenId);
+    const searchEl = document.getElementById(cfg.searchId);
+    const clearBtn = document.getElementById(cfg.clearId);
+    if (!id) {
+        window.clearFuelAutocomplete(type, true);
+        return;
+    }
+    const item = cfg.getItems().find(it => String(it.id) === String(id));
+    if (hiddenEl) hiddenEl.value = id;
+    if (searchEl) searchEl.value = item ? cfg.getLabel(item) : '';
+    if (clearBtn) clearBtn.style.display = (searchEl && searchEl.value) ? 'inline-flex' : 'none';
+};
+
+window.clearFuelAutocomplete = (type, silent = false) => {
+    const cfg = FUEL_AC_CONFIG[type];
+    if (!cfg) return;
+    const hiddenEl = document.getElementById(cfg.hiddenId);
+    const searchEl = document.getElementById(cfg.searchId);
+    const clearBtn = document.getElementById(cfg.clearId);
+    const resultsDiv = document.getElementById(cfg.resultsId);
+
+    const hadVal = hiddenEl && hiddenEl.value;
+    if (hiddenEl) hiddenEl.value = '';
+    if (searchEl) searchEl.value = '';
+    if (clearBtn) clearBtn.style.display = 'none';
+    if (resultsDiv) resultsDiv.style.display = 'none';
+    fuelAcState[type].activeIdx = -1;
+    if (hadVal && cfg.onSelect) cfg.onSelect();
+    if (!silent && searchEl) searchEl.focus();
+};
+
+window.closeAllFuelAutocompletes = () => {
+    let closed = false;
+    Object.values(FUEL_AC_CONFIG).forEach(cfg => {
+        const res = document.getElementById(cfg.resultsId);
+        if (res && res.style.display === 'block') {
+            res.style.display = 'none';
+            closed = true;
+        }
+    });
+    return closed;
+};
+
+window.handleFuelAutocompleteKeydown = (e, type) => {
+    if (e.ctrlKey && (e.key === 'Enter' || e.key === 's' || e.key === 'S')) return;
+    const cfg = FUEL_AC_CONFIG[type];
+    const resultsDiv = document.getElementById(cfg.resultsId);
+    const isOpen = resultsDiv && resultsDiv.style.display === 'block';
+    const items = fuelAcState[type].items || [];
+
+    if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (!isOpen) {
+            window.searchFuelAutocomplete(type, e.target.value);
+            return;
+        }
+        if (items.length > 0) {
+            fuelAcState[type].activeIdx = (fuelAcState[type].activeIdx + 1) % items.length;
+            updateFuelAcActiveHighlight(type);
+        }
+        return;
+    }
+
+    if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!isOpen) {
+            window.searchFuelAutocomplete(type, e.target.value);
+            return;
+        }
+        if (items.length > 0) {
+            fuelAcState[type].activeIdx = (fuelAcState[type].activeIdx - 1 + items.length) % items.length;
+            updateFuelAcActiveHighlight(type);
+        }
+        return;
+    }
+
+    if (e.key === 'Enter') {
+        if (isOpen && items.length > 0) {
+            e.preventDefault();
+            const pickIdx = fuelAcState[type].activeIdx >= 0 ? fuelAcState[type].activeIdx : 0;
+            if (items[pickIdx]) window.selectFuelAutocomplete(type, items[pickIdx].id);
+        }
+        return;
+    }
+
+    if (e.key === 'Tab') {
+        const hiddenEl = document.getElementById(cfg.hiddenId);
+        if (isOpen && (!hiddenEl || !hiddenEl.value) && String(e.target.value || '').trim() && items.length > 0) {
+            const pickIdx = fuelAcState[type].activeIdx >= 0 ? fuelAcState[type].activeIdx : 0;
+            if (items[pickIdx]) window.selectFuelAutocomplete(type, items[pickIdx].id);
+        } else if (resultsDiv) {
+            resultsDiv.style.display = 'none';
+        }
+        return;
+    }
+
+    if (e.key === 'Escape' && isOpen) {
+        resultsDiv.style.display = 'none';
+        e.stopPropagation();
+    }
+};
+
+// --- Máscaras e Validação de Horário (HH:MM / HH:MM:SS) e Quantidade (3 casas) ---
+window.maskFuelTimeInput = (input) => {
+    if (!input) return;
+    let raw = String(input.value || '').replace(/[^0-9:]/g, '');
+    if (!raw.includes(':')) {
+        const d = raw.replace(/\D/g, '').slice(0, 6);
+        if (d.length <= 2) raw = d;
+        else if (d.length <= 4) raw = `${d.slice(0, 2)}:${d.slice(2)}`;
+        else raw = `${d.slice(0, 2)}:${d.slice(2, 4)}:${d.slice(4)}`;
+    } else {
+        const parts = raw.split(':').slice(0, 3).map(p => p.slice(0, 2));
+        raw = parts.join(':');
+    }
+    input.value = raw.slice(0, 8);
+};
+
+function formatFuelTimeValue(val) {
+    const clean = String(val || '').trim();
+    if (!clean) return '';
+    if (!clean.includes(':')) {
+        const d = clean.replace(/\D/g, '').slice(0, 6);
+        if (d.length === 4) return `${d.slice(0, 2)}:${d.slice(2)}`;
+        if (d.length === 6) return `${d.slice(0, 2)}:${d.slice(2, 4)}:${d.slice(4)}`;
+        return clean;
+    }
+    const parts = clean.split(':').filter((p, idx) => idx < 3);
+    if (parts.length < 2) return clean;
+    const h = parts[0].padStart(2, '0');
+    const m = parts[1].padStart(2, '0');
+    if (parts.length === 3 && parts[2] !== '') {
+        return `${h}:${m}:${parts[2].padStart(2, '0')}`;
+    }
+    return `${h}:${m}`;
+}
+
+window.normalizeFuelTimeOnBlur = (input) => {
+    if (!input) return;
+    input.value = formatFuelTimeValue(input.value);
+};
+
+function isValidFuelTime(val) {
+    return /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(String(val || '').trim());
+}
+window.isValidFuelTime = isValidFuelTime;
+window.formatFuelTimeValue = formatFuelTimeValue;
+
+window.sanitizeFuelDecimalInput = (input, maxDecimals = 3) => {
+    if (!input) return;
+    let raw = String(input.value || '').replace(/[^0-9.,]/g, '');
+    const sepMatch = raw.match(/[.,]/);
+    if (sepMatch) {
+        const sepIdx = sepMatch.index;
+        const sep = sepMatch[0];
+        const intPart = raw.slice(0, sepIdx).replace(/[.,]/g, '');
+        const decPart = raw.slice(sepIdx + 1).replace(/[.,]/g, '').slice(0, maxDecimals);
+        raw = `${intPart || '0'}${sep}${decPart}`;
+    }
+    input.value = raw;
+};
+
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.fuel-ac-group')) {
+        window.closeAllFuelAutocompletes();
+    }
+});
+
 window.calculateFuelPrices = () => {
-    const litros = parseFloat(document.getElementById('fuel_litros').value) || 0;
-    const total = parseFloat(document.getElementById('fuel_total').value) || 0;
+    const litros = cleanNumber(document.getElementById('fuel_litros')?.value);
+    const total = cleanNumber(document.getElementById('fuel_total')?.value);
     const unitarioInput = document.getElementById('fuel_unitario');
 
     if (litros > 0 && total > 0) {
@@ -1893,8 +2346,8 @@ window.calculateFuelPrices = () => {
 
 window.calculateFuelMedia = () => {
     const vId = document.getElementById('fuel_veiculo').value;
-    const currentKm = parseFloat(document.getElementById('fuel_km').value) || 0;
-    const litros = parseFloat(document.getElementById('fuel_litros').value) || 0;
+    const currentKm = cleanNumber(document.getElementById('fuel_km')?.value);
+    const litros = cleanNumber(document.getElementById('fuel_litros')?.value);
     const fuelType = document.getElementById('fuel_combustivel')?.value || '';
     const mediaInput = document.getElementById('fuel_media');
     const mediaLabel = document.getElementById('fuel_media_label');
@@ -2014,13 +2467,11 @@ window.handleIntelligentFilter = (origin) => {
     const ff = state.fuelFilters;
     console.log('Filtro inteligente acionado:', { origin, filters: ff });
 
-    // Limpar filtro de importação ao interagir com outros filtros manuais
-    if (origin !== 'importacao') {
-        state.fuelFilters.importacao_id = '';
-    }
-
     // 2. Dynamic Update of other dropdowns based on active filters (Cross-filtering)
-    const baseRecords = state.fuelingRecords;
+    // Mantém o lote ativo quando o usuário usa os demais filtros da barra.
+    const baseRecords = ff.importacao_id
+        ? state.fuelingRecords.filter(r => r.importacao_id === ff.importacao_id)
+        : state.fuelingRecords;
 
     // --- Atualizar Categorias (se a origem não foi categoria) ---
     if (origin !== 'categoria') {
@@ -2172,6 +2623,7 @@ window.clearFuelFilters = () => {
     if (specMonthInput) specMonthInput.value = '';
 
     handlePeriodChange('current_month');
+    if (typeof renderImportFilterBanner === 'function') renderImportFilterBanner();
 
     // Repopulate dropdowns to full lists
     const postoSel = document.getElementById('fuel_filter_posto');
@@ -2223,6 +2675,8 @@ function getMonthDateRange(monthVal) {
 }
 
 window.handlePeriodChange = async (period) => {
+    state.fuelFilters.importacao_id = '';
+    if (typeof renderImportFilterBanner === 'function') renderImportFilterBanner();
     state.fuelFilters.periodo = period;
     const customRange = document.getElementById('custom_date_range');
     const specMonthRange = document.getElementById('specific_month_range');
@@ -2298,6 +2752,8 @@ window.handlePeriodChange = async (period) => {
 };
 
 window.handleSpecificMonthChange = async (monthVal) => {
+    state.fuelFilters.importacao_id = '';
+    if (typeof renderImportFilterBanner === 'function') renderImportFilterBanner();
     const range = getMonthDateRange(monthVal);
     if (!range) return;
 
@@ -2323,6 +2779,8 @@ window.handleSpecificMonthChange = async (monthVal) => {
 };
 
 window.handleDateChange = async () => {
+    state.fuelFilters.importacao_id = '';
+    if (typeof renderImportFilterBanner === 'function') renderImportFilterBanner();
     const startStr = document.getElementById('fuel_filter_start')?.value || null;
     const endStr = document.getElementById('fuel_filter_end')?.value || null;
 
@@ -2409,6 +2867,7 @@ function getAlterationText(log, userMap) {
 }
 
 function renderFuelTable() {
+    if (typeof renderImportFilterBanner === 'function') renderImportFilterBanner();
     const tbody = document.getElementById('fuelList');
     if (!tbody) return;
 
@@ -2505,6 +2964,8 @@ function renderFuelTable() {
     // Reset bulk selection UI on render
     const selectAllCb = document.getElementById('selectAllFuel');
     if (selectAllCb) selectAllCb.checked = false;
+    const bulkBar = document.getElementById('bulkSelectionBar');
+    if (bulkBar) bulkBar.style.display = 'none';
     const btnBulk = document.getElementById('btnBulkDelete');
     if (btnBulk) btnBulk.style.display = 'none';
 
@@ -2535,11 +2996,16 @@ function renderFuelTable() {
         const unitVal = parseFloat(f.valor_unitario) || (f.litros > 0 ? (parseFloat(f.valor_total) / parseFloat(f.litros)) : 0);
 
         const recordAlerts = activeAlerts.filter(a => a.id === f.id);
+        const dupAlert = recordAlerts.find(a => a.title.includes('Duplicado'));
+        const dupTooltip = dupAlert ? String(dupAlert.desc || dupAlert.title).replace(/"/g, '&quot;') : '';
         let alertIconHtml = '';
         if (recordAlerts.length > 0) {
             let severityColor = '#3b82f6';
             let iconName = 'info';
-            let tooltipText = recordAlerts.map(a => a.title.replace(/[^\w\s\(\)\[\]\u00C0-\u00FF]/g, '').trim()).join(', ');
+            let tooltipText = recordAlerts
+                .map(a => a.desc || a.title.replace(/[^\w\s\(\)\[\]\u00C0-\u00FF]/g, '').trim())
+                .join(' | ')
+                .replace(/"/g, '&quot;');
 
             if (recordAlerts.some(a => a.type === 'danger')) {
                 severityColor = '#ef4444';
@@ -2583,8 +3049,13 @@ function renderFuelTable() {
         const diffText = kmDiff !== null ? (kmDiff >= 0 ? `+${kmDiff.toLocaleString('pt-BR')} km` : `${kmDiff.toLocaleString('pt-BR')} km`) : '1º reg';
         const diffClass = kmDiff !== null && kmDiff < 0 ? 'mob-diff-neg' : 'mob-diff-pos';
 
+        const rowClasses = [
+            dupAlert ? 'row-duplicate-alert' : '',
+            state.highlightId === f.id && state.highlightField === 'duplicado' ? 'highlight-alert' : ''
+        ].filter(Boolean).join(' ');
+
         return `
-            <tr data-record-id="${f.id}">
+            <tr data-record-id="${f.id}"${rowClasses ? ` class="${rowClasses}"` : ''}>
                 <!-- COLUNAS DESKTOP (MANTIDAS 100% INTACTAS) -->
                 <td class="desktop-cell" style="text-align: center;">
                     <input type="checkbox" class="fuel-checkbox" value="${f.id}" onchange="updateSelectedUI()">
@@ -2596,6 +3067,7 @@ function renderFuelTable() {
                         ${alterationIconHtml}
                     </div>
                     <div style="font-size: 0.75rem; color: var(--text-muted);">${formatTime24h(f.data, f.horario)}</div>
+                    ${dupAlert ? `<div><span class="dup-row-badge" title="${dupTooltip}">DUPLICADO</span></div>` : ''}
                 </td>
                 <td class="desktop-cell" data-label="Veículo / Cat." data-column="veiculo">
                     <div style="font-weight: 700; cursor: pointer; color: var(--primary-light); text-decoration: underline; text-underline-offset: 2px;" onclick="filterByPlate('${f.veiculo_placa || ''}')" title="Filtrar este veículo">
@@ -2608,14 +3080,14 @@ function renderFuelTable() {
                     </div>
                     <span class="type-badge" style="background: rgba(99, 102, 241, 0.1); color: var(--primary); font-size: 0.65rem; border: none; margin-top: 4px;">${f.veiculo_classificacao || '---'}</span>
                 </td>
-                <td class="desktop-cell" data-label="KM Atual" data-column="km" class="${state.highlightId === f.id && state.highlightField === 'km' ? 'highlight-alert' : ''}">${f.km_atual.toLocaleString('pt-BR')} km</td>
+                <td class="desktop-cell ${state.highlightId === f.id && state.highlightField === 'km' ? 'highlight-alert' : ''}" data-label="KM Atual" data-column="km">${f.km_atual.toLocaleString('pt-BR')} km</td>
                 <td class="desktop-cell" data-label="KM Rodado" data-column="rodado" style="font-weight: 600; color: ${previousRecord && (f.km_atual - previousRecord.km_atual) < 0 ? '#ef4444' : 'inherit'};">
                     ${previousRecord ? (f.km_atual - previousRecord.km_atual).toLocaleString('pt-BR') + ' km' : '---'}
                 </td>
                 <td class="desktop-cell" data-label="Quantidade" data-column="litros">${f.litros.toLocaleString('pt-BR')} ${getFuelUnit(f.tipo_combustivel)}</td>
                 <td class="desktop-cell" data-label="Combustível" data-column="combustivel"><div style="font-size: 0.8rem; font-weight: 600;">${f.tipo_combustivel || '---'}</div></td>
-                <td class="desktop-cell" data-label="Média" data-column="media" style="color: ${mediaColor}; font-weight: 700;" class="${state.highlightId === f.id && state.highlightField === 'media' ? 'highlight-alert' : ''}">${avg}</td>
-                <td class="desktop-cell" data-label="Valor Total" data-column="valor" style="font-weight: 600;" class="${state.highlightId === f.id && state.highlightField === 'valor' ? 'highlight-alert' : ''}">
+                <td class="desktop-cell ${state.highlightId === f.id && state.highlightField === 'media' ? 'highlight-alert' : ''}" data-label="Média" data-column="media" style="color: ${mediaColor}; font-weight: 700;">${avg}</td>
+                <td class="desktop-cell ${state.highlightId === f.id && state.highlightField === 'valor' ? 'highlight-alert' : ''}" data-label="Valor Total" data-column="valor" style="font-weight: 600;">
                     <div>${f.valor_total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</div>
                     <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 4px; font-weight: normal;">
                         ${unitVal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 3 })} / ${getFuelUnit(f.tipo_combustivel)}
@@ -2680,11 +3152,16 @@ function renderFuelTable() {
                 const unitVal = parseFloat(f.valor_unitario) || (f.litros > 0 ? (parseFloat(f.valor_total) / parseFloat(f.litros)) : 0);
 
                 const recordAlerts = activeAlerts.filter(a => a.id === f.id);
+                const dupAlert = recordAlerts.find(a => a.title.includes('Duplicado'));
+                const dupTooltip = dupAlert ? String(dupAlert.desc || dupAlert.title).replace(/"/g, '&quot;') : '';
                 let alertIconHtml = '';
                 if (recordAlerts.length > 0) {
                     let severityColor = '#3b82f6';
                     let iconName = 'info';
-                    let tooltipText = recordAlerts.map(a => a.title.replace(/[^\w\s\(\)\[\]\u00C0-\u00FF]/g, '').trim()).join(', ');
+                    let tooltipText = recordAlerts
+                        .map(a => a.desc || a.title.replace(/[^\w\s\(\)\[\]\u00C0-\u00FF]/g, '').trim())
+                        .join(' | ')
+                        .replace(/"/g, '&quot;');
                     if (recordAlerts.some(a => a.type === 'danger')) {
                         severityColor = '#ef4444';
                         iconName = 'alert-triangle';
@@ -2725,13 +3202,20 @@ function renderFuelTable() {
                 const diffText = kmDiff !== null ? (kmDiff >= 0 ? `+${kmDiff.toLocaleString('pt-BR')} km` : `${kmDiff.toLocaleString('pt-BR')} km`) : '1º reg';
                 const diffClass = kmDiff !== null && kmDiff < 0 ? 'mob-diff-neg' : 'mob-diff-pos';
 
+                const mobClasses = [
+                    'mob-card',
+                    dupAlert ? 'mob-card-duplicate-alert' : '',
+                    state.highlightId === f.id && state.highlightField === 'duplicado' ? 'highlight-alert' : ''
+                ].filter(Boolean).join(' ');
+
                 return `
-                    <div class="mob-card">
+                    <div class="${mobClasses}">
                         <div class="mob-card-head">
                             <div class="mob-card-plate-col">
                                 <div class="mob-plate-row">
                                     <span class="mob-plate" onclick="filterByPlate('${f.veiculo_placa || ''}')" title="Filtrar veículo">${f.veiculo_placa || 'SEM PLACA'}</span>
                                     <span class="mob-cat-badge">${f.veiculo_classificacao || 'FROTA'}</span>
+                                    ${dupAlert ? `<span class="dup-row-badge" title="${dupTooltip}">DUPLICADO</span>` : ''}
                                     ${alertIconHtml}
                                     ${alterationIconHtml}
                                 </div>
@@ -2878,11 +3362,14 @@ function setupFormListeners() {
                 motivoAlteracao = motivo.trim();
             }
 
+            const horarioEl = document.getElementById('fuel_horario');
+            if (horarioEl) window.normalizeFuelTimeOnBlur(horarioEl);
+
             const data = {
                 id: isEditing ? state.editingId : crypto.randomUUID ? crypto.randomUUID() : generateUUID(),
                 veiculo_id: document.getElementById('fuel_veiculo').value,
                 data: document.getElementById('fuel_data').value,
-                horario: document.getElementById('fuel_horario').value,
+                horario: document.getElementById('fuel_horario').value.trim(),
                 motorista_id: document.getElementById('fuel_motorista').value || null,
                 km_atual: cleanNumber(document.getElementById('fuel_km').value),
                 litros: cleanNumber(document.getElementById('fuel_litros').value),
@@ -2897,13 +3384,13 @@ function setupFormListeners() {
                 importacao_id: existing ? existing.importacao_id : null
             };
 
-            // Validação manual extra
+            // Validação manual extra (incluindo campos de busca existentes e horário/quantidade)
             const requiredFields = [
-                { id: 'fuel_veiculo', label: 'Veículo' },
+                { id: 'fuel_veiculo', focusId: 'fuel_veiculo_search', label: 'Veículo (selecione uma opção da lista)' },
                 { id: 'fuel_data', label: 'Data' },
                 { id: 'fuel_horario', label: 'Horário' },
-                { id: 'fuel_motorista', label: 'Motorista' },
-                { id: 'fuel_posto', label: 'Posto' },
+                { id: 'fuel_motorista', focusId: 'fuel_motorista_search', label: 'Condutor (selecione uma opção da lista)' },
+                { id: 'fuel_posto', focusId: 'fuel_posto_search', label: 'Posto (selecione uma opção da lista)' },
                 { id: 'fuel_cidade_posto', label: 'Cidade do Posto' },
                 { id: 'fuel_estado_posto', label: 'Estado (UF)' },
                 { id: 'fuel_posto_categoria', label: 'Categoria do Posto' },
@@ -2914,12 +3401,25 @@ function setupFormListeners() {
             ];
 
             for (const field of requiredFields) {
-                const val = document.getElementById(field.id).value;
-                if (!val || val.trim() === '') {
+                const val = document.getElementById(field.id)?.value;
+                if (!val || String(val).trim() === '') {
                     showToast(`O campo "${field.label}" é obrigatório.`, 'error');
-                    document.getElementById(field.id).focus();
+                    const focusEl = document.getElementById(field.focusId || field.id);
+                    if (focusEl) focusEl.focus();
                     return;
                 }
+            }
+
+            if (!isValidFuelTime(data.horario)) {
+                showToast('Horário inválido. Informe no formato HH:MM ou HH:MM:SS (ex: 14:35 ou 14:35:22).', 'error');
+                document.getElementById('fuel_horario')?.focus();
+                return;
+            }
+
+            if (!(data.litros > 0)) {
+                showToast('Informe uma Quantidade (L / m³) válida maior que zero.', 'error');
+                document.getElementById('fuel_litros')?.focus();
+                return;
             }
 
 
@@ -3361,6 +3861,46 @@ function updateSortIcons(type) {
     if (window.lucide) lucide.createIcons();
 }
 
+// Atalhos de teclado padrões do módulo Abastecimento (F2, Ctrl+Enter / Ctrl+S, ESC)
+document.addEventListener('keydown', (e) => {
+    const modalOrder = ['modalBulkDelete', 'modalFuel', 'modalPost', 'modalCategory', 'modalFuelType'];
+    const activeModalId = modalOrder.find(id => document.getElementById(id)?.classList.contains('active'));
+
+    if (e.key === 'Escape') {
+        if (typeof window.closeAllFuelAutocompletes === 'function' && window.closeAllFuelAutocompletes()) {
+            return;
+        }
+        if (activeModalId) {
+            document.getElementById(activeModalId).classList.remove('active');
+            return;
+        }
+        const notiPanel = document.getElementById('fuelNotiPanel');
+        if (notiPanel && notiPanel.classList.contains('active')) {
+            notiPanel.classList.remove('active');
+        }
+        return;
+    }
+
+    if (e.key === 'F2') {
+        e.preventDefault();
+        if (!activeModalId && typeof window.openFuelModal === 'function') {
+            window.openFuelModal();
+        }
+        return;
+    }
+
+    if ((e.ctrlKey && e.key === 'Enter') || (e.ctrlKey && (e.key === 's' || e.key === 'S'))) {
+        if (activeModalId) {
+            e.preventDefault();
+            const form = document.querySelector(`#${activeModalId} form`);
+            if (form) {
+                if (typeof form.requestSubmit === 'function') form.requestSubmit();
+                else form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+            }
+        }
+    }
+});
+
 // Close panels when clicking outside
 document.addEventListener('click', (e) => {
     if (!e.target.closest('.btn-icon') && !e.target.closest('.column-toggle-panel')) {
@@ -3428,29 +3968,155 @@ window.toggleSelectAll = (isChecked) => {
     updateSelectedUI();
 };
 
+window.clearBulkSelection = () => {
+    window.toggleSelectAll(false);
+};
+
 window.updateSelectedUI = () => {
+    const checkboxes = document.querySelectorAll('.fuel-checkbox');
+    checkboxes.forEach(cb => {
+        const tr = cb.closest('tr');
+        if (tr) tr.classList.toggle('row-selected', cb.checked);
+    });
+
     const selected = document.querySelectorAll('.fuel-checkbox:checked');
+    const bulkBar = document.getElementById('bulkSelectionBar');
     const btn = document.getElementById('btnBulkDelete');
     const countSpan = document.getElementById('selectedCount');
+    const btnCountSpan = document.getElementById('selectedBtnCount');
+    const totalValSpan = document.getElementById('selectedTotalValue');
     const selectAllCb = document.getElementById('selectAllFuel');
 
-    const total = document.querySelectorAll('.fuel-checkbox').length;
-
+    const total = checkboxes.length;
     if (selectAllCb) {
         selectAllCb.checked = selected.length === total && total > 0;
     }
 
-    if (btn && countSpan) {
+    const selectedIds = Array.from(selected).map(cb => cb.value);
+    const totalVal = selectedIds.reduce((sum, id) => {
+        const rec = state.fuelingRecords.find(r => r.id === id);
+        return sum + (parseFloat(rec?.valor_total) || 0);
+    }, 0);
+
+    if (countSpan) countSpan.innerText = selected.length;
+    if (btnCountSpan) btnCountSpan.innerText = selected.length;
+    if (totalValSpan) {
+        totalValSpan.innerText = `Total: ${totalVal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`;
+    }
+
+    const canDelete = typeof canDo === 'function' ? canDo('abastecimento_lancamentos', 'delete') : true;
+    if (btn) {
+        btn.style.display = (selected.length > 0 && canDelete) ? 'inline-flex' : 'none';
+    }
+
+    if (bulkBar) {
         if (selected.length > 0) {
-            btn.style.display = 'flex';
-            countSpan.innerText = selected.length;
+            bulkBar.style.display = 'flex';
+            if (window.lucide) lucide.createIcons();
         } else {
-            btn.style.display = 'none';
+            bulkBar.style.display = 'none';
         }
     }
 };
 
-window.deleteSelectedRecords = async () => {
+window.setBulkDeleteReason = (text) => {
+    const input = document.getElementById('bulkDeleteReason');
+    if (input) {
+        input.value = text;
+        input.focus();
+    }
+};
+
+window.openBulkDeleteModal = () => {
+    if (typeof canDo === 'function' && !canDo('abastecimento_lancamentos', 'delete')) {
+        alert('Você não tem permissão para excluir abastecimentos.');
+        return;
+    }
+
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const allSelected = Array.from(document.querySelectorAll('.fuel-checkbox:checked')).map(cb => cb.value);
+    const selected = allSelected.filter(id => uuidRegex.test(id));
+
+    if (selected.length === 0) {
+        showToast('Nenhum registro válido selecionado para exclusão.', 'error');
+        return;
+    }
+
+    const items = selected.map(id => state.fuelingRecords.find(r => r.id === id)).filter(Boolean);
+    const totalVal = items.reduce((sum, r) => sum + (parseFloat(r.valor_total) || 0), 0);
+
+    const countEl = document.getElementById('bulkDeleteCountText');
+    const totalEl = document.getElementById('bulkDeleteTotalText');
+    const previewEl = document.getElementById('bulkDeletePreviewList');
+    const reasonEl = document.getElementById('bulkDeleteReason');
+    const confirmBtn = document.getElementById('btnConfirmBulkDelete');
+
+    if (countEl) countEl.innerText = `${selected.length} registro(s)`;
+    if (totalEl) totalEl.innerText = totalVal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+    if (previewEl) {
+        const previewLimit = 8;
+        const rowsHtml = items.slice(0, previewLimit).map(r => {
+            const dStr = smartParseDate(r.data, r.horario).toLocaleDateString('pt-BR');
+            const hStr = formatTime24h(r.data, r.horario);
+            const unit = getFuelUnit(r.tipo_combustivel);
+            const qtdStr = `${(parseFloat(r.litros) || 0).toLocaleString('pt-BR')} ${unit}`;
+            const valStr = (parseFloat(r.valor_total) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            const placa = r.veiculo_placa || state.vehicles.find(v => v.id === r.veiculo_id)?.placa || 'Veículo';
+            return `<div class="bulk-preview-item">
+                <span><strong>${placa}</strong> • ${dStr} ${hStr} • ${qtdStr}</span>
+                <span style="font-weight: 700; color: #ef4444;">${valStr}</span>
+            </div>`;
+        }).join('');
+        const extraHtml = items.length > previewLimit
+            ? `<div style="font-size: 0.72rem; color: var(--text-muted); text-align: center; padding: 0.25rem;">... e mais ${items.length - previewLimit} registro(s)</div>`
+            : '';
+        previewEl.innerHTML = rowsHtml + extraHtml;
+    }
+
+    if (reasonEl) reasonEl.value = '';
+    if (confirmBtn) {
+        confirmBtn.disabled = false;
+        confirmBtn.innerHTML = '<i data-lucide="trash-2" style="width: 15px; height: 15px;"></i> Confirmar Exclusão';
+    }
+
+    const modal = document.getElementById('modalBulkDelete');
+    if (modal) {
+        modal.classList.add('active');
+        if (window.lucide) lucide.createIcons();
+        setTimeout(() => reasonEl && reasonEl.focus(), 60);
+    }
+};
+
+window.submitBulkDeleteModal = async (event) => {
+    event.preventDefault();
+    const reasonEl = document.getElementById('bulkDeleteReason');
+    const motivoTxt = reasonEl ? reasonEl.value.trim() : '';
+    if (!motivoTxt) {
+        alert('O motivo da exclusão é obrigatório para auditoria!');
+        if (reasonEl) reasonEl.focus();
+        return;
+    }
+    await window.deleteSelectedRecords(motivoTxt);
+};
+
+window.deleteSelectedRecords = async (motivoFromModal = null) => {
+    if (typeof canDo === 'function' && !canDo('abastecimento_lancamentos', 'delete')) {
+        alert('Você não tem permissão para excluir abastecimentos.');
+        return;
+    }
+
+    if (motivoFromModal === null) {
+        window.openBulkDeleteModal();
+        return;
+    }
+
+    const motivoTxt = String(motivoFromModal || '').trim();
+    if (!motivoTxt) {
+        alert('O motivo da exclusão é obrigatório para auditoria!');
+        return;
+    }
+
     // Regex para validar se a string é um UUID válido
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -3467,17 +4133,16 @@ window.deleteSelectedRecords = async () => {
         return;
     }
 
-    if (!confirm(`Deseja realmente excluir os ${selected.length} registros selecionados?`)) return;
-    const motivo = prompt("Por favor, informe o motivo para a exclusão em lote dos registros selecionados:");
-    if (motivo === null) return; // Cancelado
-    if (motivo.trim() === "") {
-        alert("O motivo da exclusão é obrigatório para auditoria!");
-        return;
+    const confirmBtn = document.getElementById('btnConfirmBulkDelete');
+    if (confirmBtn) {
+        confirmBtn.disabled = true;
+        confirmBtn.innerText = 'Excluindo...';
     }
+
     const itemsToDelete = state.fuelingRecords.filter(r => selected.includes(r.id));
-    const itemsDetails = itemsToDelete.map((r, i) => {
+    const itemsDetails = itemsToDelete.map(r => {
         const v = state.vehicles.find(veh => veh.id === r.veiculo_id);
-        const placa = v ? v.placa : (r.veiculo_id || 'Veículo');
+        const placa = r.veiculo_placa || (v ? v.placa : (r.veiculo_id || 'Veículo'));
         return `Veículo ${placa} (Data: ${r.data || 'S/D'}, R$ ${r.valor_total || 0})`;
     }).join(' | ');
 
@@ -3506,6 +4171,8 @@ window.deleteSelectedRecords = async () => {
                 }
 
                 if (successCount > 0) {
+                    const modal = document.getElementById('modalBulkDelete');
+                    if (modal) modal.classList.remove('active');
                     showToast(`${successCount} registros excluídos. ${failCount} falharam.`, 'success');
                     if (window.registrarLog) {
                         window.registrarLog('abastecimento', 'EXCLUSÃO EM LOTE', `Excluiu ${successCount} de ${selected.length} abastecimentos em lote. Motivo: ${motivoTxt} | Itens: ${itemsDetails}`);
@@ -3515,6 +4182,8 @@ window.deleteSelectedRecords = async () => {
                     throw new Error('Não foi possível excluir nenhum dos registros selecionados.');
                 }
             } else {
+                const modal = document.getElementById('modalBulkDelete');
+                if (modal) modal.classList.remove('active');
                 showToast(`${selected.length} registros excluídos com sucesso!`, 'success');
                 if (window.registrarLog) {
                     window.registrarLog('abastecimento', 'EXCLUSÃO EM LOTE', `Excluiu ${selected.length} abastecimento(s) em lote. Motivo: ${motivoTxt} | Itens: ${itemsDetails}`);
@@ -3525,6 +4194,8 @@ window.deleteSelectedRecords = async () => {
             // Local Mode
             state.fuelingRecords = state.fuelingRecords.filter(r => !selected.includes(r.id));
             saveLocalData();
+            const modal = document.getElementById('modalBulkDelete');
+            if (modal) modal.classList.remove('active');
             refreshUI();
             showToast(`${selected.length} registros excluídos localmente!`, 'success');
             if (window.registrarLog) {
@@ -3534,6 +4205,12 @@ window.deleteSelectedRecords = async () => {
     } catch (err) {
         console.error('Erro crítico na operação:', err);
         showToast('Erro: ' + (err.message || 'Falha na exclusão'), 'error');
+    } finally {
+        if (confirmBtn) {
+            confirmBtn.disabled = false;
+            confirmBtn.innerHTML = '<i data-lucide="trash-2" style="width: 15px; height: 15px;"></i> Confirmar Exclusão';
+            if (window.lucide) lucide.createIcons();
+        }
     }
 };
 
@@ -3575,10 +4252,185 @@ function isFuelCompatibleWithVehicle(vehicleFuelType, entryFuelType) {
     return allowedList.includes(entryNorm);
 }
 
+function getFuelVehicleMatchKey(r) {
+    if (r && r.veiculo_id) return `id:${r.veiculo_id}`;
+    const placa = String(r?.veiculo_placa || r?.veiculos?.placa || '')
+        .replace(/[^a-zA-Z0-9]/g, '')
+        .toUpperCase();
+    return `placa:${placa || 'UNKNOWN'}`;
+}
+
+function getFuelDayKey(r) {
+    if (!r || !r.data) return '';
+    const raw = String(r.data).trim();
+    const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+    const brMatch = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (brMatch) return `${brMatch[3]}-${brMatch[2].padStart(2, '0')}-${brMatch[1].padStart(2, '0')}`;
+    const parsed = smartParseDate(r.data, '12:00:00');
+    if (parsed.getTime() === 0) return '';
+    return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+}
+
+function getFuelMinutes(r) {
+    if (!r) return null;
+    let timeRaw = String(r.horario || '').trim();
+    if (!timeRaw && r.data) {
+        const dtMatch = String(r.data).match(/[T\s](\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?)/i);
+        if (dtMatch) timeRaw = dtMatch[1].trim();
+    }
+    if (!timeRaw) return null;
+
+    const up = timeRaw.toUpperCase();
+    const isPM = up.includes('PM');
+    const isAM = up.includes('AM');
+    const clean = up.replace(/AM|PM/g, '').trim();
+    const parts = clean.split(':');
+    if (parts.length < 2) return null;
+
+    let h = parseInt(parts[0], 10);
+    const m = parseInt(parts[1], 10);
+    if (isNaN(h) || isNaN(m)) return null;
+    if (isPM && h < 12) h += 12;
+    if (isAM && h === 12) h = 0;
+    if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+    return h * 60 + m;
+}
+
+function getImportOriginLabel(r) {
+    if (!r || !r.importacao_id) return 'Manual';
+    const imp = (state.imports || []).find(i => i.id === r.importacao_id);
+    return imp?.display_id || 'Importado';
+}
+
+function findDuplicateFuelMatches(record, vehiclePool) {
+    if (!record || !Array.isArray(vehiclePool) || vehiclePool.length < 2) return [];
+
+    const dayA = getFuelDayKey(record);
+    if (!dayA) return [];
+
+    const minA = getFuelMinutes(record);
+    const litrosA = parseFloat(record.litros) || 0;
+    const valorA = parseFloat(record.valor_total) || 0;
+    const kmA = parseFloat(record.km_atual) || 0;
+    const fuelA = normalizeFuelName(record.tipo_combustivel);
+    const matches = [];
+
+    for (const other of vehiclePool) {
+        if (!other || other.id === record.id) continue;
+        if (getFuelDayKey(other) !== dayA) continue;
+
+        const minB = getFuelMinutes(other);
+        const timeDiffMin = (minA !== null && minB !== null) ? Math.abs(minA - minB) : null;
+        const litrosB = parseFloat(other.litros) || 0;
+        const valorB = parseFloat(other.valor_total) || 0;
+        const kmB = parseFloat(other.km_atual) || 0;
+        const fuelB = normalizeFuelName(other.tipo_combustivel);
+
+        const sameLitros = litrosA > 0 && litrosB > 0 && Math.abs(litrosA - litrosB) <= 0.051;
+        const sameValor = valorA > 0 && valorB > 0 && Math.abs(valorA - valorB) <= 0.051;
+        const sameFuel = Boolean(fuelA && fuelB && fuelA === fuelB);
+        const compatibleFuel = !fuelA || !fuelB || fuelA === 'N/A' || fuelB === 'N/A' || sameFuel;
+        const sameKm = kmA > 0 && kmB > 0 && kmA === kmB;
+
+        let layer = 0;
+        // Camada 1: Horário próximo (±5 min) + (Volume OU Valor OU Combustível) — independe do KM
+        if (timeDiffMin !== null && timeDiffMin <= 5 && (sameLitros || sameValor || sameFuel)) {
+            layer = 1;
+        // Camada 2: Mesmo dia + Mesmo volume (±0,05) + Mesmo valor (±R$ 0,05) + combustível compatível
+        } else if (sameLitros && sameValor && compatibleFuel) {
+            layer = 2;
+        // Camada 3: Clássica — Horário próximo (±2 min) + Mesmo KM > 0
+        } else if (timeDiffMin !== null && timeDiffMin <= 2 && sameKm) {
+            layer = 3;
+        }
+
+        if (layer > 0) {
+            matches.push({
+                other,
+                layer,
+                timeDiffMin: timeDiffMin !== null ? timeDiffMin : 9999,
+                sameLitros,
+                sameValor,
+                sameFuel,
+                sameKm
+            });
+        }
+    }
+
+    matches.sort((a, b) => (a.layer - b.layer) || (a.timeDiffMin - b.timeDiffMin));
+    return matches;
+}
+
+function buildDuplicateAlertDescription(f, matches) {
+    const m = matches[0];
+    const plate = f.veiculo_placa || 'Veículo';
+    const other = m.other;
+    const horaA = formatTime24h(f.data, f.horario);
+    const horaB = formatTime24h(other.data, other.horario);
+    const unit = getFuelUnit(f.tipo_combustivel || other.tipo_combustivel);
+    const litrosNum = parseFloat(f.litros) || 0;
+    const valorNum = parseFloat(f.valor_total) || 0;
+    const litrosFmt = litrosNum.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const valorFmt = valorNum.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const kmA = parseFloat(f.km_atual) || 0;
+    const kmB = parseFloat(other.km_atual) || 0;
+
+    let motivo = '';
+    if (m.layer === 1) {
+        const timeText = m.timeDiffMin === 0 ? `Mesmo horário (${horaA})` : `Horário próximo (Δ ${m.timeDiffMin} min)`;
+        const coincidences = [];
+        if (m.sameLitros) coincidences.push(`${litrosFmt} ${unit}`);
+        if (m.sameValor) coincidences.push(valorFmt);
+        if (!m.sameLitros && !m.sameValor && m.sameFuel) coincidences.push(f.tipo_combustivel);
+        motivo = `${timeText}, ${coincidences.join(' e ')}`;
+        if (kmA !== kmB) motivo += ' (KM divergente)';
+    } else if (m.layer === 2) {
+        motivo = `Mesmo dia, ${litrosFmt} ${unit} e ${valorFmt} (${horaA} x ${horaB})`;
+    } else {
+        motivo = `Mesmo horário (${horaA}) e KM (${kmA.toLocaleString('pt-BR')} km)`;
+    }
+
+    const origemA = getImportOriginLabel(f);
+    const origemB = getImportOriginLabel(other);
+    const originPrefix = (origemA === 'Manual' || origemB === 'Manual') ? 'Origem' : 'Lotes';
+    let details = `${plate}: ${motivo} | ${originPrefix}: ${origemA} x ${origemB}`;
+
+    if (f.posto_id !== other.posto_id || f.categoria_id !== other.categoria_id) {
+        const otherSource = other.posto_nome || other.categoria_posto_descricao || 'diferente';
+        details += ` [Outro posto/cat.: ${otherSource}]`;
+    }
+
+    if (matches.length > 1) {
+        details += ` (+${matches.length - 1} outro(s))`;
+    }
+
+    return details;
+}
+
+window._findDuplicateFuelMatches = findDuplicateFuelMatches;
+window._buildDuplicateAlertDescription = buildDuplicateAlertDescription;
+
 window.checkFuelAlerts = (includeDismissed = false, recordsOverride = null) => {
     const alerts = [];
     const baseRecords = Array.isArray(recordsOverride) ? recordsOverride : getFilteredRecords({ ignoreAlertFilter: true });
     const records = [...baseRecords].sort((a, b) => smartParseDate(a.data, a.horario) - smartParseDate(b.data, b.horario));
+
+    // Pool completo por veículo (união de state.fuelingRecords + baseRecords, deduplicada por id)
+    // Garante detecção de duplicidades mesmo entre categorias, postos ou períodos filtrados diferentes.
+    const fullVehicleGroups = {};
+    const seenPoolIds = new Set();
+    const allPoolRecords = Array.isArray(recordsOverride)
+        ? recordsOverride
+        : [...(state.fuelingRecords || []), ...baseRecords];
+
+    allPoolRecords.forEach(r => {
+        if (!r || !r.id || seenPoolIds.has(r.id)) return;
+        seenPoolIds.add(r.id);
+        const key = getFuelVehicleMatchKey(r);
+        if (!fullVehicleGroups[key]) fullVehicleGroups[key] = [];
+        fullVehicleGroups[key].push(r);
+    });
 
     const vehicleGroups = {};
     records.forEach(r => {
@@ -3645,20 +4497,16 @@ window.checkFuelAlerts = (includeDismissed = false, recordsOverride = null) => {
                 }
             }
 
-            const duplicates = group.filter(r =>
-                r.data === f.data &&
-                r.horario === f.horario &&
-                r.km_atual === f.km_atual &&
-                r.id !== f.id
-            );
-            if (duplicates.length > 0) {
+            const fullPool = fullVehicleGroups[getFuelVehicleMatchKey(f)] || group;
+            const dupMatches = findDuplicateFuelMatches(f, fullPool);
+            if (dupMatches.length > 0) {
                 alerts.push({
-                    type: 'warning',
+                    type: 'danger',
                     title: 'Registro Duplicado 📑',
-                    desc: `${plate}: Mesmo Horário e KM detectados`,
+                    desc: buildDuplicateAlertDescription(f, dupMatches),
                     date: smartParseDate(f.data, f.horario).toLocaleDateString('pt-BR'),
                     id: f.id,
-                    field: 'km'
+                    field: 'duplicado'
                 });
             }
 

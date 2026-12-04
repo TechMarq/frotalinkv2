@@ -12,7 +12,7 @@
         href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@700&display=swap"
         rel="stylesheet">
     <!-- CSS -->
-    <link rel="stylesheet" href="style.css?v=20261127_thumb_viewer_v6">
+    <link rel="stylesheet" href="style.css?v=20261203_colunas_padrao_usuario">
     <link rel="stylesheet" href="orb_menu.css">
     <!-- Lucide Icons -->
     <script defer src="https://unpkg.com/lucide@latest"></script>
@@ -1996,7 +1996,23 @@
                     &bull; Clique no olho para mostrar/ocultar</p>
                 <div id="colList-dashboard" class="col-list"></div>
                 <div class="col-panel-actions">
-                    <button class="btn-col-reset" onclick="resetColumns('dashboard')">Redefinir padrão</button>
+                    <span id="colDefaultBadge-dashboard" class="col-default-badge" style="display:none;">
+                        <i data-lucide="bookmark-check" style="width:12px;height:12px;"></i> Padrão pessoal ativo
+                    </span>
+                    <div class="col-panel-actions-btns">
+                        <button type="button" id="btnColSystemReset-dashboard" class="btn-col-system-reset" style="display:none;"
+                            onclick="resetColumnsToSystemDefault('dashboard')" title="Limpar padrão pessoal e voltar ao padrão original do sistema">
+                            Padrão do sistema
+                        </button>
+                        <button type="button" class="btn-col-reset" onclick="resetColumns('dashboard')"
+                            title="Voltar para o seu padrão salvo (ou padrão do sistema)">
+                            Redefinir padrão
+                        </button>
+                        <button type="button" class="btn-col-save-default" onclick="saveAsMyDefaultColumns('dashboard')"
+                            title="Salvar a ordem e visibilidade atuais como o seu padrão nesta aba">
+                            <i data-lucide="bookmark-check" style="width:13px;height:13px;"></i> Definir como meu padrão
+                        </button>
+                    </div>
                 </div>
             </div>
             <div class="table-container desktop-table-view">
@@ -2130,7 +2146,23 @@
                     &bull; Clique no olho para mostrar/ocultar</p>
                 <div id="colList-vehicles" class="col-list"></div>
                 <div class="col-panel-actions">
-                    <button class="btn-col-reset" onclick="resetColumns('vehicles')">Redefinir padrão</button>
+                    <span id="colDefaultBadge-vehicles" class="col-default-badge" style="display:none;">
+                        <i data-lucide="bookmark-check" style="width:12px;height:12px;"></i> Padrão pessoal ativo
+                    </span>
+                    <div class="col-panel-actions-btns">
+                        <button type="button" id="btnColSystemReset-vehicles" class="btn-col-system-reset" style="display:none;"
+                            onclick="resetColumnsToSystemDefault('vehicles')" title="Limpar padrão pessoal e voltar ao padrão original do sistema">
+                            Padrão do sistema
+                        </button>
+                        <button type="button" class="btn-col-reset" onclick="resetColumns('vehicles')"
+                            title="Voltar para o seu padrão salvo (ou padrão do sistema)">
+                            Redefinir padrão
+                        </button>
+                        <button type="button" class="btn-col-save-default" onclick="saveAsMyDefaultColumns('vehicles')"
+                            title="Salvar a ordem e visibilidade atuais como o seu padrão nesta aba">
+                            <i data-lucide="bookmark-check" style="width:13px;height:13px;"></i> Definir como meu padrão
+                        </button>
+                    </div>
                 </div>
             </div>
             <div class="table-container desktop-table-view">
@@ -2192,7 +2224,23 @@
                     &bull; Clique no olho para mostrar/ocultar</p>
                 <div id="colList-drivers" class="col-list"></div>
                 <div class="col-panel-actions">
-                    <button class="btn-col-reset" onclick="resetColumns('drivers')">Redefinir padrÃ£o</button>
+                    <span id="colDefaultBadge-drivers" class="col-default-badge" style="display:none;">
+                        <i data-lucide="bookmark-check" style="width:12px;height:12px;"></i> Padrão pessoal ativo
+                    </span>
+                    <div class="col-panel-actions-btns">
+                        <button type="button" id="btnColSystemReset-drivers" class="btn-col-system-reset" style="display:none;"
+                            onclick="resetColumnsToSystemDefault('drivers')" title="Limpar padrão pessoal e voltar ao padrão original do sistema">
+                            Padrão do sistema
+                        </button>
+                        <button type="button" class="btn-col-reset" onclick="resetColumns('drivers')"
+                            title="Voltar para o seu padrão salvo (ou padrão do sistema)">
+                            Redefinir padrão
+                        </button>
+                        <button type="button" class="btn-col-save-default" onclick="saveAsMyDefaultColumns('drivers')"
+                            title="Salvar a ordem e visibilidade atuais como o seu padrão nesta aba">
+                            <i data-lucide="bookmark-check" style="width:13px;height:13px;"></i> Definir como meu padrão
+                        </button>
+                    </div>
                 </div>
             </div>
             <div class="table-container desktop-table-view">
@@ -3199,7 +3247,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=20261201_fix_frota_seguro_fields"></script>
+    <script src="app.js?v=20261203_alocacoes_seguro_wa"></script>
     <script src="orb_menu.js"></script>
 </body>
 

@@ -2390,6 +2390,9 @@ function switchTab(tab) {
         }
     });
 
+    document.body.classList.remove('estoque-tab-list', 'estoque-tab-history', 'estoque-tab-new', 'estoque-tab-setup');
+    document.body.classList.add(`estoque-tab-${tab}`);
+
     document.querySelectorAll('#mobile_app_bottom_nav .app-nav-item[data-app-tab]').forEach(btn => {
         btn.classList.toggle('active', btn.getAttribute('data-app-tab') === tab);
     });
@@ -3012,10 +3015,11 @@ function formatKMInput(el) {
 window.formatKMInput = formatKMInput;
 
 async function loadVehicles() {
+    const searchInput = document.getElementById('v_veiculo_search');
+    const hiddenId = document.getElementById('v_veiculo_id');
     try {
-        const select = document.getElementById('v_veiculo_id');
-        if (select) select.innerHTML = '<option value="">Carregando veículos...</option>';
-        
+        if (searchInput) searchInput.placeholder = 'Carregando veículos...';
+
         const { data, error } = await supabaseClient
             .from('veiculos')
             .select('id, placa, modelo, marca')
@@ -3024,21 +3028,141 @@ async function loadVehicles() {
         if (error) throw error;
         vehiclesData = data || [];
 
-        if (select) {
-            select.innerHTML = '<option value="">Nenhum / Definir veículos por item</option>';
-            vehiclesData.forEach(v => {
-                const option = document.createElement('option');
-                option.value = v.id;
-                option.innerText = `${v.placa} - ${v.marca || ''} ${v.modelo || ''}`.trim();
-                select.appendChild(option);
-            });
+        if (searchInput) searchInput.placeholder = 'Buscar placa ou modelo (opcional)...';
+        if (hiddenId && hiddenId.value) {
+            setVendaGeneralVehicleById(hiddenId.value);
         }
     } catch (err) {
         console.error('Erro ao carregar veículos:', err);
-        const select = document.getElementById('v_veiculo_id');
-        if (select) select.innerHTML = '<option value="">Erro ao carregar</option>';
+        if (searchInput) searchInput.placeholder = 'Erro ao carregar veículos';
     }
 }
+
+function formatVehicleLabel(v) {
+    if (!v) return '';
+    const extra = `${v.marca || ''} ${v.modelo || ''}`.replace(/\s+/g, ' ').trim();
+    return extra ? `${v.placa} - ${extra}` : `${v.placa || ''}`.trim();
+}
+
+function setVendaGeneralVehicleById(veiculoId, fallbackPlaca = '') {
+    const hiddenEl = document.getElementById('v_veiculo_id');
+    const searchEl = document.getElementById('v_veiculo_search');
+    const clearBtn = document.getElementById('btn_clear_v_veiculo');
+    if (!hiddenEl) return;
+
+    const idVal = veiculoId || '';
+    hiddenEl.value = idVal;
+
+    const matched = idVal ? vehiclesData.find(v => String(v.id) === String(idVal)) : null;
+    if (searchEl) {
+        if (matched) searchEl.value = formatVehicleLabel(matched);
+        else if (fallbackPlaca) searchEl.value = fallbackPlaca;
+        else searchEl.value = '';
+    }
+    if (clearBtn) {
+        clearBtn.style.display = (idVal || (searchEl && searchEl.value.trim())) ? 'inline-flex' : 'none';
+    }
+}
+window.setVendaGeneralVehicleById = setVendaGeneralVehicleById;
+
+function clearVendaGeneralVehicle(silent = false) {
+    const hiddenEl = document.getElementById('v_veiculo_id');
+    const searchEl = document.getElementById('v_veiculo_search');
+    const clearBtn = document.getElementById('btn_clear_v_veiculo');
+    const resultsDiv = document.getElementById('v_veiculo_search_results');
+    if (hiddenEl) hiddenEl.value = '';
+    if (searchEl) searchEl.value = '';
+    if (clearBtn) clearBtn.style.display = 'none';
+    if (resultsDiv) resultsDiv.style.display = 'none';
+    if (!silent && searchEl) searchEl.focus();
+}
+window.clearVendaGeneralVehicle = clearVendaGeneralVehicle;
+
+function selectVendaGeneralVehicle(veiculoId) {
+    setVendaGeneralVehicleById(veiculoId);
+    const resultsDiv = document.getElementById('v_veiculo_search_results');
+    if (resultsDiv) resultsDiv.style.display = 'none';
+}
+window.selectVendaGeneralVehicle = selectVendaGeneralVehicle;
+
+function getFilteredGeneralVehicles(query) {
+    const raw = (query || '').trim().toLowerCase();
+    const norm = raw.replace(/[^a-z0-9]/g, '');
+    if (!raw) return vehiclesData || [];
+    return (vehiclesData || []).filter(v => {
+        const label = formatVehicleLabel(v).toLowerCase();
+        const placaNorm = (v.placa || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        return label.includes(raw) || (norm && placaNorm.includes(norm));
+    });
+}
+
+function searchVendaGeneralVehicle(query) {
+    const resultsDiv = document.getElementById('v_veiculo_search_results');
+    const hiddenEl = document.getElementById('v_veiculo_id');
+    const clearBtn = document.getElementById('btn_clear_v_veiculo');
+    if (!resultsDiv) return;
+
+    const q = (query || '').trim();
+    if (hiddenEl && hiddenEl.value) {
+        const selected = vehiclesData.find(v => String(v.id) === String(hiddenEl.value));
+        if (!selected || formatVehicleLabel(selected).toLowerCase() !== q.toLowerCase()) {
+            hiddenEl.value = '';
+        }
+    }
+    if (clearBtn) {
+        clearBtn.style.display = (q.length > 0 || (hiddenEl && hiddenEl.value)) ? 'inline-flex' : 'none';
+    }
+
+    const filtered = getFilteredGeneralVehicles(q);
+    let html = '';
+
+    if (q === '') {
+        html += `<div class="v-placa-result-item" onclick="clearVendaGeneralVehicle(true)" style="background:#f8fafc; color:#475569; font-weight:700; font-size:0.76rem;">
+            <span>Nenhum / Definir veículos por item</span>
+        </div>`;
+    }
+
+    if (filtered.length === 0) {
+        const safeQ = q.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        html += `<div style="padding:0.75rem 0.85rem; font-size:0.78rem; color:#64748b; font-weight:600;">Nenhum veículo encontrado para "${safeQ}"</div>`;
+    } else {
+        html += filtered.slice(0, 40).map(v => {
+            const safePlaca = (v.placa || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const safeModel = `${v.marca || ''} ${v.modelo || ''}`.replace(/\s+/g, ' ').trim().replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            return `<div class="v-placa-result-item" data-veic-id="${v.id}" onclick="selectVendaGeneralVehicle('${v.id}')">
+                <span class="v-placa-result-badge">${safePlaca}</span>
+                <span class="v-placa-result-model">${safeModel || 'Sem modelo informado'}</span>
+            </div>`;
+        }).join('');
+    }
+
+    resultsDiv.innerHTML = html;
+    resultsDiv.style.display = 'block';
+}
+window.searchVendaGeneralVehicle = searchVendaGeneralVehicle;
+
+function handleVendaGeneralVehicleKeydown(e) {
+    const resultsDiv = document.getElementById('v_veiculo_search_results');
+    if (e.key === 'Escape') {
+        if (resultsDiv && resultsDiv.style.display === 'block') {
+            resultsDiv.style.display = 'none';
+            e.stopPropagation();
+        }
+        return;
+    }
+    if (e.key === 'Enter') {
+        e.preventDefault();
+        const q = (e.target.value || '').trim();
+        const matches = getFilteredGeneralVehicles(q);
+        const normQ = q.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const exact = matches.find(v => (v.placa || '').toLowerCase().replace(/[^a-z0-9]/g, '') === normQ);
+        const target = exact || (matches.length === 1 ? matches[0] : null);
+        if (target) {
+            selectVendaGeneralVehicle(target.id);
+        }
+    }
+}
+window.handleVendaGeneralVehicleKeydown = handleVendaGeneralVehicleKeydown;
 
 async function openVendaModal() {
     if (typeof canDo === 'function' && !canDo('estoque_vendas', 'add')) {
@@ -3060,6 +3184,7 @@ async function openVendaModal() {
                 else if (input.id !== 'v_selected_product_id') input.value = '';
             });
         }
+        clearVendaGeneralVehicle(true);
         
         // Set current date
         const today = new Date().toISOString().split('T')[0];
@@ -3141,9 +3266,10 @@ function hasVendaUnsavedData() {
     const cliente = document.getElementById('v_cliente')?.value?.trim();
     if (cliente && cliente.length > 0) return true;
 
-    // Veículo geral selecionado
+    // Veículo geral selecionado ou digitado
     const veicGeral = document.getElementById('v_veiculo_id')?.value;
-    if (veicGeral) return true;
+    const veicSearch = document.getElementById('v_veiculo_search')?.value?.trim();
+    if (veicGeral || veicSearch) return true;
 
     return false;
 }
@@ -3177,8 +3303,7 @@ function closeVendaModal(force = false) {
     if (cliEl) cliEl.value = '';
     const cliNomeEl = document.getElementById('v_cliente_nome');
     if (cliNomeEl) cliNomeEl.value = '';
-    const veicEl = document.getElementById('v_veiculo_id');
-    if (veicEl) veicEl.value = '';
+    clearVendaGeneralVehicle(true);
     const osEl = document.getElementById('v_os_id');
     if (osEl) osEl.value = '';
 }
@@ -3336,7 +3461,7 @@ function addVendaItemRow(data = {}, shouldFocus = true) {
             </button>
             <button type="button" class="v-mob-chip v-mob-chip-ajustes ${hasAdjustments ? 'active' : ''}" onclick="toggleVendaCardAjustes(this)">
                 <i data-lucide="percent" style="width: 12px; height: 12px;"></i>
-                <span class="v-mob-chip-ajustes-text">${hasAdjustments ? badgeAjusteText : '% Ajuste'}</span>
+                <span class="v-mob-chip-ajustes-text">${hasAdjustments ? badgeAjusteText : 'Ajuste'}</span>
             </button>
             <button type="button" class="v-mob-chip v-mob-chip-maint ${maintActive ? 'active' : ''}" onclick="toggleVendaCardMaint(this)">
                 <i data-lucide="wrench" style="width: 12px; height: 12px;"></i>
@@ -3578,7 +3703,7 @@ window.syncVendaCardMobileChips = function(card) {
             adjText.innerText = parts.join(' ');
             adjChip.classList.add('active');
         } else {
-            adjText.innerText = '% Ajuste';
+            adjText.innerText = 'Ajuste';
             adjChip.classList.remove('active');
         }
     }
@@ -5360,7 +5485,7 @@ async function editSale(vendaId) {
         
         setTimeout(() => {
             if (venda.tipo === 'SIMPLES') {
-                document.getElementById('v_veiculo_id').value = venda.veiculo_id || '';
+                setVendaGeneralVehicleById(venda.veiculo_id || '', venda.placa || '');
             } else if (venda.tipo === 'OS') {
                 document.getElementById('v_os_id').value = venda.os_id || '';
             } else if (venda.tipo === 'EXTERNA') {
@@ -5418,6 +5543,12 @@ document.addEventListener('click', function(e) {
     const input = document.getElementById('v_cliente_nome');
     if (resultsDiv && input && !input.contains(e.target) && !resultsDiv.contains(e.target)) {
         resultsDiv.style.display = 'none';
+    }
+
+    const placaGroup = document.getElementById('group_v_placa');
+    const placaResults = document.getElementById('v_veiculo_search_results');
+    if (placaResults && placaGroup && !placaGroup.contains(e.target)) {
+        placaResults.style.display = 'none';
     }
 
     // Fechar autocompletes dos cards de itens de saída/venda

@@ -1007,8 +1007,73 @@ tr:last-child .maint-tooltip,
 
 .col-panel-actions {
     margin-top: 1rem;
+    padding-top: 0.75rem;
+    border-top: 1px dashed rgba(148, 163, 184, 0.25);
     display: flex;
-    justify-content: flex-end;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.col-panel-actions-btns {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-left: auto;
+}
+
+.col-default-badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #059669;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.btn-col-save-default {
+    background: #059669;
+    border: 1px solid #059669;
+    color: #ffffff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.35rem 0.9rem;
+    border-radius: 8px;
+    cursor: pointer;
+    font-family: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.2s;
+}
+
+.btn-col-save-default:hover {
+    background: #047857;
+    border-color: #047857;
+}
+
+.btn-col-system-reset {
+    background: transparent;
+    border: none;
+    color: #64748b;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.3rem 0.5rem;
+    cursor: pointer;
+    font-family: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    transition: color 0.2s;
+}
+
+.btn-col-system-reset:hover {
+    color: #dc2626;
 }
 
 .btn-col-reset {
@@ -1600,6 +1665,108 @@ tr:last-child .maint-tooltip,
         height: 320px !important;
         max-height: 320px !important;
     }
+}
+
+/* Miniaturas em quadradinho dos anexos */
+.maint-log-attachments {
+    display: flex !important;
+    gap: 0.55rem !important;
+    flex-wrap: wrap !important;
+    margin-top: 0.45rem !important;
+    padding-top: 0.45rem !important;
+    border-top: 1px solid rgba(45, 158, 107, 0.12) !important;
+}
+
+.maint-attach-thumb {
+    position: relative !important;
+    width: 64px !important;
+    height: 64px !important;
+    min-width: 64px !important;
+    min-height: 64px !important;
+    max-width: 64px !important;
+    max-height: 64px !important;
+    border-radius: 8px !important;
+    overflow: hidden !important;
+    border: 1px solid rgba(45, 158, 107, 0.28) !important;
+    cursor: pointer !important;
+    background: #fbfdfc !important;
+    box-shadow: 0 1px 4px rgba(45, 158, 107, 0.08) !important;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0 !important;
+    box-sizing: border-box !important;
+}
+
+.maint-attach-thumb:hover {
+    transform: translateY(-2px) scale(1.04) !important;
+    box-shadow: 0 4px 12px rgba(45, 158, 107, 0.22) !important;
+    border-color: #2d9e6b !important;
+}
+
+.maint-attach-thumb img {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    display: block !important;
+}
+
+.maint-attach-thumb-overlay {
+    position: absolute !important;
+    inset: 0 !important;
+    background: rgba(0, 0, 0, 0.28) !important;
+    opacity: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    color: #ffffff !important;
+    transition: opacity 0.15s ease !important;
+}
+
+.maint-attach-thumb:hover .maint-attach-thumb-overlay {
+    opacity: 1 !important;
+}
+
+.maint-attach-pdf-thumb {
+    position: relative !important;
+    width: 64px !important;
+    height: 64px !important;
+    min-width: 64px !important;
+    min-height: 64px !important;
+    max-width: 64px !important;
+    max-height: 64px !important;
+    border-radius: 8px !important;
+    border: 1px solid rgba(239, 68, 68, 0.28) !important;
+    background: #fff5f5 !important;
+    cursor: pointer !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 2px !important;
+    padding: 4px !important;
+    box-sizing: border-box !important;
+    box-shadow: 0 1px 4px rgba(239, 68, 68, 0.08) !important;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease !important;
+    flex-shrink: 0 !important;
+}
+
+.maint-attach-pdf-thumb:hover {
+    transform: translateY(-2px) scale(1.04) !important;
+    box-shadow: 0 4px 12px rgba(239, 68, 68, 0.22) !important;
+    border-color: #ef4444 !important;
+}
+
+.maint-attach-pdf-thumb span {
+    font-size: 0.58rem !important;
+    font-weight: 700 !important;
+    color: #b91c1c !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    line-height: 1.1 !important;
 }
 
 .noti-panel.active {
@@ -3403,12 +3570,37 @@ body,
     border-color: #2d9e6b !important;
 }
 
+[data-theme="green_pastel"] .col-panel-actions {
+    border-top-color: rgba(45, 158, 107, 0.2) !important;
+}
+
 [data-theme="green_pastel"] .btn-col-reset {
-    color: #5a7a6a !important;
+    background: #ffffff !important;
+    border-color: rgba(45, 158, 107, 0.3) !important;
+    color: #2e5441 !important;
 }
 
 [data-theme="green_pastel"] .btn-col-reset:hover {
-    color: #1a7a50 !important;
+    background: #ecfdf5 !important;
+    border-color: #059669 !important;
+    color: #065f46 !important;
+}
+
+[data-theme="green_pastel"] .col-default-badge {
+    background: #ecfdf5 !important;
+    border-color: #a7f3d0 !important;
+    color: #065f46 !important;
+}
+
+[data-theme="green_pastel"] .btn-col-save-default {
+    background: #059669 !important;
+    border-color: #059669 !important;
+    color: #ffffff !important;
+}
+
+[data-theme="green_pastel"] .btn-col-save-default:hover {
+    background: #047857 !important;
+    border-color: #047857 !important;
 }
 
 /* Admin mode */

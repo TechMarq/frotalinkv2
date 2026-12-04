@@ -70,6 +70,141 @@ function updateStatus(text, type) {
     }
 }
 
+async function fetchAllManutencoes() {
+    const BATCH_SIZE = 1000;
+    const MAX_REGISTROS = 10000;
+    const modes = ['deep', 'items', 'raw'];
+
+    for (const mode of modes) {
+        try {
+            let collected = [];
+            const seen = new Set();
+
+            for (let offset = 0; offset < MAX_REGISTROS; offset += BATCH_SIZE) {
+                let query = supabaseClient.from('manutencoes');
+                if (mode === 'deep') {
+                    query = query.select(`
+                        *,
+                        veiculos:veiculo_id (placa, modelo),
+                        fornecedores:oficina_id (nome),
+                        manutencao_tipos:tipo_id (descricao),
+                        manutencao_itens (
+                            *,
+                            manutencao_acoes:acao_id (descricao)
+                        )
+                    `);
+                } else if (mode === 'items') {
+                    query = query.select('*, manutencao_itens(*)');
+                } else {
+                    query = query.select('*');
+                }
+
+                const { data, error } = await query
+                    .order('data', { ascending: false })
+                    .order('id', { ascending: false })
+                    .range(offset, offset + BATCH_SIZE - 1);
+
+                if (error) throw error;
+                if (!data || data.length === 0) break;
+
+                data.forEach(row => {
+                    if (row && row.id && !seen.has(row.id)) {
+                        seen.add(row.id);
+                        collected.push(row);
+                    }
+                });
+
+                if (data.length < BATCH_SIZE) break;
+            }
+
+            return collected;
+        } catch (err) {
+            console.warn(`[Manutenção] Falha ao buscar manutenções no modo "${mode}":`, err);
+        }
+    }
+
+    return [];
+}
+
+async function hydrateManutencoesList(mData) {
+    const rows = Array.isArray(mData) ? mData : [];
+
+    // Garante que todo cabeçalho possua seus itens vinculados buscando diretamente se faltar (em chunks de 200)
+    const missingItemsMaintIds = rows
+        .filter(m => !m.manutencao_itens || m.manutencao_itens.length === 0)
+        .map(m => m.id)
+        .filter(Boolean);
+
+    if (missingItemsMaintIds.length > 0) {
+        try {
+            const itemMap = {};
+            const CHUNK_SIZE = 200;
+            for (let i = 0; i < missingItemsMaintIds.length; i += CHUNK_SIZE) {
+                const chunk = missingItemsMaintIds.slice(i, i + CHUNK_SIZE);
+                const { data: directItems } = await supabaseClient
+                    .from('manutencao_itens')
+                    .select('*')
+                    .in('manutencao_id', chunk);
+
+                if (directItems && directItems.length > 0) {
+                    directItems.forEach(it => {
+                        if (!itemMap[it.manutencao_id]) itemMap[it.manutencao_id] = [];
+                        itemMap[it.manutencao_id].push(it);
+                    });
+                }
+            }
+
+            rows.forEach(m => {
+                if ((!m.manutencao_itens || m.manutencao_itens.length === 0) && itemMap[m.id]) {
+                    m.manutencao_itens = itemMap[m.id];
+                }
+            });
+        } catch (dErr) {
+            console.warn('[Manutenção] Erro na verificação direta de itens:', dErr);
+        }
+    }
+
+    const hydrated = rows.filter(m => m.manutencao_itens && m.manutencao_itens.length > 0);
+    hydrated.forEach(m => {
+        if (!m.veiculos && m.veiculo_id) {
+            const matchedVeh = (state.vehicles || []).find(v => v.id === m.veiculo_id);
+            if (matchedVeh) {
+                m.veiculos = { placa: matchedVeh.placa, modelo: matchedVeh.modelo };
+            }
+        }
+        if (!m.fornecedores && m.oficina_id) {
+            const matchedOf = (state.oficinas || []).find(o => o.id === m.oficina_id);
+            if (matchedOf) {
+                m.fornecedores = { nome: matchedOf.nome };
+            }
+        }
+
+        if (m.manutencao_itens) {
+            m.manutencao_itens.forEach(i => {
+                if (!i.manutencao_tipos) {
+                    const matchedTipo = (state.tipos || []).find(t => t.id === (i.tipo_id || m.tipo_id));
+                    if (matchedTipo) {
+                        i.manutencao_tipos = { descricao: matchedTipo.descricao };
+                    } else if (m.manutencao_tipos) {
+                        i.manutencao_tipos = { descricao: m.manutencao_tipos.descricao };
+                    }
+                }
+                if (!i.manutencao_acoes && i.acao_id) {
+                    const matchedAcao = (state.acoes || []).find(a => a.id === i.acao_id);
+                    if (matchedAcao) {
+                        i.manutencao_acoes = { descricao: matchedAcao.descricao };
+                    }
+                }
+                if (!i.tipo_id && m.tipo_id) {
+                    i.tipo_id = m.tipo_id;
+                }
+            });
+        }
+    });
+
+    return hydrated;
+}
+
 async function loadInitialData() {
     try {
         const { data: v } = await supabaseClient.from('veiculos').select('*').order('placa');
@@ -84,95 +219,9 @@ async function loadInitialData() {
         state.tipos = t || [];
         state.servicos = sv || [];
 
-        // Busca dados de manutenções com suporte para esquema relacional ativo no Supabase
-        let mData = null;
-        try {
-            const { data, error } = await supabaseClient
-                .from('manutencoes')
-                .select(`
-                    *,
-                    veiculos:veiculo_id (placa, modelo),
-                    fornecedores:oficina_id (nome),
-                    manutencao_tipos:tipo_id (descricao),
-                    manutencao_itens (
-                        *,
-                        manutencao_acoes:acao_id (descricao)
-                    )
-                `)
-                .order('data', { ascending: false })
-                .limit(1000);
-            
-            if (!error && data) mData = data;
-            if (error) console.warn('[Manutenção] Erro ao buscar relacionamentos profundos:', error);
-        } catch (e) {
-            console.warn('[Manutenção] Erro ao buscar relacionamentos:', e);
-        }
-
-        if (!mData) {
-            try {
-                const { data: fallbackData } = await supabaseClient
-                    .from('manutencoes')
-                    .select('*, manutencao_itens(*)')
-                    .order('data', { ascending: false })
-                    .limit(1000);
-                mData = fallbackData || [];
-            } catch (errFallback) {
-                const { data: rawData } = await supabaseClient.from('manutencoes').select('*').order('data', { ascending: false }).limit(1000);
-                mData = rawData || [];
-            }
-        }
-
-        // Garante que todo cabeçalho possua seus itens vinculados buscando diretamente se faltar
-        const missingItemsMaintIds = (mData || []).filter(m => !m.manutencao_itens || m.manutencao_itens.length === 0).map(m => m.id);
-        if (missingItemsMaintIds.length > 0) {
-            try {
-                const { data: directItems } = await supabaseClient
-                    .from('manutencao_itens')
-                    .select('*')
-                    .in('manutencao_id', missingItemsMaintIds);
-                
-                if (directItems && directItems.length > 0) {
-                    const itemMap = {};
-                    directItems.forEach(it => {
-                        if (!itemMap[it.manutencao_id]) itemMap[it.manutencao_id] = [];
-                        itemMap[it.manutencao_id].push(it);
-                    });
-                    mData.forEach(m => {
-                        if ((!m.manutencao_itens || m.manutencao_itens.length === 0) && itemMap[m.id]) {
-                            m.manutencao_itens = itemMap[m.id];
-                        }
-                    });
-                }
-            } catch (dErr) {
-                console.warn('[Manutenção] Erro na verificação direta de itens:', dErr);
-            }
-        }
-
-        state.manutencoes = (mData || []).filter(m => m.manutencao_itens && m.manutencao_itens.length > 0);
-        state.manutencoes.forEach(m => {
-            if (m.manutencao_itens) {
-                m.manutencao_itens.forEach(i => {
-                    // Hidratação por estado caso a chave estrangeira relacional falhe
-                    if (!i.manutencao_tipos) {
-                        const matchedTipo = (state.tipos || []).find(t => t.id === (i.tipo_id || m.tipo_id));
-                        if (matchedTipo) {
-                            i.manutencao_tipos = { descricao: matchedTipo.descricao };
-                        } else if (m.manutencao_tipos) {
-                            i.manutencao_tipos = { descricao: m.manutencao_tipos.descricao };
-                        }
-                    }
-                    if (!i.manutencao_acoes && i.acao_id) {
-                        const matchedAcao = (state.acoes || []).find(a => a.id === i.acao_id);
-                        if (matchedAcao) {
-                            i.manutencao_acoes = { descricao: matchedAcao.descricao };
-                        }
-                    }
-                    if (!i.tipo_id && m.tipo_id) {
-                        i.tipo_id = m.tipo_id;
-                    }
-                });
-            }
-        });
+        // Busca paginada completa de manutenções (superando o limite padrão de 1000 linhas)
+        const mData = await fetchAllManutencoes();
+        state.manutencoes = await hydrateManutencoesList(mData);
 
         // --- Auto-Desagrupamento de Manutenções Múltiplas ---
         const grouped = state.manutencoes.filter(m => m.manutencao_itens && m.manutencao_itens.length > 1);
@@ -203,61 +252,9 @@ async function loadInitialData() {
                 }
             }
             if (splitDone) {
-                let refreshed = null;
-                try {
-                    const { data: refData } = await supabaseClient.from('manutencoes').select(`
-                        *,
-                        veiculos:veiculo_id (placa, modelo),
-                        fornecedores:oficina_id (nome),
-                        manutencao_tipos:tipo_id (descricao),
-                        manutencao_itens (
-                            *,
-                            manutencao_acoes:acao_id (descricao)
-                        )
-                    `).order('data', { ascending: false }).limit(1000);
-                    refreshed = refData;
-                } catch (rErr) {
-                    console.warn('[Manutenção] Erro ao reconsultar manutenções desagrupadas:', rErr);
-                }
-
-                if (!refreshed) {
-                    try {
-                        const { data: refFallback } = await supabaseClient
-                            .from('manutencoes')
-                            .select('*, manutencao_itens(*)')
-                            .order('data', { ascending: false })
-                            .limit(1000);
-                        refreshed = refFallback;
-                    } catch (eFallback) {
-                        console.error('Erro no fallback pós-desagrupamento:', eFallback);
-                    }
-                }
-
-                if (refreshed) {
-                    state.manutencoes = (refreshed || []).filter(m => m.manutencao_itens && m.manutencao_itens.length > 0);
-                    state.manutencoes.forEach(m => {
-                        if (m.manutencao_itens) {
-                            m.manutencao_itens.forEach(i => {
-                                if (!i.manutencao_tipos) {
-                                    const matchedTipo = (state.tipos || []).find(t => t.id === (i.tipo_id || m.tipo_id));
-                                    if (matchedTipo) {
-                                        i.manutencao_tipos = { descricao: matchedTipo.descricao };
-                                    } else if (m.manutencao_tipos) {
-                                        i.manutencao_tipos = { descricao: m.manutencao_tipos.descricao };
-                                    }
-                                }
-                                if (!i.manutencao_acoes && i.acao_id) {
-                                    const matchedAcao = (state.acoes || []).find(a => a.id === i.acao_id);
-                                    if (matchedAcao) {
-                                        i.manutencao_acoes = { descricao: matchedAcao.descricao };
-                                    }
-                                }
-                                if (!i.tipo_id && m.tipo_id) {
-                                    i.tipo_id = m.tipo_id;
-                                }
-                            });
-                        }
-                    });
+                const refreshed = await fetchAllManutencoes();
+                if (refreshed && refreshed.length > 0) {
+                    state.manutencoes = await hydrateManutencoesList(refreshed);
                 }
             }
         }
@@ -2763,10 +2760,49 @@ function setupFormListeners() {
             const currentKm = parseFloat(document.getElementById('maint_km').value) || 0;
             const currentDate = document.getElementById('maint_data').value;
 
+            // Sincronizar descrições digitadas dos itens antes da validação
+            state.currentMaintItems.forEach(item => {
+                const descEl = document.getElementById(`maint_desc_${item.id}`);
+                if (descEl) item.descricao = descEl.value;
+            });
+
+            // Auto-resolver e validar Veículo (impede salvar OS órfã com veiculo_id = null)
+            const veicHiddenEl = document.getElementById('maint_veiculo');
+            const veicSearchEl = document.getElementById('maint_veiculo_search');
+            let resolvedVeicId = veicHiddenEl?.value || '';
+            if (!resolvedVeicId && veicSearchEl?.value) {
+                resolvedVeicId = resolveMaintVehicleIdFromText(veicSearchEl.value) || '';
+                if (resolvedVeicId && veicHiddenEl) veicHiddenEl.value = resolvedVeicId;
+            }
+            if (!resolvedVeicId) {
+                showToast('Selecione um veículo válido da lista.', 'error');
+                if (veicSearchEl) veicSearchEl.focus();
+                return;
+            }
+
+            // Auto-resolver e validar Oficina / Fornecedor
+            const ofHiddenEl = document.getElementById('maint_oficina');
+            const ofSearchEl = document.getElementById('maint_oficina_search');
+            let resolvedOficinaId = ofHiddenEl?.value || '';
+            if (!resolvedOficinaId && ofSearchEl?.value) {
+                resolvedOficinaId = resolveMaintOficinaIdFromText(ofSearchEl.value) || '';
+                if (resolvedOficinaId && ofHiddenEl) ofHiddenEl.value = resolvedOficinaId;
+            }
+            if (!resolvedOficinaId) {
+                showToast('Selecione uma oficina/fornecedor válido da lista.', 'error');
+                if (ofSearchEl) ofSearchEl.focus();
+                return;
+            }
+
+            if (!state.currentMaintItems || state.currentMaintItems.length === 0 || !state.currentMaintItems.some(i => String(i.descricao || '').trim() !== '')) {
+                showToast('Informe a descrição de pelo menos um item/serviço.', 'error');
+                return;
+            }
+
             const header = {
-                veiculo_id: document.getElementById('maint_veiculo').value || null,
+                veiculo_id: resolvedVeicId,
                 data: currentDate,
-                oficina_id: document.getElementById('maint_oficina').value || null,
+                oficina_id: resolvedOficinaId,
                 km_atual: currentKm,
                 status: document.getElementById('maint_form_status')?.value || state.editingStatus || 'PENDENTE'
             };
@@ -3020,9 +3056,23 @@ function setupFormListeners() {
                     console.warn('[Manutenção] Aviso na baixa automatica de serviços anteriores:', autoErr);
                 }
 
-                showToast('Manutenção salva com sucesso!');
+                const targetIds = [
+                    ...(typeof newlyCreatedHeaderIds !== 'undefined' ? newlyCreatedHeaderIds : []),
+                    ...(state.editingId ? [state.editingId] : [])
+                ];
+
                 closeMaintModal(true);
                 await loadInitialData();
+
+                const isAnySavedVisible = targetIds.length === 0 || targetIds.some(tid => {
+                    return !!document.querySelector(`#maintList button[onclick*="openMaintModal('${tid}')"]`);
+                });
+
+                if (!isAnySavedVisible) {
+                    showToast('Manutenção salva com sucesso! (O registro ficou fora dos filtros ativos atuais)', 'info');
+                } else {
+                    showToast('Manutenção salva com sucesso!');
+                }
             } catch (err) {
                 showToast('Erro ao salvar: ' + err.message, 'error');
             }
@@ -3314,27 +3364,89 @@ function exportMaintToExcel() {
 
 let currentAutocompleteIndex = -1;
 
+function normMaintText(str) {
+    return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
+
+function getMaintVehicleLabel(v) {
+    if (!v) return '';
+    return v.modelo ? `${v.placa} - ${v.modelo}` : (v.placa || '');
+}
+
+function resolveMaintVehicleIdFromText(text) {
+    const q = normMaintText(text);
+    if (!q || !Array.isArray(state.vehicles)) return null;
+    const qFlat = q.replace(/[^a-z0-9]/g, '');
+
+    const exact = state.vehicles.find(v => {
+        const label = normMaintText(getMaintVehicleLabel(v));
+        const placa = normMaintText(v.placa);
+        const placaFlat = placa.replace(/[^a-z0-9]/g, '');
+        return label === q || placa === q || (qFlat && placaFlat === qFlat);
+    });
+    return exact ? exact.id : null;
+}
+
+function resolveMaintOficinaIdFromText(text) {
+    const q = normMaintText(text);
+    if (!q || !Array.isArray(state.oficinas)) return null;
+
+    const exact = state.oficinas.find(o => {
+        const nome = normMaintText(o.nome);
+        const fantasia = normMaintText(o.nome_fantasia);
+        return nome === q || (fantasia && fantasia === q);
+    });
+    return exact ? exact.id : null;
+}
+
+window._normMaintText = normMaintText;
+window._resolveMaintVehicleIdFromText = resolveMaintVehicleIdFromText;
+window._resolveMaintOficinaIdFromText = resolveMaintOficinaIdFromText;
+
 window.handleMaintVehicleSearch = (el) => {
     currentAutocompleteIndex = -1;
-    const query = el.value.toLowerCase().trim();
+    const rawQuery = String(el?.value || '').trim();
+    const query = normMaintText(rawQuery);
+    const queryFlat = query.replace(/[^a-z0-9]/g, '');
+    const hiddenEl = document.getElementById('maint_veiculo');
     const resultsDiv = document.getElementById('maint_veiculo_results');
     if (!resultsDiv) return;
 
-    const filtered = state.vehicles.filter(v => 
-        (v.placa || '').toLowerCase().includes(query) || 
-        (v.modelo || '').toLowerCase().includes(query)
-    );
+    // Só limpa o ID oculto se o texto digitado não corresponder mais ao veículo selecionado
+    if (hiddenEl && hiddenEl.value) {
+        const currentVeh = (state.vehicles || []).find(v => String(v.id) === String(hiddenEl.value));
+        if (!currentVeh || normMaintText(getMaintVehicleLabel(currentVeh)) !== query) {
+            hiddenEl.value = '';
+        }
+    }
+
+    const filtered = (state.vehicles || []).filter(v => {
+        if (!query) return true;
+        const combined = normMaintText(`${v.placa || ''} - ${v.modelo || ''} ${v.marca || ''}`);
+        const placaFlat = normMaintText(v.placa).replace(/[^a-z0-9]/g, '');
+        return combined.includes(query) || (queryFlat && placaFlat.includes(queryFlat));
+    });
 
     if (filtered.length === 0) {
         resultsDiv.innerHTML = '<div style="padding: 0.8rem; color: var(--text-muted); font-size: 0.85rem;">Nenhum veículo encontrado</div>';
     } else {
-        resultsDiv.innerHTML = filtered.map(v => `
+        resultsDiv.innerHTML = filtered.map(v => {
+            const label = getMaintVehicleLabel(v).replace(/'/g, "\\'");
+            const safePlaca = String(v.placa || '').replace(/</g, '&lt;');
+            const safeModelo = String(v.modelo || '').replace(/</g, '&lt;');
+            return `
             <div class="autocomplete-item" style="padding: 0.6rem 0.8rem; cursor: pointer; transition: background 0.2s;" 
-                 onclick="selectMaintVehicle('${v.id}', '${v.placa} - ${v.modelo}')">
-                <span class="autocomplete-item-title" style="font-weight: 700; display: block; font-size: 0.85rem;">${v.placa}</span>
-                <span class="autocomplete-item-subtitle" style="font-size: 0.65rem; text-transform: uppercase;">${v.modelo}</span>
+                 onmousedown="event.preventDefault(); selectMaintVehicle('${v.id}', '${label}')"
+                 onclick="selectMaintVehicle('${v.id}', '${label}')">
+                <span class="autocomplete-item-title" style="font-weight: 700; display: block; font-size: 0.85rem;">${safePlaca}</span>
+                <span class="autocomplete-item-subtitle" style="font-size: 0.65rem; text-transform: uppercase;">${safeModelo}</span>
             </div>
-        `).join('');
+        `;
+        }).join('');
     }
 
     resultsDiv.style.display = 'block';
@@ -3373,25 +3485,38 @@ window.calculateNextMaint = function() {
 
 window.handleMaintOficinaSearch = (el) => {
     currentAutocompleteIndex = -1;
-    const query = el.value.toLowerCase().trim();
+    const rawQuery = String(el?.value || '').trim();
+    const query = normMaintText(rawQuery);
+    const hiddenEl = document.getElementById('maint_oficina');
     const resultsDiv = document.getElementById('maint_oficina_results');
     if (!resultsDiv) return;
 
-    const filtered = state.oficinas.filter(o => 
-        (o.nome || '').toLowerCase().includes(query) ||
-        (o.nome_fantasia || '').toLowerCase().includes(query)
-    );
+    if (hiddenEl && hiddenEl.value) {
+        const currentOf = (state.oficinas || []).find(o => String(o.id) === String(hiddenEl.value));
+        if (!currentOf || normMaintText(currentOf.nome) !== query) {
+            hiddenEl.value = '';
+        }
+    }
+
+    const filtered = (state.oficinas || []).filter(o => {
+        if (!query) return true;
+        return normMaintText(o.nome).includes(query) || normMaintText(o.nome_fantasia).includes(query);
+    });
 
     if (filtered.length === 0) {
         resultsDiv.innerHTML = '<div style="padding: 0.8rem; color: var(--text-muted); font-size: 0.85rem;">Nenhuma oficina encontrada</div>';
     } else {
         resultsDiv.innerHTML = filtered.map(o => {
             const hasFantasia = o.nome_fantasia && o.nome_fantasia.toLowerCase() !== o.nome.toLowerCase();
-            const subtitle = hasFantasia ? `<span class="autocomplete-item-subtitle" style="font-size: 0.65rem; text-transform: uppercase; display: block; margin-top: 2px;">Fantasia: ${o.nome_fantasia}</span>` : '';
+            const safeNome = String(o.nome || '').replace(/</g, '&lt;');
+            const safeFantasia = String(o.nome_fantasia || '').replace(/</g, '&lt;');
+            const escapedNome = String(o.nome || '').replace(/'/g, "\\'");
+            const subtitle = hasFantasia ? `<span class="autocomplete-item-subtitle" style="font-size: 0.65rem; text-transform: uppercase; display: block; margin-top: 2px;">Fantasia: ${safeFantasia}</span>` : '';
             return `
                 <div class="autocomplete-item" style="padding: 0.6rem 0.8rem; cursor: pointer; transition: background 0.2s;" 
-                     onclick="selectMaintOficina('${o.id}', '${o.nome}')">
-                    <span class="autocomplete-item-title" style="font-weight: 700; display: block; font-size: 0.85rem;">${o.nome}</span>
+                     onmousedown="event.preventDefault(); selectMaintOficina('${o.id}', '${escapedNome}')"
+                     onclick="selectMaintOficina('${o.id}', '${escapedNome}')">
+                    <span class="autocomplete-item-title" style="font-weight: 700; display: block; font-size: 0.85rem;">${safeNome}</span>
                     ${subtitle}
                 </div>
             `;
