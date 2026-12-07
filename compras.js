@@ -183,6 +183,16 @@ document.addEventListener('DOMContentLoaded', async () => {
             const activeModal = document.querySelector('.modal-overlay.active');
             if (!activeModal) return;
 
+            // F4: Adicionar Novo Item na nota de compra (apenas quando compraModal for o único modal ativo)
+            if (e.key === 'F4' && !e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+                const activeModals = Array.from(document.querySelectorAll('.modal-overlay.active'));
+                if (activeModals.length === 1 && activeModals[0].id === 'compraModal') {
+                    e.preventDefault();
+                    addItemRow({}, true);
+                    return;
+                }
+            }
+
             // ESC: Sair/Fechar
             if (e.key === 'Escape') {
                 // Se for o modal de visualizar (leitura), fecha sempre
@@ -2517,9 +2527,13 @@ function addItemRow(data = {}, shouldFocus = true, itemIndex = null) {
 
     if (shouldFocus) {
         setTimeout(() => {
-            const activeBtn = row.querySelector('.type-btn.active') || row.querySelector('.type-btn');
-            if (activeBtn) {
-                activeBtn.focus();
+            row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            const primaryInput = data.tipo === 'servico'
+                ? row.querySelector('.item-servico-desc')
+                : row.querySelector('.item-produto-search');
+            const targetEl = primaryInput || row.querySelector('.type-btn.active') || row.querySelector('.type-btn');
+            if (targetEl) {
+                targetEl.focus();
             }
         }, 50);
     }

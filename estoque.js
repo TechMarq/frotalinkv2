@@ -1034,6 +1034,15 @@ function setupEventListeners() {
             return;
         }
 
+        // F4: Adicionar Novo Item dentro do modal de Saída / Venda
+        if (e.key === 'F4' && !e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+            if (isVendaActive && !isScanActive) {
+                e.preventDefault();
+                addVendaItemRow({}, true);
+                return;
+            }
+        }
+
         // CTRL + S ou CTRL + ENTER: Salvar / Confirmar
         if ((e.ctrlKey && (e.key === 's' || e.key === 'S')) || (e.ctrlKey && e.key === 'Enter')) {
             if (isVendaActive) {
@@ -3614,6 +3623,7 @@ function addVendaItemRow(data = {}, shouldFocus = true) {
 
     if (shouldFocus) {
         setTimeout(() => {
+            card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             const input = card.querySelector('.v-item-prod-search');
             if (input) input.focus();
         }, 50);

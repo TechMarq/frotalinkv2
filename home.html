@@ -646,11 +646,14 @@
                     gerencialCard.style.display = showGerencial ? 'flex' : 'none';
                 }
 
-                // Operação: visível se admin ou tem acesso a frota, comercial ou operacao
+                // Operação: visível apenas para admin ou quem tem permissão própria de operacao
                 const operacaoCard = document.getElementById('module-card-operacao');
                 if (operacaoCard) {
                     const showOperacao = window.currentUserRole === 'admin' ||
-                        hasAccess('operacao') || hasAccess('frota') || hasAccess('comercial');
+                        (window.currentUserPermissions && (
+                            window.currentUserPermissions['operacao']?.view ||
+                            Object.keys(window.currentUserPermissions).some(k => k.startsWith('operacao_') && window.currentUserPermissions[k]?.view)
+                        ));
                     operacaoCard.style.display = showOperacao ? 'flex' : 'none';
                 }
                 Object.entries(modules).forEach(([id, mod]) => {
@@ -959,7 +962,7 @@
 
         function updateDate() { const el = document.querySelector('#currentDate span'); if (el) el.innerText = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); }
     </script>
-    <script src="orb_menu.js"></script>
+    <script src="orb_menu.js?v=20261125_cloud_notes"></script>
 </body>
 
 </html>

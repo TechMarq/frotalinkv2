@@ -7030,7 +7030,7 @@ function clearFilters(tipo) {
 
 // --- LÓGICA DE ITENS DINÂMICOS (Inspirado no módulo Compras) ---
 
-window.addFinItemRow = function(data = null) {
+window.addFinItemRow = function(data = null, shouldFocus = false) {
     const container = document.getElementById('itemsContainer');
     const rowId = 'row-' + Date.now() + Math.random().toString(36).substr(2, 5);
 
@@ -7069,6 +7069,14 @@ window.addFinItemRow = function(data = null) {
     container.appendChild(row);
     if (window.lucide) lucide.createIcons();
     calculateFinTotal();
+
+    if (shouldFocus) {
+        setTimeout(() => {
+            row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            const descInput = row.querySelector('.item-desc');
+            if (descInput) descInput.focus();
+        }, 40);
+    }
 };
 
 window.handleFinVeiculoSearch = function(input) {
@@ -7974,6 +7982,18 @@ function setupEventListeners() {
                 e.preventDefault();
                 const entryForm = document.getElementById('entryForm');
                 if (entryForm) entryForm.requestSubmit();
+                return;
+            }
+        }
+        // 4. F4: Adicionar Novo Item dentro do modal de lançamento (#entryModal)
+        if (e.key === 'F4' && !e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+            const activeModals = Array.from(document.querySelectorAll('.modal-overlay.active'));
+            if (activeModals.length === 1 && activeModals[0].id === 'entryModal') {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                if (typeof window.addFinItemRow === 'function') {
+                    window.addFinItemRow(null, true);
+                }
                 return;
             }
         }
@@ -13621,6 +13641,7 @@ window.triggerSelectedAvulsoDelete = function() {
 document.addEventListener('keydown', function(e) {
     // Atalhos F3 e F4 quando uma linha avulsa estiver selecionada na tabela
     if (e.key === 'F3' || e.key === 'F4') {
+        if (document.querySelector('.modal-overlay.active')) return;
         const selectedRow = document.querySelector('.pgbanco-row.pgbanco-row-selected');
         if (selectedRow && selectedRow.dataset.isAvulso === 'true' && selectedRow.dataset.id) {
             e.preventDefault();

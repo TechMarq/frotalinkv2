@@ -2258,7 +2258,14 @@ function openMaintenanceModal(vehicleId, intendedStatus = null) {
     const clearBtn = document.getElementById('maintLogClearSearch');
     if (clearBtn) clearBtn.style.display = 'none';
 
+    const newLogCard = document.getElementById('maintNewLogCard');
+    if (newLogCard) newLogCard.classList.remove('maint-drag-active');
+    if (typeof window.initMaintLogDragAndDrop === 'function') {
+        window.initMaintLogDragAndDrop();
+    }
+
     document.getElementById('maintenanceModal').style.display = 'flex';
+    if (window.lucide) lucide.createIcons();
     fetchMaintLogs(vehicleId);
 }
 
@@ -2266,7 +2273,201 @@ function openMaintenanceModal(vehicleId, intendedStatus = null) {
 //  ANEXOS E TIMELINE DE HISTÓRICO DE VEÍCULOS
 // ============================================================
 let selectedMaintFiles = [];
+let selectedMaintPreviewUrls = [];
+let editMaintExistingAnexos = [];
+let editMaintRemovedAnexos = [];
+let editMaintNewFiles = [];
+let editMaintPreviewUrls = [];
 let currentMaintLogSearchQuery = '';
+
+function isAllowedMaintFile(file) {
+    if (!file) return false;
+    const type = String(file.type || '').toLowerCase();
+    const name = String(file.name || '').toLowerCase();
+    if (type.startsWith('image/') || type === 'application/pdf') return true;
+    return /\.(png|jpe?g|webp|gif|bmp|heic|pdf)$/i.test(name);
+}
+window.isAllowedMaintFile = isAllowedMaintFile;
+
+function normalizeMaintFile(rawFile, source = 'select', idx = 0) {
+    let finalFile = rawFile;
+    const lowerName = String(rawFile.name || '').toLowerCase();
+    if (source === 'paste' && (!rawFile.name || lowerName === 'image.png' || lowerName === 'blob')) {
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+        const ext = (rawFile.type && rawFile.type.split('/')[1]) ? rawFile.type.split('/')[1].replace('jpeg', 'jpg') : 'png';
+        const uniqueName = `print_${stamp}_${idx + 1}.${ext}`;
+        try {
+            finalFile = new File([rawFile], uniqueName, { type: rawFile.type || 'image/png' });
+        } catch {
+            finalFile = rawFile;
+        }
+    }
+    return finalFile;
+}
+
+function appendValidatedMaintFiles(targetArray, fileList, source = 'select') {
+    const incoming = Array.from(fileList || []);
+    if (!incoming.length) return false;
+
+    let rejectedCount = 0;
+    incoming.forEach((rawFile, idx) => {
+        if (!isAllowedMaintFile(rawFile)) {
+            rejectedCount++;
+            return;
+        }
+        const finalFile = normalizeMaintFile(rawFile, source, idx);
+        const exists = targetArray.some(cur => cur.name === finalFile.name && cur.size === finalFile.size);
+        if (!exists) {
+            targetArray.push(finalFile);
+        }
+    });
+
+    if (rejectedCount > 0) {
+        alert('Apenas imagens e arquivos PDF são aceitos como anexo.');
+    }
+    return true;
+}
+
+function formatMaintFileSize(bytes) {
+    const num = Number(bytes);
+    if (!Number.isFinite(num) || num <= 0) return '';
+    const sizeKb = Math.round(num / 1024);
+    return sizeKb > 1024 ? (sizeKb / 1024).toFixed(1) + ' MB' : sizeKb + ' KB';
+}
+
+window.addMaintLogFiles = function(fileList, source = 'select') {
+    if (!appendValidatedMaintFiles(selectedMaintFiles, fileList, source)) return;
+    renderSelectedMaintFiles();
+};
+
+function bindMaintDropZone(cardEl, cardSelector, modalEl, canAcceptFn, onFilesDropped) {
+    const hasFilePayload = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+
+    if (cardEl && cardEl.dataset.dndBound !== '1') {
+        cardEl.dataset.dndBound = '1';
+        let dragDepth = 0;
+
+        cardEl.addEventListener('dragenter', (e) => {
+            if (!hasFilePayload(e) || !canAcceptFn()) return;
+            e.preventDefault();
+            e.stopPropagation();
+            dragDepth++;
+            cardEl.classList.add('maint-drag-active');
+        });
+
+        cardEl.addEventListener('dragover', (e) => {
+            if (!hasFilePayload(e) || !canAcceptFn()) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+            cardEl.classList.add('maint-drag-active');
+        });
+
+        cardEl.addEventListener('dragleave', (e) => {
+            if (!hasFilePayload(e)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            dragDepth = Math.max(0, dragDepth - 1);
+            if (dragDepth === 0) {
+                cardEl.classList.remove('maint-drag-active');
+            }
+        });
+
+        cardEl.addEventListener('drop', (e) => {
+            if (!hasFilePayload(e) || !canAcceptFn()) return;
+            e.preventDefault();
+            e.stopPropagation();
+            dragDepth = 0;
+            cardEl.classList.remove('maint-drag-active');
+            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                onFilesDropped(e.dataTransfer.files);
+            }
+        });
+    }
+
+    if (modalEl && modalEl.dataset.dndModalBound !== '1') {
+        modalEl.dataset.dndModalBound = '1';
+        modalEl.addEventListener('dragover', (e) => {
+            if (!hasFilePayload(e)) return;
+            e.preventDefault();
+            if (e.dataTransfer && !e.target.closest(cardSelector)) {
+                e.dataTransfer.dropEffect = 'none';
+            }
+        });
+        modalEl.addEventListener('drop', (e) => {
+            if (!hasFilePayload(e)) return;
+            if (!e.target.closest(cardSelector)) {
+                e.preventDefault();
+            }
+        });
+    }
+}
+
+window.initEditMaintLogDragAndDrop = function() {
+    const editCard = document.getElementById('editMaintLogCard');
+    const editModal = document.getElementById('editMaintLogModal');
+    bindMaintDropZone(
+        editCard,
+        '#editMaintLogCard',
+        editModal,
+        () => !!(editModal && editModal.style.display === 'flex'),
+        (files) => window.addEditMaintLogFiles(files, 'drop')
+    );
+};
+
+window.initMaintLogDragAndDrop = function() {
+    const newLogCard = document.getElementById('maintNewLogCard');
+    const maintModal = document.getElementById('maintenanceModal');
+    const canAddInModal = () => {
+        const grid = document.getElementById('maintNewLogGrid');
+        return !grid || grid.style.display !== 'none';
+    };
+
+    bindMaintDropZone(
+        newLogCard,
+        '#maintNewLogCard',
+        maintModal,
+        canAddInModal,
+        (files) => window.addMaintLogFiles(files, 'drop')
+    );
+
+    window.initEditMaintLogDragAndDrop();
+
+    if (!window._maintPasteBound) {
+        window._maintPasteBound = true;
+        document.addEventListener('paste', (e) => {
+            const items = Array.from(e.clipboardData?.items || []);
+            const pastedFiles = items
+                .filter(it => it.kind === 'file')
+                .map(it => it.getAsFile())
+                .filter(Boolean);
+
+            if (pastedFiles.length === 0) return;
+
+            const editModal = document.getElementById('editMaintLogModal');
+            if (editModal && editModal.style.display === 'flex') {
+                e.preventDefault();
+                window.addEditMaintLogFiles(pastedFiles, 'paste');
+                return;
+            }
+
+            const modal = document.getElementById('maintenanceModal');
+            if (!modal || modal.style.display !== 'flex') return;
+            if (!canAddInModal()) return;
+
+            e.preventDefault();
+            window.addMaintLogFiles(pastedFiles, 'paste');
+        });
+    }
+};
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', window.initMaintLogDragAndDrop);
+} else {
+    window.initMaintLogDragAndDrop();
+}
 
 window.filterMaintLogs = function(query) {
     currentMaintLogSearchQuery = (query || '').trim().toLowerCase();
@@ -2321,18 +2522,8 @@ function getRelativeTimeString(dateStr) {
 }
 
 window.handleMaintLogFilesSelected = function(event) {
-    const files = Array.from(event.target.files || []);
-    if (!files.length) return;
-
-    files.forEach(f => {
-        const exists = selectedMaintFiles.some(cur => cur.name === f.name && cur.size === f.size);
-        if (!exists) {
-            selectedMaintFiles.push(f);
-        }
-    });
-
-    renderSelectedMaintFiles();
-    event.target.value = '';
+    window.addMaintLogFiles(event?.target?.files, 'select');
+    if (event?.target) event.target.value = '';
 };
 
 window.removeSelectedMaintFile = function(index) {
@@ -2344,6 +2535,13 @@ function renderSelectedMaintFiles() {
     const container = document.getElementById('maintSelectedFilesContainer');
     if (!container) return;
 
+    if (selectedMaintPreviewUrls.length > 0) {
+        selectedMaintPreviewUrls.forEach(url => {
+            try { URL.revokeObjectURL(url); } catch {}
+        });
+        selectedMaintPreviewUrls = [];
+    }
+
     if (selectedMaintFiles.length === 0) {
         container.style.display = 'none';
         container.innerHTML = '';
@@ -2353,18 +2551,28 @@ function renderSelectedMaintFiles() {
     container.style.display = 'flex';
     container.innerHTML = selectedMaintFiles.map((file, idx) => {
         const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
-        const icon = isPdf 
-            ? '<i data-lucide="file-text" style="width: 14px; height: 14px; color: #ef4444;"></i>' 
-            : '<i data-lucide="image" style="width: 14px; height: 14px; color: #3b82f6;"></i>';
         const sizeKb = (file.size / 1024).toFixed(0);
         const sizeStr = sizeKb > 1024 ? (sizeKb / 1024).toFixed(1) + ' MB' : sizeKb + ' KB';
+        const safeTitle = String(file.name || '').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+        const escapedJsName = String(file.name || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+
+        let mediaHtml = '';
+        if (isPdf) {
+            mediaHtml = `<div class="maint-file-preview-pdf-icon" title="Arquivo PDF"><i data-lucide="file-text" style="width: 18px; height: 18px;"></i></div>`;
+        } else {
+            const previewUrl = URL.createObjectURL(file);
+            selectedMaintPreviewUrls.push(previewUrl);
+            mediaHtml = `<img class="maint-file-preview-thumb" src="${previewUrl}" alt="${safeTitle}" title="Clique para ampliar" onclick="openMaintLightbox('${previewUrl}', '${escapedJsName}', 'image')">`;
+        }
 
         return `
-            <div class="maint-file-chip-preview" title="${file.name}">
-                ${icon}
-                <span style="max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${file.name}</span>
-                <small style="color: var(--text-muted); font-size: 0.65rem;">(${sizeStr})</small>
-                <button type="button" class="chip-remove" onclick="removeSelectedMaintFile(${idx})" title="Remover anexo">&times;</button>
+            <div class="maint-file-preview-item" title="${safeTitle}">
+                ${mediaHtml}
+                <div class="maint-file-preview-meta">
+                    <span class="maint-file-preview-name">${safeTitle}</span>
+                    <span class="maint-file-preview-size">${sizeStr}</span>
+                </div>
+                <button type="button" class="maint-file-preview-remove" onclick="removeSelectedMaintFile(${idx})" title="Remover anexo">&times;</button>
             </div>
         `;
     }).join('');
@@ -2821,6 +3029,116 @@ async function deleteMaintLog(logId) {
     }
 }
 
+function revokeEditMaintPreviewUrls() {
+    if (editMaintPreviewUrls.length > 0) {
+        editMaintPreviewUrls.forEach(url => {
+            try { URL.revokeObjectURL(url); } catch {}
+        });
+        editMaintPreviewUrls = [];
+    }
+}
+
+window.addEditMaintLogFiles = function(fileList, source = 'select') {
+    if (!appendValidatedMaintFiles(editMaintNewFiles, fileList, source)) return;
+    renderEditMaintFiles();
+};
+
+window.handleEditMaintLogFilesSelected = function(event) {
+    window.addEditMaintLogFiles(event?.target?.files, 'select');
+    if (event?.target) event.target.value = '';
+};
+
+window.removeEditExistingAnexo = function(index) {
+    const removed = editMaintExistingAnexos.splice(index, 1);
+    if (removed && removed.length > 0) {
+        editMaintRemovedAnexos.push(removed[0]);
+    }
+    renderEditMaintFiles();
+};
+
+window.removeEditNewFile = function(index) {
+    editMaintNewFiles.splice(index, 1);
+    renderEditMaintFiles();
+};
+
+function renderEditMaintFiles() {
+    const container = document.getElementById('editMaintFilesContainer');
+    const hintEl = document.getElementById('editMaintRemovedHint');
+    revokeEditMaintPreviewUrls();
+
+    if (container) {
+        if (editMaintExistingAnexos.length === 0 && editMaintNewFiles.length === 0) {
+            container.style.display = 'none';
+            container.innerHTML = '';
+        } else {
+            container.style.display = 'flex';
+
+            const existingHtml = editMaintExistingAnexos.map((att, idx) => {
+                const rawName = att.nome || 'Anexo';
+                const isPdf = (att.tipo && att.tipo.toLowerCase() === 'application/pdf') || /\.pdf$/i.test(rawName || att.url || '');
+                const sizeStr = formatMaintFileSize(att.tamanho) || (isPdf ? 'PDF' : 'Imagem');
+                const safeTitle = String(rawName).replace(/"/g, '&quot;').replace(/</g, '&lt;');
+                const escapedJsName = String(rawName).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                const escapedJsUrl = String(att.url || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+                const mediaHtml = isPdf
+                    ? `<div class="maint-file-preview-pdf-icon" style="cursor:pointer;" title="Clique para visualizar PDF" onclick="openMaintLightbox('${escapedJsUrl}', '${escapedJsName}', 'pdf')"><i data-lucide="file-text" style="width: 18px; height: 18px;"></i></div>`
+                    : `<img class="maint-file-preview-thumb" src="${att.url}" alt="${safeTitle}" title="Clique para ampliar" onclick="openMaintLightbox('${escapedJsUrl}', '${escapedJsName}', 'image')">`;
+
+                return `
+                    <div class="maint-file-preview-item" title="${safeTitle}">
+                        ${mediaHtml}
+                        <div class="maint-file-preview-meta">
+                            <span class="maint-file-preview-name">${safeTitle}</span>
+                            <span class="maint-file-preview-size">${sizeStr}</span>
+                        </div>
+                        <button type="button" class="maint-file-preview-remove" onclick="removeEditExistingAnexo(${idx})" title="Remover anexo">&times;</button>
+                    </div>
+                `;
+            }).join('');
+
+            const newHtml = editMaintNewFiles.map((file, idx) => {
+                const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
+                const sizeStr = formatMaintFileSize(file.size);
+                const safeTitle = String(file.name || '').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+                const escapedJsName = String(file.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                const previewUrl = URL.createObjectURL(file);
+                editMaintPreviewUrls.push(previewUrl);
+
+                const mediaHtml = isPdf
+                    ? `<div class="maint-file-preview-pdf-icon" style="cursor:pointer;" title="Clique para visualizar PDF" onclick="openMaintLightbox('${previewUrl}', '${escapedJsName}', 'pdf')"><i data-lucide="file-text" style="width: 18px; height: 18px;"></i></div>`
+                    : `<img class="maint-file-preview-thumb" src="${previewUrl}" alt="${safeTitle}" title="Clique para ampliar" onclick="openMaintLightbox('${previewUrl}', '${escapedJsName}', 'image')">`;
+
+                return `
+                    <div class="maint-file-preview-item" title="${safeTitle}">
+                        ${mediaHtml}
+                        <div class="maint-file-preview-meta">
+                            <span class="maint-file-preview-name">${safeTitle}</span>
+                            <span class="maint-file-preview-size">${sizeStr}<span class="maint-file-badge-new">Novo</span></span>
+                        </div>
+                        <button type="button" class="maint-file-preview-remove" onclick="removeEditNewFile(${idx})" title="Remover anexo">&times;</button>
+                    </div>
+                `;
+            }).join('');
+
+            container.innerHTML = existingHtml + newHtml;
+        }
+    }
+
+    if (hintEl) {
+        const remCount = editMaintRemovedAnexos.length;
+        if (remCount > 0) {
+            hintEl.textContent = `${remCount} ${remCount === 1 ? 'anexo marcado' : 'anexos marcados'} para exclusão ao salvar (clique em Cancelar para desfazer).`;
+            hintEl.style.display = 'block';
+        } else {
+            hintEl.textContent = '';
+            hintEl.style.display = 'none';
+        }
+    }
+
+    if (window.lucide) lucide.createIcons();
+}
+
 async function editMaintLog(logId) {
     const log = maintLogs.find(l => l.id === logId);
     if (!log) return;
@@ -2853,7 +3171,19 @@ async function editMaintLog(logId) {
     descInput.value = log.descricao || '';
     descInput.style.height = 'auto';
 
+    editMaintExistingAnexos = Array.isArray(log.anexos) ? log.anexos.map(a => ({ ...a })) : [];
+    editMaintRemovedAnexos = [];
+    editMaintNewFiles = [];
+
+    const editFileInput = document.getElementById('editMaintLogFileInput');
+    if (editFileInput) editFileInput.value = '';
+    const editCard = document.getElementById('editMaintLogCard');
+    if (editCard) editCard.classList.remove('maint-drag-active');
+
     modal.style.display = 'flex';
+    window.initEditMaintLogDragAndDrop();
+    renderEditMaintFiles();
+
     setTimeout(() => {
         descInput.style.height = (descInput.scrollHeight) + 'px';
         descInput.focus();
@@ -2862,6 +3192,27 @@ async function editMaintLog(logId) {
 }
 
 function closeEditMaintLogModal() {
+    revokeEditMaintPreviewUrls();
+    editMaintExistingAnexos = [];
+    editMaintRemovedAnexos = [];
+    editMaintNewFiles = [];
+
+    const editFileInput = document.getElementById('editMaintLogFileInput');
+    if (editFileInput) editFileInput.value = '';
+    const editCard = document.getElementById('editMaintLogCard');
+    if (editCard) editCard.classList.remove('maint-drag-active');
+
+    const container = document.getElementById('editMaintFilesContainer');
+    if (container) {
+        container.style.display = 'none';
+        container.innerHTML = '';
+    }
+    const hintEl = document.getElementById('editMaintRemovedHint');
+    if (hintEl) {
+        hintEl.textContent = '';
+        hintEl.style.display = 'none';
+    }
+
     const modal = document.getElementById('editMaintLogModal');
     if (modal) modal.style.display = 'none';
 }
@@ -2878,14 +3229,73 @@ async function saveEditMaintLog() {
 
     const log = maintLogs.find(l => l.id === logId);
     const descAntiga = log ? log.descricao : '';
-    await executeSaveMaintLog(logId, novaData, novaDesc, descAntiga);
-    closeEditMaintLogModal();
+    const saved = await executeSaveMaintLog(logId, novaData, novaDesc, descAntiga);
+    if (saved) {
+        closeEditMaintLogModal();
+    }
 }
 
 async function executeSaveMaintLog(logId, data, novaDesc, descAntiga) {
+    const btnSave = document.getElementById('btnSaveEditMaintLog');
+    const origBtnHtml = btnSave ? btnSave.innerHTML : '';
+    if (btnSave) {
+        btnSave.disabled = true;
+        btnSave.style.opacity = '0.7';
+        btnSave.innerHTML = '<i data-lucide="loader" class="spin" style="width:14px; height:14px;"></i> Salvando...';
+        if (window.lucide) lucide.createIcons();
+    }
+
     try {
+        const vehicleId = document.getElementById('maintVehicleId').value;
+        const hasModalAnexos = Boolean(document.getElementById('editMaintFilesContainer'));
+        const uploadedNewAnexos = [];
+
+        if (hasModalAnexos && editMaintNewFiles.length > 0) {
+            for (let i = 0; i < editMaintNewFiles.length; i++) {
+                const file = editMaintNewFiles[i];
+                if (btnSave) {
+                    btnSave.innerHTML = `<i data-lucide="loader" class="spin" style="width:14px; height:14px;"></i> Enviando ${i + 1}/${editMaintNewFiles.length}...`;
+                    if (window.lucide) lucide.createIcons();
+                }
+
+                const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+                const storagePath = `${vehicleId}/${Date.now()}_${Math.random().toString(36).substring(2, 7)}_${cleanName}`;
+
+                const { error: upError } = await client.storage
+                    .from('veiculo-historico')
+                    .upload(storagePath, file, { cacheControl: '3600', upsert: false });
+
+                if (upError) {
+                    console.error('Erro no upload do anexo em edição:', upError);
+                    throw new Error(`Falha ao enviar arquivo "${file.name}": ` + upError.message);
+                }
+
+                const { data: pubData } = client.storage
+                    .from('veiculo-historico')
+                    .getPublicUrl(storagePath);
+
+                uploadedNewAnexos.push({
+                    url: pubData.publicUrl,
+                    path: storagePath,
+                    nome: file.name,
+                    tipo: file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg'),
+                    tamanho: file.size
+                });
+            }
+        }
+
+        if (btnSave) {
+            btnSave.innerHTML = '<i data-lucide="loader" class="spin" style="width:14px; height:14px;"></i> Salvando...';
+            if (window.lucide) lucide.createIcons();
+        }
+
         const payload = { descricao: novaDesc };
         if (data) payload.data = data;
+        let finalAnexos = null;
+        if (hasModalAnexos) {
+            finalAnexos = [...editMaintExistingAnexos, ...uploadedNewAnexos];
+            payload.anexos = finalAnexos;
+        }
 
         const { error } = await client
             .from('veiculo_situacoes_log')
@@ -2894,11 +3304,25 @@ async function executeSaveMaintLog(logId, data, novaDesc, descAntiga) {
 
         if (error) throw error;
 
-        const vehicleId = document.getElementById('maintVehicleId').value;
+        if (hasModalAnexos && editMaintRemovedAnexos.length > 0) {
+            const pathsToRemove = editMaintRemovedAnexos.map(a => a.path).filter(Boolean);
+            if (pathsToRemove.length > 0) {
+                try {
+                    await client.storage.from('veiculo-historico').remove(pathsToRemove);
+                } catch (stErr) {
+                    console.warn('Erro ao remover anexos excluídos do storage:', stErr);
+                }
+            }
+        }
+
         if (window.registrarLog) {
             const v = vehicles.find(item => item.id === vehicleId);
             const placa = v ? v.placa : vehicleId;
-            window.registrarLog('frota', 'ALTERAÇÃO', `Editou registro no histórico de manutenção do veículo ${placa}. Antigo: "${descAntiga}" -> Novo: "${novaDesc}"`);
+            const attachNotes = [];
+            if (uploadedNewAnexos.length > 0) attachNotes.push(`+${uploadedNewAnexos.length} anexo(s)`);
+            if (editMaintRemovedAnexos.length > 0) attachNotes.push(`-${editMaintRemovedAnexos.length} removido(s)`);
+            const attachSuffix = attachNotes.length > 0 ? ` (${attachNotes.join(', ')})` : '';
+            window.registrarLog('frota', 'ALTERAÇÃO', `Editou registro no histórico de manutenção do veículo ${placa}${attachSuffix}. Antigo: "${descAntiga}" -> Novo: "${novaDesc}"`);
         }
 
         fetchMaintLogs(vehicleId);
@@ -2909,11 +3333,21 @@ async function executeSaveMaintLog(logId, data, novaDesc, descAntiga) {
             if (logIdx !== -1) {
                 vMem.veiculo_situacoes_log[logIdx].descricao = novaDesc;
                 if (data) vMem.veiculo_situacoes_log[logIdx].data = data;
+                if (finalAnexos !== null) vMem.veiculo_situacoes_log[logIdx].anexos = finalAnexos;
             }
             renderAll();
         }
+        return true;
     } catch (err) {
         alert('Erro ao editar: ' + err.message);
+        return false;
+    } finally {
+        if (btnSave) {
+            btnSave.disabled = false;
+            btnSave.style.opacity = '1';
+            btnSave.innerHTML = origBtnHtml || 'Salvar Alteração';
+            if (window.lucide) lucide.createIcons();
+        }
     }
 }
 

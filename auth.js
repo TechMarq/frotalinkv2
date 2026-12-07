@@ -87,6 +87,7 @@ const AUTH_CONFIG = {
 
     // Mapa de módulos para páginas (para verificar permissão)
     moduleMap: {
+        'operacao.html': 'operacao',
         'index.html': 'frota',
         'abastecimento.html': 'abastecimento',
         'manutencao.html': 'manutencao',
@@ -175,6 +176,9 @@ window.currentEmpresa     = null;  // ← NOVO: dados completos da empresa
         // Se for admin ou perfil gerencial/diretor, garantir permissões completas para 'dp' e 'gerencial' em memória
         const normalizedRole = (accessData.role || '').toLowerCase();
         if (['admin', 'gerencial', 'diretor'].includes(normalizedRole)) {
+            if (normalizedRole === 'admin' && !window.currentUserPermissions['operacao']) {
+                window.currentUserPermissions['operacao'] = { view: true };
+            }
             if (!window.currentUserPermissions['dp']) window.currentUserPermissions['dp'] = { view: true, create: true, edit: true, delete: true };
             if (!window.currentUserPermissions['gerencial']) window.currentUserPermissions['gerencial'] = { view: true, create: true, edit: true, delete: true };
             ['cockpit', 'financeiro', 'frota', 'operacoes', 'pessoas', 'comercial'].forEach(tab => {

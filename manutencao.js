@@ -2328,7 +2328,10 @@ window.addMaintItem = () => {
     // Foca na descrição do novo item adicionado
     setTimeout(() => {
         const input = document.getElementById(`maint_desc_${newId}`);
-        if (input) input.focus();
+        if (input) {
+            input.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            input.focus();
+        }
     }, 50);
 };
 
@@ -3140,6 +3143,20 @@ function setupFormListeners() {
             }
         }
 
+        // F4 -> Adicionar Novo Item (se modal de manutenção ativo e sem submodal por cima)
+        if (e.key === 'F4' && !e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+            const modal = document.getElementById('modalMaint');
+            const hasSubModal = ['modalConcluirMaint', 'modalAjusteKm', 'modalAcao', 'modalTipo', 'modalServico', 'modalFornecedor', 'modalAuth']
+                .some(id => document.getElementById(id)?.classList.contains('active'));
+            if (modal && modal.classList.contains('active') && !hasSubModal) {
+                e.preventDefault();
+                if (typeof window.addMaintItem === 'function') {
+                    window.addMaintItem();
+                }
+                return;
+            }
+        }
+
         // Ctrl + Enter -> Salvar Manutenção (se modal ativo)
         if (e.ctrlKey && e.key === 'Enter') {
             const modal = document.getElementById('modalMaint');
@@ -3169,14 +3186,6 @@ function setupFormListeners() {
             if (e.key === 'Enter' && e.ctrlKey) {
                 e.preventDefault();
                 maintFormElement.requestSubmit();
-            }
-            
-            // Alt + I para adicionar item
-            if (e.key.toLowerCase() === 'i' && e.altKey) {
-                e.preventDefault();
-                if (typeof window.addMaintItem === 'function') {
-                    window.addMaintItem();
-                }
             }
         });
 

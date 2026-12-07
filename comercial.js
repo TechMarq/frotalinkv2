@@ -383,6 +383,22 @@ function setupEventListeners() {
             }
         }
         
+        // F4 -> Adicionar Novo Item na Proposta (quando contratoModal estiver ativo e a seção de proposta visível)
+        if (e.key === 'F4' && !e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+            const modal = document.getElementById('contratoModal');
+            const propostaGroup = document.getElementById('propostaCamposExclusivosGroup');
+            const hasOverlay = ['adminModal', 'historicoModal', 'prestadorModal', 'pinModal']
+                .some(id => document.getElementById(id)?.classList.contains('active'));
+            const isPropostaVisible = propostaGroup && propostaGroup.style.display !== 'none';
+            if (modal && modal.classList.contains('active') && isPropostaVisible && !hasOverlay) {
+                e.preventDefault();
+                if (typeof window.addItemProposta === 'function') {
+                    window.addItemProposta(true);
+                }
+                return;
+            }
+        }
+
         // Ctrl + Enter -> Salvar (se modal ativo)
         if (e.ctrlKey && e.key === 'Enter') {
             const pModal = document.getElementById('prestadorModal');
@@ -2960,7 +2976,7 @@ window.setPropostaVersao = (version, render = true) => {
     }
 };
 
-window.addItemProposta = () => {
+window.addItemProposta = (shouldFocus = true) => {
     if (propostaAtual.proposta_versao === 3) {
         if (!propostaAtual.itens_v3) propostaAtual.itens_v3 = [];
         propostaAtual.itens_v3.push({
@@ -3007,6 +3023,19 @@ window.addItemProposta = () => {
     }
     renderItensProposta();
     if (window.lucide) lucide.createIcons();
+
+    if (shouldFocus) {
+        setTimeout(() => {
+            const lastItem = propostaAtual.proposta_versao === 3
+                ? document.querySelector('#propostaItensCardsV3 .v3-card:last-child')
+                : document.querySelector('#propostaItensBody tr:last-child');
+            if (lastItem) {
+                lastItem.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                const firstInput = lastItem.querySelector('input:not([type="hidden"]):not([readonly]), select, textarea');
+                if (firstInput) firstInput.focus();
+            }
+        }, 40);
+    }
 };
 
 window.removeItemProposta = (idx) => {

@@ -1840,6 +1840,162 @@
             border-color: #1a7a50 !important;
             box-shadow: 0 2px 6px rgba(45, 158, 107, 0.25) !important;
         }
+
+        /* --- Drag & Drop / Paste (Ctrl+V) e Miniaturas no Novo Registro e Edição de Histórico --- */
+        #maintNewLogCard,
+        #editMaintLogCard {
+            position: relative;
+            transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+        }
+        #maintNewLogCard.maint-drag-active,
+        #editMaintLogCard.maint-drag-active {
+            border: 2px dashed #2d9e6b !important;
+            background: rgba(45, 158, 107, 0.08) !important;
+            box-shadow: 0 0 0 4px rgba(45, 158, 107, 0.14) !important;
+        }
+        .maint-drop-overlay {
+            display: none;
+            position: absolute;
+            inset: 0;
+            z-index: 20;
+            border-radius: inherit;
+            background: rgba(240, 253, 244, 0.92);
+            backdrop-filter: blur(2px);
+            pointer-events: none;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 0.35rem;
+            color: #15803d;
+            font-weight: 800;
+            font-size: 0.84rem;
+            text-align: center;
+            padding: 1rem;
+        }
+        #maintNewLogCard.maint-drag-active .maint-drop-overlay,
+        #editMaintLogCard.maint-drag-active .maint-drop-overlay {
+            display: flex;
+        }
+        .maint-dropzone {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            width: 100%;
+            padding: 0.48rem 0.65rem;
+            border-radius: 8px;
+            border: 1.5px dashed rgba(45, 158, 107, 0.38);
+            background: rgba(45, 158, 107, 0.04);
+            color: var(--text-muted);
+            font-size: 0.72rem;
+            font-weight: 600;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.16s ease;
+            box-sizing: border-box;
+        }
+        .maint-dropzone:hover {
+            border-color: #2d9e6b;
+            background: rgba(45, 158, 107, 0.09);
+            color: #1b6d48;
+        }
+        .maint-file-preview-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            padding: 0.28rem 0.45rem 0.28rem 0.3rem;
+            border-radius: 8px;
+            background: #ffffff;
+            border: 1px solid rgba(45, 158, 107, 0.25);
+            max-width: 100%;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+        }
+        .maint-file-preview-thumb {
+            width: 38px;
+            height: 38px;
+            border-radius: 6px;
+            object-fit: cover;
+            flex-shrink: 0;
+            cursor: pointer;
+            border: 1px solid rgba(45, 158, 107, 0.2);
+            transition: transform 0.12s ease;
+        }
+        .maint-file-preview-thumb:hover {
+            transform: scale(1.06);
+        }
+        .maint-file-preview-pdf-icon {
+            width: 38px;
+            height: 38px;
+            border-radius: 6px;
+            background: #fff5f5;
+            border: 1px solid rgba(239, 68, 68, 0.25);
+            color: #ef4444;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .maint-file-preview-meta {
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            max-width: 135px;
+        }
+        .maint-file-preview-name {
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: #0f172a;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .maint-file-preview-size {
+            font-size: 0.63rem;
+            color: #64748b;
+            font-weight: 600;
+        }
+        .maint-file-preview-remove {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(239, 68, 68, 0.12);
+            color: #ef4444;
+            font-size: 0.9rem;
+            line-height: 1;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            margin-left: 2px;
+        }
+        .maint-file-preview-remove:hover {
+            background: #ef4444;
+            color: #ffffff;
+        }
+        .maint-file-badge-new {
+            font-size: 0.58rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: #15803d;
+            background: rgba(45, 158, 107, 0.14);
+            padding: 1px 5px;
+            border-radius: 999px;
+            margin-left: 4px;
+            vertical-align: middle;
+        }
+        .maint-edit-removed-hint {
+            font-size: 0.7rem;
+            font-weight: 600;
+            color: #b45309;
+            background: rgba(245, 158, 11, 0.1);
+            border: 1px solid rgba(245, 158, 11, 0.25);
+            border-radius: 6px;
+            padding: 0.3rem 0.55rem;
+            margin-top: 0.45rem;
+            display: none;
+        }
     </style>
 </head>
 
@@ -2886,6 +3042,10 @@
 
                         <!-- Novo Registro de Situação -->
                         <div class="maint-section-card" id="maintNewLogCard">
+                            <div class="maint-drop-overlay" id="maintDropOverlay">
+                                <i data-lucide="upload-cloud" style="width: 28px; height: 28px;"></i>
+                                <span>Solte fotos ou PDFs aqui para anexar</span>
+                            </div>
                             <div class="form-section-header" id="maintNewLogHeader" style="margin-top: 0; margin-bottom: 0.55rem; font-size: 0.85rem; font-weight: 800; display: flex; align-items: center; gap: 0.35rem;">
                                 <i data-lucide="plus-circle" style="width: 14px; height: 14px; color: var(--primary);"></i> Novo Registro de Situação
                             </div>
@@ -2901,6 +3061,10 @@
                                             <i data-lucide="paperclip" style="width: 13px; height: 13px;"></i> Anexar
                                         </button>
                                     </div>
+                                </div>
+                                <div id="maintDropzone" class="maint-dropzone" onclick="document.getElementById('maintLogFileInput').click()" title="Arraste arquivos aqui, clique para escolher ou cole um print com Ctrl+V">
+                                    <i data-lucide="upload-cloud" style="width: 15px; height: 15px; color: var(--primary); flex-shrink: 0;"></i>
+                                    <span>Arraste fotos/PDFs aqui, clique ou cole (<strong>Ctrl+V</strong>)</span>
                                 </div>
                                 <!-- Container de Pré-visualização de Arquivos Selecionados -->
                                 <div id="maintSelectedFilesContainer" style="display: none; width: 100%; padding: 0.4rem 0.5rem; border-radius: 8px; background: rgba(45,158,107,0.06); border: 1px dashed rgba(45,158,107,0.3); gap: 0.4rem; flex-wrap: wrap; align-items: center;"></div>
@@ -2954,7 +3118,12 @@
 
     <!-- Modal: Editar Registro de Situação -->
     <div class="modal-overlay" id="editMaintLogModal" style="display:none; z-index:10005;">
-        <div class="modal" style="max-width:560px; width:92vw; border-radius:14px; padding:1.5rem; background:var(--bg-card); border:1px solid var(--border-color); box-shadow:0 10px 30px rgba(0,0,0,0.4);">
+        <div class="modal" id="editMaintLogCard" style="max-width:560px; width:92vw; max-height:90vh; overflow-y:auto; position:relative; border-radius:14px; padding:1.5rem; background:var(--bg-card); border:1px solid var(--border-color); box-shadow:0 10px 30px rgba(0,0,0,0.4);">
+            <div class="maint-drop-overlay" id="editMaintDropOverlay">
+                <i data-lucide="upload-cloud" style="width: 28px; height: 28px;"></i>
+                <span>Solte aqui para anexar</span>
+                <span style="font-size: 0.7rem; font-weight: 600; opacity: 0.85;">Imagens (JPG, PNG, WEBP) ou PDF</span>
+            </div>
             <div class="detail-modal-header" style="margin-bottom:1rem; border-bottom:1px solid var(--border-color); padding-bottom:0.6rem; display:flex; justify-content:space-between; align-items:center;">
                 <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-main); margin:0; display:flex; align-items:center; gap:0.5rem;">
                     <i data-lucide="edit-3" style="width:18px; color:var(--primary);"></i> Editar Situação do Veículo
@@ -2966,14 +3135,29 @@
                 <label style="font-size:0.68rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin-bottom:0.25rem; display:block;">Data da Situação</label>
                 <input type="date" id="editMaintLogDate" style="height:36px; border-radius:8px; width:160px; font-size:0.82rem; padding:0 0.6rem;">
             </div>
-            <div class="form-group" style="margin-bottom:1.2rem;">
+            <div class="form-group" style="margin-bottom:0.9rem;">
                 <label style="font-size:0.68rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin-bottom:0.25rem; display:block;">Descrição da Atualização</label>
                 <textarea id="editMaintLogDesc" placeholder="Escreva a descrição atualizada..." 
                     oninput="this.style.height='auto'; this.style.height=(this.scrollHeight)+'px';"></textarea>
             </div>
+            <div class="form-group" style="margin-bottom:1.15rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+                    <label style="font-size:0.68rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin:0;">Anexos (Fotos e PDFs)</label>
+                    <input type="file" id="editMaintLogFileInput" multiple accept="image/*,application/pdf" style="display:none;" onchange="handleEditMaintLogFilesSelected(event)">
+                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('editMaintLogFileInput').click()" style="height:30px; padding:0 0.7rem; font-size:0.74rem; font-weight:700; border-radius:7px; display:inline-flex; align-items:center; gap:0.3rem;" title="Anexar imagens ou PDFs">
+                        <i data-lucide="paperclip" style="width:13px; height:13px;"></i> Anexar
+                    </button>
+                </div>
+                <div class="maint-dropzone" id="editMaintDropzone" onclick="document.getElementById('editMaintLogFileInput').click()" title="Clique para escolher, arraste arquivos ou cole com Ctrl+V">
+                    <i data-lucide="upload-cloud" style="width: 15px; height: 15px; color: #2d9e6b; flex-shrink: 0;"></i>
+                    <span>Arraste fotos/PDFs aqui, clique ou cole (Ctrl+V)</span>
+                </div>
+                <div id="editMaintFilesContainer" style="display:none; flex-wrap:wrap; gap:0.45rem; margin-top:0.55rem;"></div>
+                <div id="editMaintRemovedHint" class="maint-edit-removed-hint"></div>
+            </div>
             <div style="display:flex; justify-content:flex-end; gap:0.6rem;">
                 <button type="button" class="btn btn-secondary" onclick="closeEditMaintLogModal()" style="padding:0.55rem 1.2rem; border-radius:8px; font-weight:700;">Cancelar</button>
-                <button type="button" class="btn btn-primary" onclick="saveEditMaintLog()" style="padding:0.55rem 1.4rem; border-radius:8px; font-weight:800;">Salvar Alteração</button>
+                <button type="button" class="btn btn-primary" id="btnSaveEditMaintLog" onclick="saveEditMaintLog()" style="padding:0.55rem 1.4rem; border-radius:8px; font-weight:800; display:inline-flex; align-items:center; gap:0.35rem;">Salvar Alteração</button>
             </div>
         </div>
     </div>
@@ -3247,7 +3431,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=20261203_alocacoes_seguro_wa"></script>
+    <script src="app.js?v=20261204_editar_historico_anexos"></script>
     <script src="orb_menu.js"></script>
 </body>
 

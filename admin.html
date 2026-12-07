@@ -1015,6 +1015,8 @@
         }
 
         const ALL_MODULES = [
+            // 🧭 OPERAÇÃO
+            { key: 'operacao', label: 'Operação — Centro de Operações (Visualização e Exportação)' },
             // "?"? FROTA "?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?"?
             { key: 'frota_alocacoes',  label: 'Frota -- Dashboard / Alocações' },
             { key: 'frota_veiculos',   label: 'Frota -- Veículos' },
@@ -1242,6 +1244,7 @@
         // ============================================================
 
         const MODULE_COLORS = {
+            operacao: { bg: 'rgba(16, 185, 129, 0.04)', border: '#10b981' },
             frota: { bg: 'rgba(59, 130, 246, 0.04)', border: '#3b82f6' },
             abastecimento: { bg: 'rgba(20, 184, 166, 0.04)', border: '#20b8a6' },
             manutencao: { bg: 'rgba(245, 158, 11, 0.04)', border: '#f59e0b' },
@@ -1255,6 +1258,7 @@
         };
 
         const GROUP_NAMES = {
+            operacao: { name: 'Operação', icon: 'navigation' },
             frota: { name: 'Frota', icon: 'truck' },
             abastecimento: { name: 'Abastecimento', icon: 'fuel' },
             manutencao: { name: 'Manutenção', icon: 'wrench' },
@@ -1352,7 +1356,7 @@
                 const colorDef = MODULE_COLORS[groupKey] || { bg: 'transparent', border: 'transparent' };
                 const modulesInGroup = grouped[groupKey];
 
-                const isGerencialGroup = groupKey === 'gerencial';
+                const isViewOnlyGroup = groupKey === 'gerencial' || groupKey === 'operacao';
                 const rowsHtml = modulesInGroup.map(m => {
                     return `
                         <tr>
@@ -1363,19 +1367,19 @@
                                 <input type="checkbox" class="perm-check-view" id="${prefix}-${m.key}-view" onchange="toggleRowPerms('${prefix}', '${m.key}')">
                             </td>
                             <td style="text-align: center; padding: 0.5rem 0.25rem; color: var(--text-muted); font-size: 0.8rem;">
-                                ${isGerencialGroup ? '—' : `<input type="checkbox" class="perm-check-add" id="${prefix}-${m.key}-add" disabled>`}
+                                ${isViewOnlyGroup ? '—' : `<input type="checkbox" class="perm-check-add" id="${prefix}-${m.key}-add" disabled>`}
                             </td>
                             <td style="text-align: center; padding: 0.5rem 0.25rem; color: var(--text-muted); font-size: 0.8rem;">
-                                ${isGerencialGroup ? '—' : `<input type="checkbox" class="perm-check-edit" id="${prefix}-${m.key}-edit" disabled>`}
+                                ${isViewOnlyGroup ? '—' : `<input type="checkbox" class="perm-check-edit" id="${prefix}-${m.key}-edit" disabled>`}
                             </td>
                             <td style="text-align: center; padding: 0.5rem 0.25rem; color: var(--text-muted); font-size: 0.8rem;">
-                                ${isGerencialGroup ? '—' : `<input type="checkbox" class="perm-check-delete" id="${prefix}-${m.key}-delete" disabled>`}
+                                ${isViewOnlyGroup ? '—' : `<input type="checkbox" class="perm-check-delete" id="${prefix}-${m.key}-delete" disabled>`}
                             </td>
                         </tr>
                     `;
                 }).join('');
 
-                const auditoriaHtml = !isGerencialGroup ? `
+                const auditoriaHtml = !isViewOnlyGroup ? `
                     <label style="display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.75rem; color: var(--text-muted); cursor: pointer; font-weight: 600; margin-right: 0.50rem; user-select: none;">
                         <input type="checkbox" id="${prefix}-${groupKey}-auditoria" style="accent-color: var(--primary); cursor: pointer; width: 14px; height: 14px;">
                         Auditoria

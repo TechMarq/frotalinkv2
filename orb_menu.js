@@ -23,7 +23,7 @@
     const authModuleMap = {
         'home': null,
         'gerencial': 'gerencial',
-        'operacao': 'frota',
+        'operacao': 'operacao',
         'fleet': 'frota',
         'fuel': 'abastecimento',
         'maint': 'manutencao',
@@ -101,13 +101,10 @@
             } else if (modId === 'operacao') {
                 hasViewPerm = window.currentUserRole === 'admin' ||
                     (window.currentUserPermissions && (
-                        (window.currentUserPermissions['frota'] && window.currentUserPermissions['frota'].view) ||
-                        (window.currentUserPermissions['comercial'] && window.currentUserPermissions['comercial'].view) ||
                         (window.currentUserPermissions['operacao'] && window.currentUserPermissions['operacao'].view) ||
-                        Object.keys(window.currentUserPermissions).some(key => (key.startsWith('frota_') || key.startsWith('comercial_')) && window.currentUserPermissions[key].view)
+                        Object.keys(window.currentUserPermissions).some(key => key.startsWith('operacao_') && window.currentUserPermissions[key].view)
                     ));
-                isEnabled = window.currentUserRole === 'admin' || !window.currentUserModules || 
-                    window.currentUserModules.some(m => ['frota', 'comercial', 'operacao'].includes(m) || m.startsWith('frota_') || m.startsWith('comercial_'));
+                isEnabled = hasViewPerm;
             } else {
                 const authModKey = authModuleMap[modId];
                 if (!authModKey) return;
@@ -193,7 +190,7 @@
 
         // Load widgets.js
         const script = document.createElement('script');
-        script.src = 'widgets.js';
+        script.src = 'widgets.js?v=20261125_cloud_notes';
         script.defer = true;
         document.body.appendChild(script);
 
