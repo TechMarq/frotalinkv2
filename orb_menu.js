@@ -180,7 +180,7 @@
         // Load widgets.css
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = 'widgets.css';
+        link.href = 'widgets.css?v=20261208_hide_mobile_tools';
         document.head.appendChild(link);
 
         // Load theme.js (must run early so theme applies before full render)

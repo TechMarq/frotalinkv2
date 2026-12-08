@@ -24,6 +24,9 @@ const state = {
     pageSize: 100
 };
 
+window.maintState = state;
+window.getMaintSupabase = () => supabaseClient;
+
 // --- Global Utilities ---
 const cleanNumber = (val) => {
     if (typeof val === 'number') return val;
@@ -42,6 +45,7 @@ const showToast = (msg, type = 'success') => {
     toast.className = `toast active ${type}`;
     setTimeout(() => toast.classList.remove('active'), 3000);
 };
+window.maintShowToast = showToast;
 
 // --- Initialization ---
 document.addEventListener('DOMContentLoaded', async () => {
@@ -222,6 +226,10 @@ async function loadInitialData() {
         // Busca paginada completa de manutenções (superando o limite padrão de 1000 linhas)
         const mData = await fetchAllManutencoes();
         state.manutencoes = await hydrateManutencoesList(mData);
+
+        if (typeof window.loadPlanosAndOSData === 'function') {
+            await window.loadPlanosAndOSData();
+        }
 
         // --- Auto-Desagrupamento de Manutenções Múltiplas ---
         const grouped = state.manutencoes.filter(m => m.manutencao_itens && m.manutencao_itens.length > 1);
@@ -2702,7 +2710,7 @@ window.switchMainTab = (tab) => {
     // Remove active da aba e esconde todas as seções principais
     document.querySelectorAll('.tab-item').forEach(btn => btn.classList.remove('active'));
     
-    const sections = ['maintSection', 'dashboardSection', 'setupSection'];
+    const sections = ['maintSection', 'planosSection', 'osSection', 'dashboardSection', 'setupSection'];
     sections.forEach(id => {
         const el = document.getElementById(id);
         if (el) el.classList.remove('active');
@@ -2713,10 +2721,18 @@ window.switchMainTab = (tab) => {
 
     if (tab === 'maint') {
         document.getElementById('maintSection').classList.add('active');
-        document.getElementById('statsRow').style.display = 'grid';
+        document.getElementById('statsRow').style.display = 'flex';
+    } else if (tab === 'planos') {
+        document.getElementById('planosSection')?.classList.add('active');
+        document.getElementById('statsRow').style.display = 'none';
+        if (typeof window.renderPlanosView === 'function') window.renderPlanosView();
+    } else if (tab === 'os') {
+        document.getElementById('osSection')?.classList.add('active');
+        document.getElementById('statsRow').style.display = 'none';
+        if (typeof window.renderOSView === 'function') window.renderOSView();
     } else if (tab === 'dashboard') {
         document.getElementById('dashboardSection').classList.add('active');
-        document.getElementById('statsRow').style.display = 'grid';
+        document.getElementById('statsRow').style.display = 'flex';
         initDashboard();
     } else if (tab === 'setup') {
         document.getElementById('setupSection').classList.add('active');
@@ -3121,6 +3137,16 @@ function setupFormListeners() {
                 closeAjusteKmModal();
                 return;
             }
+            const planoModal = document.getElementById('modalPlano');
+            if (planoModal && planoModal.classList.contains('active')) {
+                if (typeof window.closePlanoModal === 'function') window.closePlanoModal();
+                return;
+            }
+            const osModal = document.getElementById('modalOS');
+            if (osModal && osModal.classList.contains('active')) {
+                if (typeof window.closeOSModal === 'function') window.closeOSModal();
+                return;
+            }
             const maintModal = document.getElementById('modalMaint');
             if (maintModal && maintModal.classList.contains('active')) {
                 closeMaintModal(false);
@@ -3143,8 +3169,20 @@ function setupFormListeners() {
             }
         }
 
-        // F4 -> Adicionar Novo Item (se modal de manutenção ativo e sem submodal por cima)
+        // F4 -> Adicionar Novo Item (no modal de Manutenção, Plano ou O.S.)
         if (e.key === 'F4' && !e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+            const planoModal = document.getElementById('modalPlano');
+            if (planoModal && planoModal.classList.contains('active')) {
+                e.preventDefault();
+                if (typeof window.addPlanoItemRow === 'function') window.addPlanoItemRow();
+                return;
+            }
+            const osModal = document.getElementById('modalOS');
+            if (osModal && osModal.classList.contains('active')) {
+                e.preventDefault();
+                if (typeof window.addOSItemRow === 'function') window.addOSItemRow();
+                return;
+            }
             const modal = document.getElementById('modalMaint');
             const hasSubModal = ['modalConcluirMaint', 'modalAjusteKm', 'modalAcao', 'modalTipo', 'modalServico', 'modalFornecedor', 'modalAuth']
                 .some(id => document.getElementById(id)?.classList.contains('active'));

@@ -1929,6 +1929,34 @@
                             </div>
                         </div>
                     </div>
+
+                    <!-- Vínculo com Ordem de Serviço de Manutenção (O.S.) da Oficina -->
+                    <input type="hidden" id="compraOsId" value="">
+                    <input type="hidden" id="compraOsNumero" value="">
+                    <div id="compraOsPanel" style="display: none; margin-top: 0.75rem; padding: 0.65rem 0.9rem; border-radius: 10px; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.3);">
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap;">
+                            <div style="display: flex; align-items: center; gap: 0.45rem;">
+                                <i data-lucide="file-check-2" style="width: 16px; height: 16px; color: #10b981;"></i>
+                                <span style="font-size: 0.75rem; font-weight: 800; text-transform: uppercase; color: #10b981;">Ordem de Serviço (O.S.) da Oficina</span>
+                                <span id="compraOsCountBadge" style="font-size: 0.68rem; font-weight: 800; background: rgba(16, 185, 129, 0.18); color: #059669; padding: 1px 7px; border-radius: 999px;">0 aberta(s)</span>
+                            </div>
+                            <span id="compraOsValidationBadge" style="display: none; font-size: 0.72rem; font-weight: 800; padding: 2px 9px; border-radius: 6px;"></span>
+                        </div>
+                        <div style="display: flex; gap: 0.55rem; align-items: center; flex-wrap: wrap; margin-top: 0.5rem;">
+                            <select id="compraOsSelect" class="compra-input" onchange="handleCompraOsSelect(this.value)" style="flex: 1; min-width: 240px; height: 36px; font-size: 0.8rem;">
+                                <option value="">Sem vínculo de O.S. (lançamento normal)</option>
+                            </select>
+                            <button type="button" id="btnImportOsItems" onclick="importItemsFromSelectedOs()" style="display: none; height: 36px; padding: 0 0.85rem; border-radius: 8px; border: 1px solid rgba(16, 185, 129, 0.45); background: #10b981; color: #ffffff; font-size: 0.75rem; font-weight: 800; cursor: pointer; align-items: center; gap: 0.35rem;">
+                                <i data-lucide="download" style="width: 14px; height: 14px;"></i> Importar Itens da O.S.
+                            </button>
+                        </div>
+                    </div>
+                    <div id="compraOsSuggestionBanner" style="display: none; margin-top: 0.65rem; padding: 0.55rem 0.85rem; border-radius: 10px; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35); align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap;">
+                        <span id="compraOsSuggestionText" style="font-size: 0.78rem; font-weight: 700; color: #b45309;"></span>
+                        <button type="button" id="btnQuickLinkSuggestedOs" style="height: 30px; padding: 0 0.75rem; border-radius: 7px; border: none; background: #d97706; color: #ffffff; font-size: 0.74rem; font-weight: 800; cursor: pointer;">
+                            Vincular O.S.
+                        </button>
+                    </div>
                 </div>
 
                 <div class="modal-body-scroll">
@@ -2640,7 +2668,7 @@
     </div>
 
     <!-- SCRIPTS -->
-    <script src="compras.js?v=20261207_atalho_f4_novo_item"></script>
+    <script src="compras.js?v=20261208_integracao_os_planos"></script>
     <script src="orb_menu.js?v=20260901_06"></script>
     <script>
         if (typeof lucide !== 'undefined') lucide.createIcons();

@@ -1499,6 +1499,266 @@ window.onChipDrop = (e) => {
     renderCompras();
 };
 
+// --- Integração O.S. de Manutenção -> Compras (Fornecedor + Placa) ---
+let openMaintOSList = [];
+let currentLinkedOSObj = null;
+let prevEditedCompraOsId = null;
+
+function isCompraOsSchemaMissing(err) {
+    const msg = String(err?.message || err?.details || '').toLowerCase();
+    const code = String(err?.code || '').toUpperCase();
+    return code === '42P01' || code === '42703' || code === 'PGRST204' || code === 'PGRST205' ||
+        msg.includes('manutencao_ordens_servico') || msg.includes('manutencao_os_id');
+}
+
+async function loadOpenMaintOS(includeOsId = null) {
+    openMaintOSList = [];
+    const client = window.authClient || supabaseClient;
+    if (!client) return;
+
+    try {
+        let res = await client
+            .from('manutencao_ordens_servico')
+            .select('*, manutencao_os_itens(*)')
+            .in('status', ['ABERTA', 'EM_EXECUCAO'])
+            .order('numero_seq', { ascending: false });
+
+        if (res.error && isCompraOsSchemaMissing(res.error)) {
+            openMaintOSList = [];
+            return;
+        }
+        if (res.error) throw res.error;
+        openMaintOSList = res.data || [];
+
+        if (includeOsId && !openMaintOSList.some(o => String(o.id) === String(includeOsId))) {
+            const { data: extraOs } = await client
+                .from('manutencao_ordens_servico')
+                .select('*, manutencao_os_itens(*)')
+                .eq('id', includeOsId)
+                .maybeSingle();
+            if (extraOs) openMaintOSList.unshift(extraOs);
+        }
+    } catch (err) {
+        console.warn('[Compras <- O.S.] Aviso ao buscar O.S. em aberto:', err);
+    }
+}
+
+function resetCompraOsUI() {
+    currentLinkedOSObj = null;
+    const osIdEl = document.getElementById('compraOsId');
+    const osNumEl = document.getElementById('compraOsNumero');
+    const panel = document.getElementById('compraOsPanel');
+    const sel = document.getElementById('compraOsSelect');
+    const btnImp = document.getElementById('btnImportOsItems');
+    const badge = document.getElementById('compraOsValidationBadge');
+    const banner = document.getElementById('compraOsSuggestionBanner');
+
+    if (osIdEl) osIdEl.value = '';
+    if (osNumEl) osNumEl.value = '';
+    if (sel) sel.value = '';
+    if (panel) panel.style.display = 'none';
+    if (btnImp) btnImp.style.display = 'none';
+    if (badge) badge.style.display = 'none';
+    if (banner) banner.style.display = 'none';
+}
+
+function refreshCompraOsPanelForFornecedor(fornecedorId, forceSelectedOsId = null) {
+    const panel = document.getElementById('compraOsPanel');
+    const sel = document.getElementById('compraOsSelect');
+    const countBadge = document.getElementById('compraOsCountBadge');
+    const osIdEl = document.getElementById('compraOsId');
+    const osNumEl = document.getElementById('compraOsNumero');
+    if (!panel || !sel) return;
+
+    if (!fornecedorId) {
+        resetCompraOsUI();
+        return;
+    }
+
+    const matches = openMaintOSList.filter(o => String(o.oficina_id) === String(fornecedorId));
+    if (matches.length === 0) {
+        currentLinkedOSObj = null;
+        if (osIdEl) osIdEl.value = '';
+        if (osNumEl) osNumEl.value = '';
+        panel.style.display = 'none';
+        updateCompraOsValidationAndSuggestion();
+        return;
+    }
+
+    if (countBadge) {
+        countBadge.innerText = `${matches.length} ${matches.length === 1 ? 'aberta' : 'abertas'}`;
+    }
+
+    const desiredId = forceSelectedOsId !== null ? String(forceSelectedOsId || '') : String(osIdEl?.value || '');
+    sel.innerHTML = `<option value="">Sem vínculo de O.S. (lançamento normal)</option>` + matches.map(o => {
+        const veh = (vehicles || []).find(v => String(v.id) === String(o.veiculo_id));
+        const placa = veh ? veh.placa : 'VEÍCULO N/I';
+        const modelo = veh?.modelo ? ` (${veh.modelo})` : '';
+        const dt = o.data_emissao ? formatDateBR(o.data_emissao) : '';
+        const itensQtd = (o.manutencao_os_itens || []).length;
+        return `<option value="${o.id}">${o.numero_os || 'O.S.'} — ${placa}${modelo} • ${dt} • ${itensQtd} serv.</option>`;
+    }).join('');
+
+    if (desiredId && matches.some(m => String(m.id) === desiredId)) {
+        sel.value = desiredId;
+        const found = matches.find(m => String(m.id) === desiredId);
+        currentLinkedOSObj = found || null;
+        if (osIdEl) osIdEl.value = found ? found.id : '';
+        if (osNumEl) osNumEl.value = found ? (found.numero_os || '') : '';
+    } else {
+        sel.value = '';
+        currentLinkedOSObj = null;
+        if (osIdEl) osIdEl.value = '';
+        if (osNumEl) osNumEl.value = '';
+    }
+
+    panel.style.display = 'block';
+    const btnImp = document.getElementById('btnImportOsItems');
+    if (btnImp) btnImp.style.display = currentLinkedOSObj ? 'inline-flex' : 'none';
+
+    updateCompraOsValidationAndSuggestion();
+    if (window.lucide) lucide.createIcons();
+}
+
+window.handleCompraOsSelect = (osId) => {
+    const osIdEl = document.getElementById('compraOsId');
+    const osNumEl = document.getElementById('compraOsNumero');
+    const btnImp = document.getElementById('btnImportOsItems');
+
+    if (!osId) {
+        currentLinkedOSObj = null;
+        if (osIdEl) osIdEl.value = '';
+        if (osNumEl) osNumEl.value = '';
+        if (btnImp) btnImp.style.display = 'none';
+        updateCompraOsValidationAndSuggestion();
+        return;
+    }
+
+    const osObj = openMaintOSList.find(o => String(o.id) === String(osId)) || null;
+    currentLinkedOSObj = osObj;
+    if (osIdEl) osIdEl.value = osObj ? osObj.id : '';
+    if (osNumEl) osNumEl.value = osObj ? (osObj.numero_os || '') : '';
+    if (btnImp) btnImp.style.display = osObj ? 'inline-flex' : 'none';
+
+    // Se só existir 1 item vazio na nota, importa os serviços da O.S. automaticamente
+    const rows = Array.from(document.querySelectorAll('#itemsContainer .item-row'));
+    const hasOnlyEmptyRow = rows.length === 1 &&
+        !(rows[0].querySelector('.item-produto')?.value) &&
+        !(rows[0].querySelector('.item-produto-search')?.value?.trim()) &&
+        !(rows[0].querySelector('.item-servico-desc')?.value?.trim());
+
+    if (osObj && hasOnlyEmptyRow) {
+        importItemsFromSelectedOs(true);
+    } else {
+        updateCompraOsValidationAndSuggestion();
+    }
+};
+
+window.importItemsFromSelectedOs = (skipConfirm = false) => {
+    if (!currentLinkedOSObj) return;
+    const osItens = [...(currentLinkedOSObj.manutencao_os_itens || [])].sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+    if (osItens.length === 0) {
+        alert('Esta Ordem de Serviço não possui itens cadastrados.');
+        return;
+    }
+
+    const rows = Array.from(document.querySelectorAll('#itemsContainer .item-row'));
+    const hasFilled = rows.some(r =>
+        (r.querySelector('.item-produto-search')?.value?.trim()) ||
+        (r.querySelector('.item-servico-desc')?.value?.trim())
+    );
+    if (!skipConfirm && hasFilled) {
+        const ok = confirm(`Importar os ${osItens.length} serviço(s) da ${currentLinkedOSObj.numero_os || 'O.S.'}?\n\nClique OK para substituir os itens atuais em branco / existentes pelos itens da O.S.`);
+        if (!ok) return;
+    }
+
+    const container = document.getElementById('itemsContainer');
+    if (container) container.innerHTML = '';
+
+    osItens.forEach((it, idx) => {
+        addItemRow({
+            tipo: 'servico',
+            produto: it.descricao || '',
+            servicoId: it.servico_id || '',
+            quantidade: 1,
+            valorUnitario: '',
+            estoque: false,
+            veiculoId: currentLinkedOSObj.veiculo_id || '',
+            maintControl: true,
+            maintTipoId: it.tipo_id || '',
+            maintAcaoId: it.acao_id || '',
+            maintKm: currentLinkedOSObj.km_atual || '',
+            maintControle: it.controle_proxima_troca || 'NENHUMA',
+            maintIntervaloKm: it.intervalo_km || '',
+            maintIntervaloMeses: it.intervalo_meses || ''
+        }, idx === 0);
+    });
+
+    updateCompraOsValidationAndSuggestion();
+};
+
+function updateCompraOsValidationAndSuggestion() {
+    const badge = document.getElementById('compraOsValidationBadge');
+    const banner = document.getElementById('compraOsSuggestionBanner');
+    const suggText = document.getElementById('compraOsSuggestionText');
+    const btnQuick = document.getElementById('btnQuickLinkSuggestedOs');
+    const fornecedorId = document.getElementById('fornecedorId')?.value || '';
+    const itemVehIds = Array.from(document.querySelectorAll('#itemsContainer .item-row .item-veiculo'))
+        .map(el => el.value)
+        .filter(Boolean);
+
+    if (currentLinkedOSObj) {
+        if (banner) banner.style.display = 'none';
+        if (badge) {
+            const veh = (vehicles || []).find(v => String(v.id) === String(currentLinkedOSObj.veiculo_id));
+            const placaOs = veh ? veh.placa : 'N/I';
+            const fornOk = String(currentLinkedOSObj.oficina_id) === String(fornecedorId);
+            const placaOk = itemVehIds.some(vid => String(vid) === String(currentLinkedOSObj.veiculo_id));
+
+            badge.style.display = 'inline-block';
+            if (fornOk && placaOk) {
+                badge.innerText = `✓ Validado: ${currentLinkedOSObj.numero_os || 'O.S.'} • Placa ${placaOs}`;
+                badge.style.background = 'rgba(16, 185, 129, 0.16)';
+                badge.style.color = '#047857';
+                badge.style.border = '1px solid rgba(16, 185, 129, 0.4)';
+            } else if (!fornOk) {
+                badge.innerText = `⚠ Fornecedor diferente da ${currentLinkedOSObj.numero_os || 'O.S.'}`;
+                badge.style.background = 'rgba(239, 68, 68, 0.14)';
+                badge.style.color = '#dc2626';
+                badge.style.border = '1px solid rgba(239, 68, 68, 0.4)';
+            } else {
+                badge.innerText = `⚠ Inclua a placa ${placaOs} nos itens para validar`;
+                badge.style.background = 'rgba(245, 158, 11, 0.16)';
+                badge.style.color = '#b45309';
+                badge.style.border = '1px solid rgba(245, 158, 11, 0.4)';
+            }
+        }
+        return;
+    }
+
+    if (badge) badge.style.display = 'none';
+
+    if (fornecedorId && itemVehIds.length > 0) {
+        const matchedOs = openMaintOSList.find(o =>
+            String(o.oficina_id) === String(fornecedorId) &&
+            itemVehIds.some(vid => String(vid) === String(o.veiculo_id))
+        );
+        if (matchedOs && banner && suggText && btnQuick) {
+            const veh = (vehicles || []).find(v => String(v.id) === String(matchedOs.veiculo_id));
+            suggText.innerHTML = `Existe uma O.S. em aberto para esta oficina e placa: <strong>${matchedOs.numero_os || 'O.S.'} (${veh?.placa || ''})</strong>.`;
+            btnQuick.onclick = () => {
+                const sel = document.getElementById('compraOsSelect');
+                if (sel) sel.value = matchedOs.id;
+                window.handleCompraOsSelect(matchedOs.id);
+            };
+            banner.style.display = 'flex';
+            return;
+        }
+    }
+
+    if (banner) banner.style.display = 'none';
+}
+
 // --- Modal ---
 
 window.openCompraModal = async (id = null) => {
@@ -1627,6 +1887,11 @@ window.openCompraModal = async (id = null) => {
 
         const editIdHidden = document.getElementById('compraEditId');
         const modalTitle = document.querySelector('#compraModal .modal-title');
+        prevEditedCompraOsId = null;
+        resetCompraOsUI();
+
+        const targetCompForOs = id ? compras.find(item => item.id == id) : null;
+        await loadOpenMaintOS(targetCompForOs?.manutencao_os_id || null);
 
         if (id) {
             editId = id;
@@ -2083,6 +2348,8 @@ window.closeCompraModal = () => {
     window.compraHasDuplicate = false;
     const alertEl = document.getElementById('dupNotaAlert');
     if (alertEl) alertEl.style.display = 'none';
+    prevEditedCompraOsId = null;
+    resetCompraOsUI();
     const inputNota = document.getElementById('numNota');
     if (inputNota) {
         inputNota.style.borderColor = '';
@@ -2351,6 +2618,10 @@ function populateModal(c) {
 
     const hasLinkedStock = (c.items || c.itens || []).some(it => (it.estoque === true || it.estoque === 'true') && it.produtoId);
     applyStockItemLock(hasLinkedStock);
+
+    prevEditedCompraOsId = c.manutencao_os_id || null;
+    refreshCompraOsPanelForFornecedor(c.fornecedorId, c.manutencao_os_id || '');
+    updateCompraOsValidationAndSuggestion();
 }
 
 function addItemRow(data = {}, shouldFocus = true, itemIndex = null) {
@@ -2820,6 +3091,7 @@ window.selectVehicle = (id, placa, itemEl) => {
 
     const row = itemEl.closest('.item-row');
     if (row) window.checkSimilarRecentItem(row);
+    updateCompraOsValidationAndSuggestion();
 };
 
 window.handleDriverSearch = (el) => {
@@ -2869,6 +3141,7 @@ window.handleFornecedorSearch = (el) => {
     
     if (el.value.trim() === '') {
         if (hiddenId) hiddenId.value = '';
+        refreshCompraOsPanelForFornecedor('');
     }
 
     const matches = query.length === 0
@@ -2929,6 +3202,7 @@ window.selectFornecedor = (id, nome, itemEl) => {
 
     // Trigger duplicate check
     if (window.checkDuplicateNota) window.checkDuplicateNota();
+    refreshCompraOsPanelForFornecedor(id);
 };
 
 window.handleCategoriaSearch = (el) => {
@@ -3739,6 +4013,39 @@ async function handleSaveCompra(e) {
             return;
         }
 
+        // 2b. Validação e vínculo de O.S. (Fornecedor + Placa)
+        let linkedOsId = document.getElementById('compraOsId')?.value || '';
+        let linkedOsNumero = document.getElementById('compraOsNumero')?.value || '';
+        if (linkedOsId) {
+            const osObj = openMaintOSList.find(o => String(o.id) === String(linkedOsId)) || currentLinkedOSObj;
+            if (osObj) {
+                if (String(osObj.oficina_id) !== String(fornecedorId)) {
+                    alert(`⚠️ Operação Bloqueada: A ${osObj.numero_os || 'O.S.'} pertence a outro Fornecedor/Oficina diferente do selecionado na nota.`);
+                    return;
+                }
+                const hasMatchingPlate = items.some(it => it.veiculoId && String(it.veiculoId) === String(osObj.veiculo_id));
+                if (!hasMatchingPlate) {
+                    const vehOs = (vehicles || []).find(v => String(v.id) === String(osObj.veiculo_id));
+                    alert(`⚠️ Operação Bloqueada: A placa vinculada à ${osObj.numero_os || 'O.S.'} (${vehOs?.placa || osObj.veiculo_id}) não consta nos itens desta nota.\n\nVincule a placa correta nos itens ou remova o vínculo da O.S.`);
+                    return;
+                }
+                linkedOsNumero = osObj.numero_os || linkedOsNumero;
+            }
+        } else {
+            const autoMatchedOs = openMaintOSList.find(o =>
+                String(o.oficina_id) === String(fornecedorId) &&
+                items.some(it => it.veiculoId && String(it.veiculoId) === String(o.veiculo_id))
+            );
+            if (autoMatchedOs) {
+                const vehOs = (vehicles || []).find(v => String(v.id) === String(autoMatchedOs.veiculo_id));
+                const okLink = confirm(`Existe a Ordem de Serviço ${autoMatchedOs.numero_os || ''} em aberto para esta oficina e o veículo ${vehOs?.placa || ''}.\n\nDeseja vincular e encerrar (FATURAR) esta O.S. automaticamente com esta Nota Fiscal?`);
+                if (okLink) {
+                    linkedOsId = autoMatchedOs.id;
+                    linkedOsNumero = autoMatchedOs.numero_os || '';
+                }
+            }
+        }
+
         // Validate Maintenance Fields
         for (const row of itemRows) {
             const typeBtn = row.querySelector('.type-btn.active');
@@ -3876,6 +4183,8 @@ async function handleSaveCompra(e) {
                 valor: parseBr(row.querySelector('.desc-val')?.value)
             })).filter(d => d.valor > 0 || (d.descricao && d.descricao !== 'Desconto')),
             observacoes: document.getElementById('obsCompra')?.value || '',
+            manutencao_os_id: linkedOsId || null,
+            manutencao_os_numero: linkedOsNumero || null,
             usuario_registro: (existingCompra && (existingCompra.usuario_registro || existingCompra.responsavel)) ? (existingCompra.usuario_registro || existingCompra.responsavel) : activeUserName,
             created_at: (existingCompra && existingCompra.created_at) ? existingCompra.created_at : new Date().toISOString(),
             usuario_alteracao: editId ? activeUserName : (existingCompra ? existingCompra.usuario_alteracao : null),
@@ -3950,6 +4259,8 @@ async function handleSaveCompra(e) {
                     financeiro_parcelado: compraData.financeiro,
                     qtd_parcelas: compraData.qtdParcelas,
                     observacoes: compraData.observacoes,
+                    manutencao_os_id: isUuid(compraData.manutencao_os_id) ? compraData.manutencao_os_id : null,
+                    manutencao_os_numero: compraData.manutencao_os_numero || null,
                     empresa_id: window.currentEmpresaId || null,
                     usuario_registro: compraData.usuario_registro,
                     usuario_alteracao: compraData.usuario_alteracao || null,
@@ -3968,9 +4279,11 @@ async function handleSaveCompra(e) {
                     console.log("📤 Executando UPDATE explícito na compra existente:", dbCompra);
                     const updateRes = await client.from('compras').update(dbCompra).eq('id', formEditId);
                     compError = updateRes.error;
-                    if (compError && compError.message && (compError.message.includes('usuario_alteracao') || compError.message.includes('data_alteracao'))) {
+                    if (compError && compError.message && (compError.message.includes('usuario_alteracao') || compError.message.includes('data_alteracao') || compError.message.includes('manutencao_os_id') || compError.message.includes('manutencao_os_numero'))) {
                         delete dbCompra.usuario_alteracao;
                         delete dbCompra.data_alteracao;
+                        delete dbCompra.manutencao_os_id;
+                        delete dbCompra.manutencao_os_numero;
                         const retryRes = await client.from('compras').update(dbCompra).eq('id', formEditId);
                         compError = retryRes.error;
                     }
@@ -3987,8 +4300,10 @@ async function handleSaveCompra(e) {
                     console.log("📤 Executando INSERT explícito em nova compra:", dbCompra);
                     const insertRes = await client.from('compras').insert([dbCompra]);
                     compError = insertRes.error;
-                    if (compError && compError.message && compError.message.includes('usuario_registro')) {
+                    if (compError && compError.message && (compError.message.includes('usuario_registro') || compError.message.includes('manutencao_os_id') || compError.message.includes('manutencao_os_numero'))) {
                         delete dbCompra.usuario_registro;
+                        delete dbCompra.manutencao_os_id;
+                        delete dbCompra.manutencao_os_numero;
                         const retryRes = await client.from('compras').insert([dbCompra]);
                         compError = retryRes.error;
                     }
@@ -4453,6 +4768,30 @@ async function handleSaveCompra(e) {
                 }
             }
 
+            // --- INTEGRAÇÃO BAIXA DE O.S. DE MANUTENÇÃO ---
+            try {
+                if (prevEditedCompraOsId && String(prevEditedCompraOsId) !== String(linkedOsId || '')) {
+                    await client.from('manutencao_ordens_servico').update({
+                        status: 'ABERTA',
+                        compra_id: null,
+                        numero_nota: null,
+                        faturada_em: null,
+                        updated_at: new Date().toISOString()
+                    }).eq('id', prevEditedCompraOsId);
+                }
+                if (linkedOsId) {
+                    await client.from('manutencao_ordens_servico').update({
+                        status: 'FATURADA',
+                        compra_id: dbCompra.id,
+                        numero_nota: compraData.numeroNota || dbCompra.id,
+                        faturada_em: new Date().toISOString(),
+                        updated_at: new Date().toISOString()
+                    }).eq('id', linkedOsId);
+                }
+            } catch (osSyncErr) {
+                console.warn('[Compras -> O.S.] Aviso ao atualizar status da O.S.:', osSyncErr);
+            }
+
             alert("✅ Compra e manutenção sincronizadas com sucesso!");
         }
 
@@ -4827,7 +5166,8 @@ function renderCompras() {
         const searchable = [
             fornecedorObj.nome, 
             fornecedorObj.nome_fantasia, 
-            c.numeroNota, 
+            c.numeroNota,
+            c.manutencao_os_numero,
             (c.itens || c.items || []).map(i => i.produto).join(' '),
             itemPlacas,
             itemPessoas
@@ -4964,8 +5304,11 @@ function renderCompras() {
                     }
                     badge = `<span style="background: rgba(245,158,11,0.15); color:#f59e0b; padding: 0.1rem 0.35rem; border-radius: 4px; font-size: 0.58rem; font-weight:800; border: 1px solid rgba(245,158,11,0.3); margin-left: 4px;">FATURADO${parentText}</span>`;
                 }
+                const osBadge = c.manutencao_os_numero
+                    ? `<span style="background: rgba(99,102,241,0.14); color:#6366f1; padding: 0.1rem 0.38rem; border-radius: 4px; font-size: 0.58rem; font-weight:800; border: 1px solid rgba(99,102,241,0.3); margin-left: 4px;">${c.manutencao_os_numero}</span>`
+                    : '';
 
-                return `<td data-label="Nota" style="white-space:nowrap;"><span style="font-family:'JetBrains Mono'; font-weight:800; font-size:0.75rem; color:var(--primary); cursor:pointer; text-decoration:underline; text-underline-offset:3px;" onclick="openViewModal('${c.id}')">#${c.numeroNota}</span>${badge}</td>`;
+                return `<td data-label="Nota" style="white-space:nowrap;"><span style="font-family:'JetBrains Mono'; font-weight:800; font-size:0.75rem; color:var(--primary); cursor:pointer; text-decoration:underline; text-underline-offset:3px;" onclick="openViewModal('${c.id}')">#${c.numeroNota}</span>${badge}${osBadge}</td>`;
             }
             
             if (col.key === 'especie') {

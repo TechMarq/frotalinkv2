@@ -98,6 +98,8 @@
         .tab-content,
         .dashboard-container,
         #maintSection,
+        #planosSection,
+        #osSection,
         #setupSection {
             display: none;
         }
@@ -105,6 +107,8 @@
         .tab-content.active,
         .dashboard-container.active,
         #maintSection.active,
+        #planosSection.active,
+        #osSection.active,
         #setupSection.active {
             display: block;
             animation: fadeIn 0.4s ease-out;
@@ -1880,6 +1884,545 @@
                 left: 15px;
             }
         }
+
+        /* ══════════════════════════════════════════════════════════
+           📋 PLANOS DE MANUTENÇÃO E EMISSÃO DE O.S.
+           ══════════════════════════════════════════════════════════ */
+        .planos-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+            gap: 1.15rem;
+        }
+        .plano-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-card);
+            border-radius: 14px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+            transition: transform 0.16s ease, box-shadow 0.16s ease;
+        }
+        .plano-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+        }
+        .plano-card-topbar {
+            height: 6px;
+            width: 100%;
+        }
+        .plano-card-body {
+            padding: 1.05rem 1.15rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.85rem;
+            flex: 1;
+        }
+        .plano-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 0.65rem;
+        }
+        .plano-color-dot {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            display: inline-block;
+        }
+        .plano-card-title {
+            margin: 0;
+            font-size: 1.04rem;
+            font-weight: 800;
+            color: var(--text-main);
+        }
+        .plano-card-desc {
+            margin: 0.25rem 0 0;
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            line-height: 1.35;
+        }
+        .plano-items-count {
+            font-size: 0.7rem;
+            font-weight: 800;
+            background: rgba(99, 102, 241, 0.12);
+            color: #6366f1;
+            padding: 3px 9px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+        .plano-card-items-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+            flex: 1;
+            background: rgba(15, 23, 42, 0.04);
+            border: 1px solid var(--border-card);
+            border-radius: 10px;
+            padding: 0.65rem 0.75rem;
+        }
+        .plano-card-item-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.78rem;
+        }
+        .plano-card-item-desc {
+            color: var(--text-main);
+            font-weight: 600;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .plano-card-acao-badge {
+            font-size: 0.63rem;
+            font-weight: 800;
+            padding: 2px 6px;
+            border-radius: 5px;
+            background: rgba(16, 185, 129, 0.12);
+            color: #059669;
+            border: 1px solid rgba(16, 185, 129, 0.25);
+            flex-shrink: 0;
+            text-transform: uppercase;
+        }
+        .plano-card-more {
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: #6366f1;
+            margin-top: 0.2rem;
+        }
+        .plano-card-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.5rem;
+            padding-top: 0.45rem;
+            border-top: 1px solid var(--border-card);
+        }
+        .btn-plano-os {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            background: #10b981;
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            padding: 0.48rem 0.85rem;
+            font-size: 0.78rem;
+            font-weight: 800;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+        .btn-plano-os:hover {
+            background: #059669;
+        }
+        .plano-color-swatches {
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .plano-color-swatch {
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .plano-color-swatch.active {
+            transform: scale(1.14);
+            border-color: #ffffff;
+            box-shadow: 0 0 0 2px #0f172a;
+        }
+        .pos-item-card {
+            background: rgba(15, 23, 42, 0.03);
+            border: 1px solid var(--border-card);
+            border-radius: 10px;
+            padding: 0.75rem 0.85rem;
+            position: relative;
+        }
+        .pos-item-top-meta {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.55rem;
+        }
+        .pos-item-remove {
+            margin-left: auto;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(239, 68, 68, 0.12);
+            color: #ef4444;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .pos-item-remove:hover {
+            background: #ef4444;
+            color: #ffffff;
+        }
+        .pos-item-grid {
+            display: grid;
+            grid-template-columns: 2.2fr 1.1fr 1fr 1fr;
+            gap: 0.65rem;
+        }
+        .pos-item-grid-sub {
+            display: flex;
+            gap: 0.65rem;
+            margin-top: 0.55rem;
+            flex-wrap: wrap;
+        }
+        @media (max-width: 860px) {
+            .pos-item-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .os-filter-pills {
+            display: flex;
+            gap: 0.45rem;
+            flex-wrap: wrap;
+            margin-bottom: 1rem;
+        }
+        .os-filter-pill {
+            border: 1px solid var(--border-card);
+            background: var(--bg-card);
+            color: var(--text-muted);
+            font-size: 0.75rem;
+            font-weight: 800;
+            padding: 0.4rem 0.85rem;
+            border-radius: 999px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .os-filter-pill.active {
+            background: #6366f1;
+            color: #ffffff;
+            border-color: #6366f1;
+        }
+        .os-plan-pill {
+            display: inline-block;
+            font-size: 0.68rem;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 999px;
+            border: 1px solid;
+        }
+        .os-plan-selector-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.42rem 0.8rem;
+            border-radius: 999px;
+            border: 1.5px solid;
+            font-size: 0.78rem;
+            font-weight: 800;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .os-item-plan-tag {
+            font-size: 0.64rem;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(16, 185, 129, 0.14);
+            color: #059669;
+            border: 1px solid rgba(16, 185, 129, 0.3);
+        }
+
+        /* ══════════════════════════════════════════════════════════
+           🎨 SISTEMA UNIFICADO DE BOTÕES (MÓDULO MANUTENÇÃO)
+           ══════════════════════════════════════════════════════════ */
+        .btn-plus,
+        [data-theme="green_pastel"] .btn-plus {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 0.45rem !important;
+            height: 40px !important;
+            padding: 0 1.15rem !important;
+            border-radius: 10px !important;
+            border: none !important;
+            background: linear-gradient(135deg, #2d9e6b 0%, #10b981 100%) !important;
+            color: #ffffff !important;
+            font-family: inherit !important;
+            font-size: 0.83rem !important;
+            font-weight: 700 !important;
+            letter-spacing: 0.01em !important;
+            cursor: pointer !important;
+            white-space: nowrap !important;
+            box-shadow: 0 4px 12px rgba(45, 158, 107, 0.24) !important;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+        }
+        .btn-plus:hover,
+        [data-theme="green_pastel"] .btn-plus:hover {
+            background: linear-gradient(135deg, #1f8556 0%, #059669 100%) !important;
+            transform: translateY(-1px) !important;
+            box-shadow: 0 6px 16px rgba(45, 158, 107, 0.34) !important;
+        }
+        .btn-plus:active,
+        [data-theme="green_pastel"] .btn-plus:active {
+            transform: translateY(0) scale(0.98) !important;
+        }
+
+        /* Botão secundário "Modelo" na barra de histórico */
+        button.btn-plus[onclick="exportMaintToExcel()"],
+        [data-theme="green_pastel"] button.btn-plus[onclick="exportMaintToExcel()"] {
+            background: rgba(16, 185, 129, 0.1) !important;
+            color: #059669 !important;
+            border: 1px solid rgba(16, 185, 129, 0.32) !important;
+            box-shadow: none !important;
+        }
+        button.btn-plus[onclick="exportMaintToExcel()"]:hover,
+        [data-theme="green_pastel"] button.btn-plus[onclick="exportMaintToExcel()"]:hover {
+            background: rgba(16, 185, 129, 0.18) !important;
+            border-color: #10b981 !important;
+            box-shadow: 0 3px 10px rgba(16, 185, 129, 0.16) !important;
+        }
+
+        .btn-plano-os {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.42rem;
+            height: 36px;
+            padding: 0 0.95rem;
+            border-radius: 9px;
+            border: none;
+            background: linear-gradient(135deg, #2d9e6b 0%, #10b981 100%);
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+            box-shadow: 0 3px 10px rgba(45, 158, 107, 0.22);
+            transition: all 0.18s ease;
+        }
+        .btn-plano-os:hover {
+            background: linear-gradient(135deg, #1f8556 0%, #059669 100%);
+            transform: translateY(-1px);
+            box-shadow: 0 5px 14px rgba(45, 158, 107, 0.32);
+        }
+
+        /* Botões padronizados de modais */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            min-height: 40px;
+            padding: 0.55rem 1.25rem;
+            border-radius: 10px;
+            font-family: inherit;
+            font-size: 0.82rem;
+            font-weight: 700;
+            cursor: pointer;
+            border: 1px solid transparent;
+            white-space: nowrap;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+        .btn-primary,
+        .btn-submit {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            min-height: 40px;
+            padding: 0.55rem 1.35rem;
+            border-radius: 10px;
+            border: none;
+            background: linear-gradient(135deg, #2d9e6b 0%, #10b981 100%);
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 0.82rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(45, 158, 107, 0.24);
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .btn-submit {
+            width: 100%;
+            height: 44px;
+            margin-top: 1.4rem;
+        }
+        .btn-primary:hover,
+        .btn-submit:hover {
+            background: linear-gradient(135deg, #1f8556 0%, #059669 100%);
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(45, 158, 107, 0.34);
+        }
+        .btn-secondary {
+            background: rgba(45, 158, 107, 0.08);
+            color: #1a7a50;
+            border: 1px solid rgba(45, 158, 107, 0.28);
+        }
+        .btn-secondary:hover {
+            background: rgba(45, 158, 107, 0.16);
+            border-color: #2d9e6b;
+            transform: translateY(-1px);
+        }
+        body:not([data-theme="green_pastel"]) .btn-secondary {
+            background: rgba(255, 255, 255, 0.07);
+            color: #e2e8f0;
+            border-color: rgba(255, 255, 255, 0.16);
+        }
+        body:not([data-theme="green_pastel"]) .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.13);
+        }
+
+        .btn-modal-cancel {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.4rem;
+            min-height: 40px;
+            padding: 0.55rem 1.25rem;
+            border-radius: 10px;
+            font-family: inherit;
+            font-size: 0.82rem;
+            font-weight: 700;
+            cursor: pointer;
+            background: rgba(148, 163, 184, 0.12);
+            color: var(--text-main);
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            transition: all 0.18s ease;
+        }
+        .btn-modal-cancel:hover {
+            background: rgba(148, 163, 184, 0.22);
+        }
+        [data-theme="green_pastel"] .btn-modal-cancel {
+            background: #f1f5f9 !important;
+            color: #475569 !important;
+            border: 1px solid #cbd5e1 !important;
+        }
+        [data-theme="green_pastel"] .btn-modal-cancel:hover {
+            background: #e2e8f0 !important;
+            color: #1e293b !important;
+        }
+
+        .modal .close-btn {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid transparent;
+            background: rgba(148, 163, 184, 0.1);
+            color: var(--text-muted);
+            font-size: 1.25rem;
+            line-height: 1;
+            cursor: pointer;
+            transition: all 0.18s ease;
+        }
+        .modal .close-btn:hover {
+            background: rgba(239, 68, 68, 0.12);
+            border-color: rgba(239, 68, 68, 0.25);
+            color: #ef4444;
+        }
+
+        /* Botões de ícone em tabelas e cards */
+        .btn-action {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
+            padding: 0;
+            border-radius: 9px;
+            border: 1px solid rgba(148, 163, 184, 0.28);
+            background: rgba(148, 163, 184, 0.08);
+            color: var(--text-main);
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: all 0.18s ease;
+        }
+        .btn-action:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.1);
+            border-color: rgba(45, 158, 107, 0.35);
+            background: rgba(45, 158, 107, 0.12);
+            color: #1a7a50;
+        }
+        .btn-action.edit {
+            background: rgba(45, 158, 107, 0.1);
+            border-color: rgba(45, 158, 107, 0.28);
+            color: #1a7a50;
+        }
+        .btn-action.edit:hover {
+            background: #2d9e6b;
+            border-color: #2d9e6b;
+            color: #ffffff;
+        }
+        .btn-action.delete {
+            background: rgba(239, 68, 68, 0.1);
+            border-color: rgba(239, 68, 68, 0.28);
+            color: #ef4444;
+        }
+        .btn-action.delete:hover {
+            background: #ef4444;
+            border-color: #ef4444;
+            color: #ffffff;
+        }
+
+        /* Botões tracejados de adicionar item nos modais */
+        [data-theme="green_pastel"] .btn-add-item {
+            border: 1.5px dashed rgba(45, 158, 107, 0.42) !important;
+            background: rgba(45, 158, 107, 0.05) !important;
+            color: #1a7a50 !important;
+            border-radius: 10px !important;
+            padding: 0.78rem 1rem !important;
+        }
+        [data-theme="green_pastel"] .btn-add-item:hover {
+            background: rgba(45, 158, 107, 0.12) !important;
+            border-color: #2d9e6b !important;
+            color: #125437 !important;
+        }
+
+        /* Pílulas de filtro da O.S., Badges e Paginação */
+        .os-filter-pill {
+            border-radius: 10px !important;
+            padding: 0.44rem 0.92rem !important;
+        }
+        .os-filter-pill.active {
+            background: linear-gradient(135deg, #2d9e6b 0%, #10b981 100%) !important;
+            border-color: #2d9e6b !important;
+            color: #ffffff !important;
+            box-shadow: 0 3px 10px rgba(45, 158, 107, 0.25) !important;
+        }
+        .plano-items-count {
+            background: rgba(45, 158, 107, 0.12) !important;
+            color: #1a7a50 !important;
+            border: 1px solid rgba(45, 158, 107, 0.24) !important;
+        }
+        .btn-icon,
+        #btnPrevMaintPage,
+        #btnNextMaintPage {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 9px !important;
+            font-weight: 700 !important;
+            transition: all 0.18s ease !important;
+        }
+        #btnPrevMaintPage:hover:not(:disabled),
+        #btnNextMaintPage:hover:not(:disabled),
+        .btn-icon:hover {
+            border-color: #2d9e6b !important;
+            background: rgba(45, 158, 107, 0.1) !important;
+            color: #1a7a50 !important;
+        }
     </style>
     <script src="config.js"></script>
 </head>
@@ -1907,7 +2450,15 @@
         <div class="tabs-header">
             <div class="tab-item active" onclick="switchMainTab('maint')" data-perm="manutencao_os:view">
                 <i data-lucide="wrench" style="width: 18px;"></i>
-                Ordens de Serviço
+                Registros de Manutenção
+            </div>
+            <div class="tab-item" onclick="switchMainTab('os')" data-perm="manutencao_os:view">
+                <i data-lucide="file-check-2" style="width: 18px;"></i>
+                Emissão de O.S.
+            </div>
+            <div class="tab-item" onclick="switchMainTab('planos')" data-perm="manutencao_os:view">
+                <i data-lucide="clipboard-list" style="width: 18px;"></i>
+                Planos
             </div>
             <div class="tab-item" onclick="switchMainTab('setup')" data-perm="manutencao_cadastros:view">
                 <i data-lucide="settings" style="width: 18px;"></i>
@@ -2149,6 +2700,108 @@
             </div>
         </div>
 
+        <!-- Planos de Manutenção Section -->
+        <div id="planosSection">
+            <div class="data-header" style="flex-wrap: wrap; gap: 1rem;">
+                <div style="display: flex; align-items: center; gap: 0.75rem;">
+                    <h2 style="margin: 0; font-size: 1.5rem; font-weight: 800;">Planos de Manutenção</h2>
+                    <span id="planosTotalBadge" class="plano-items-count">0 planos</span>
+                </div>
+                <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; flex: 1; justify-content: flex-end;">
+                    <div class="search-box" style="position: relative; min-width: 240px; max-width: 360px; flex: 1;">
+                        <i data-lucide="search" style="position: absolute; left: 1rem; top: 50%; transform: translateY(-50%); color: var(--text-muted); width: 18px;"></i>
+                        <input type="text" id="planosSearchInput" placeholder="Buscar plano ou serviço..." oninput="filterPlanosView(this.value)"
+                            style="width: 100%; padding: 0.65rem 1rem 0.65rem 2.7rem; background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 10px; color: var(--text-main); font-size: 0.85rem;">
+                    </div>
+                    <button type="button" class="btn-plus" onclick="openPlanoModal()" data-perm="manutencao_os:add">
+                        <i data-lucide="plus" style="width: 16px;"></i> Novo Plano
+                    </button>
+                </div>
+            </div>
+            <div id="planosGrid" class="planos-grid"></div>
+        </div>
+
+        <!-- Emissão de Ordens de Serviço (O.S.) Section -->
+        <div id="osSection">
+            <div class="stats-summary" style="display: flex; gap: 1rem; margin-bottom: 1.25rem; flex-wrap: wrap;">
+                <div class="card-kpi" style="flex: 1; min-width: 180px; background: var(--bg-card); padding: 1.1rem 1.25rem; border-radius: 14px; border: 1px solid var(--border-card); display: flex; align-items: center; gap: 0.85rem;">
+                    <div class="kpi-icon" style="background: rgba(59, 130, 246, 0.12); color: #2563eb; width: 42px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center;">
+                        <i data-lucide="file-clock"></i>
+                    </div>
+                    <div>
+                        <div style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">O.S. Abertas</div>
+                        <div id="osKpiAbertas" style="font-size: 1.35rem; font-weight: 800; color: #2563eb;">0</div>
+                    </div>
+                </div>
+                <div class="card-kpi" style="flex: 1; min-width: 180px; background: var(--bg-card); padding: 1.1rem 1.25rem; border-radius: 14px; border: 1px solid var(--border-card); display: flex; align-items: center; gap: 0.85rem;">
+                    <div class="kpi-icon" style="background: rgba(245, 158, 11, 0.12); color: #d97706; width: 42px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center;">
+                        <i data-lucide="play-circle"></i>
+                    </div>
+                    <div>
+                        <div style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Em Execução</div>
+                        <div id="osKpiExecucao" style="font-size: 1.35rem; font-weight: 800; color: #d97706;">0</div>
+                    </div>
+                </div>
+                <div class="card-kpi" style="flex: 1; min-width: 180px; background: var(--bg-card); padding: 1.1rem 1.25rem; border-radius: 14px; border: 1px solid var(--border-card); display: flex; align-items: center; gap: 0.85rem;">
+                    <div class="kpi-icon" style="background: rgba(16, 185, 129, 0.12); color: #059669; width: 42px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center;">
+                        <i data-lucide="check-circle-2"></i>
+                    </div>
+                    <div>
+                        <div style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Faturadas (Compras)</div>
+                        <div id="osKpiFaturadas" style="font-size: 1.35rem; font-weight: 800; color: #059669;">0</div>
+                    </div>
+                </div>
+                <div class="card-kpi" style="flex: 1; min-width: 180px; background: var(--bg-card); padding: 1.1rem 1.25rem; border-radius: 14px; border: 1px solid var(--border-card); display: flex; align-items: center; gap: 0.85rem;">
+                    <div class="kpi-icon" style="background: rgba(99, 102, 241, 0.12); color: #6366f1; width: 42px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center;">
+                        <i data-lucide="files"></i>
+                    </div>
+                    <div>
+                        <div style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Total Emitidas</div>
+                        <div id="osKpiTotal" style="font-size: 1.35rem; font-weight: 800; color: var(--text-main);">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="data-header" style="flex-wrap: wrap; gap: 1rem;">
+                <h2 style="margin: 0; font-size: 1.5rem; font-weight: 800;">Ordens de Serviço Emitidas (O.S.)</h2>
+                <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; flex: 1; justify-content: flex-end;">
+                    <div class="search-box" style="position: relative; min-width: 240px; max-width: 380px; flex: 1;">
+                        <i data-lucide="search" style="position: absolute; left: 1rem; top: 50%; transform: translateY(-50%); color: var(--text-muted); width: 18px;"></i>
+                        <input type="text" id="osSearchInput" placeholder="Buscar por Nº OS, placa, oficina, plano..." oninput="filterOSView(this.value)"
+                            style="width: 100%; padding: 0.65rem 1rem 0.65rem 2.7rem; background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 10px; color: var(--text-main); font-size: 0.85rem;">
+                    </div>
+                    <button type="button" class="btn-plus" onclick="openOSModal()" data-perm="manutencao_os:add">
+                        <i data-lucide="file-plus-2" style="width: 16px;"></i> Nova O.S.
+                    </button>
+                </div>
+            </div>
+
+            <div class="os-filter-pills">
+                <button type="button" class="os-filter-pill active" data-status="TODOS" onclick="setOSStatusFilter('TODOS')">Todas</button>
+                <button type="button" class="os-filter-pill" data-status="ABERTA" onclick="setOSStatusFilter('ABERTA')">Abertas</button>
+                <button type="button" class="os-filter-pill" data-status="EM_EXECUCAO" onclick="setOSStatusFilter('EM_EXECUCAO')">Em Execução</button>
+                <button type="button" class="os-filter-pill" data-status="FATURADA" onclick="setOSStatusFilter('FATURADA')">Faturadas</button>
+                <button type="button" class="os-filter-pill" data-status="CANCELADA" onclick="setOSStatusFilter('CANCELADA')">Canceladas</button>
+            </div>
+
+            <div class="glass-table-container">
+                <table style="width: 100%;" class="mobile-cards">
+                    <thead>
+                        <tr>
+                            <th style="width: 105px;">Nº O.S.</th>
+                            <th style="width: 100px;">Emissão</th>
+                            <th style="width: 165px;">Veículo / KM</th>
+                            <th style="width: 210px;">Oficina / Fornecedor</th>
+                            <th>Planos &amp; Serviços</th>
+                            <th style="width: 145px;">Status / Nota</th>
+                            <th style="text-align: center; width: 135px;">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="osTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+
         <!-- Setup Section -->
         <div id="setupSection" class="dashboard-container">
             <div class="tabs-header" style="margin-bottom: 2rem;">
@@ -2330,9 +2983,9 @@
                         </button>
                     </div>
                 </div>
-                <div class="modal-footer" style="margin-top: 2rem; padding-top: 1.5rem; display: flex; justify-content: flex-end; gap: 1rem;">
-                    <button type="button" class="btn btn-modal-cancel" style="padding: 0.75rem 1.5rem; border-radius: 8px; font-weight: 600; cursor: pointer; transition: all 0.2s;" onclick="closeMaintModal(false)">CANCELAR (Esc)</button>
-                    <button type="submit" class="btn btn-primary" style="padding: 0.75rem 1.5rem; border-radius: 8px; font-weight: 600; cursor: pointer; transition: all 0.2s;">FINALIZAR ORDEM DE SERVIÇO (Ctrl + Enter)</button>
+                <div class="modal-footer" style="margin-top: 2rem; padding-top: 1.5rem; display: flex; justify-content: flex-end; gap: 0.75rem;">
+                    <button type="button" class="btn btn-modal-cancel" onclick="closeMaintModal(false)">CANCELAR (Esc)</button>
+                    <button type="submit" class="btn btn-primary">FINALIZAR ORDEM DE SERVIÇO (Ctrl + Enter)</button>
                 </div>
             </form>
         </div>
@@ -2438,10 +3091,9 @@
                     <textarea id="auth_motivo" required placeholder="Descreva o motivo da realização antecipada..."
                         style="width: 100%; padding: 1rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-card); border-radius: 8px; color: white; min-height: 100px; font-family: inherit; resize: none;"></textarea>
                 </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.5rem;">
-                    <button type="button" class="btn-submit" style="background: rgba(255,255,255,0.05); color: white;"
-                        onclick="closeModal('modalAuth')">CANCELAR</button>
-                    <button type="submit" class="btn-submit">AUTORIZAR E FINALIZAR</button>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.85rem; margin-top: 1.5rem;">
+                    <button type="button" class="btn btn-modal-cancel" onclick="closeModal('modalAuth')">CANCELAR</button>
+                    <button type="submit" class="btn btn-primary">AUTORIZAR E FINALIZAR</button>
                 </div>
             </form>
         </div>
@@ -2478,9 +3130,9 @@
                     <textarea id="ajuste_motivo" required placeholder="Descreva obrigatoriamente a justificativa para o ajuste manual deste KM..." style="width: 100%; padding: 0.8rem; border-radius: 8px; min-height: 90px; font-family: inherit; resize: vertical;"></textarea>
                 </div>
 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-                    <button type="button" class="btn btn-modal-cancel" style="padding: 0.75rem; border-radius: 8px; font-weight: 600; cursor: pointer;" onclick="closeAjusteKmModal()">CANCELAR</button>
-                    <button type="submit" class="btn btn-primary" style="padding: 0.75rem; border-radius: 8px; font-weight: 600; cursor: pointer;">CONFIRMAR AJUSTE</button>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.85rem;">
+                    <button type="button" class="btn btn-modal-cancel" onclick="closeAjusteKmModal()">CANCELAR</button>
+                    <button type="submit" class="btn btn-primary">CONFIRMAR AJUSTE</button>
                 </div>
             </form>
         </div>
@@ -2521,9 +3173,9 @@
                     <textarea id="concluir_motivo" placeholder="Observações adicionais sobre a conclusão deste serviço..." style="width: 100%; padding: 0.8rem; border-radius: 8px; min-height: 80px; font-family: inherit; resize: vertical;"></textarea>
                 </div>
 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-                    <button type="button" class="btn btn-modal-cancel" style="padding: 0.75rem; border-radius: 8px; font-weight: 600; cursor: pointer;" onclick="closeConcluirMaintModal()">CANCELAR</button>
-                    <button type="submit" id="btnConfirmarConclusaoMaint" class="btn btn-primary" style="padding: 0.75rem; border-radius: 8px; font-weight: 600; cursor: pointer; background: #059669; border-color: #059669;">CONFIRMAR CONCLUSÃO</button>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.85rem;">
+                    <button type="button" class="btn btn-modal-cancel" onclick="closeConcluirMaintModal()">CANCELAR</button>
+                    <button type="submit" id="btnConfirmarConclusaoMaint" class="btn btn-primary">CONFIRMAR CONCLUSÃO</button>
                 </div>
             </form>
         </div>
@@ -2711,6 +3363,128 @@
         </div>
     </div>
 
+    <!-- Modal: Criar / Editar Plano de Manutenção -->
+    <div id="modalPlano" class="modal" onclick="if(event.target === this) closePlanoModal()">
+        <div class="modal-content" style="max-width: 1020px; width: 95vw; max-height: 92vh; overflow-y: auto;">
+            <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px solid var(--border-card); padding-bottom: 0.75rem;">
+                <h2 id="modalPlanoTitle" style="margin: 0; font-size: 1.25rem; font-weight: 800;">Novo Plano de Manutenção</h2>
+                <button type="button" class="close-btn" onclick="closePlanoModal()" style="background: none; border: none; font-size: 1.5rem; color: var(--text-muted); cursor: pointer;">&times;</button>
+            </div>
+            <form id="planoForm" onsubmit="savePlano(event)">
+                <input type="hidden" id="planoCor" value="#10b981">
+                <div class="form-grid" style="grid-template-columns: 1.5fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+                    <div class="form-group">
+                        <label>Nome do Plano *</label>
+                        <input type="text" id="planoNome" placeholder="Ex: Plano Verde, Revisão 10.000 KM..." required>
+                    </div>
+                    <div class="form-group">
+                        <label>Cor Identificadora</label>
+                        <div id="planoColorSwatches" class="plano-color-swatches" style="padding-top: 0.35rem;"></div>
+                    </div>
+                </div>
+                <div class="form-group" style="margin-bottom: 1rem;">
+                    <label>Descrição / Objetivo do Plano</label>
+                    <input type="text" id="planoDescricao" placeholder="Opcional: Ex: Checklist preventivo padrão a cada 10.000 km">
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; margin: 1rem 0 0.65rem;">
+                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <h3 style="margin: 0; font-size: 0.92rem; font-weight: 800;">Serviços do Plano</h3>
+                        <span id="planoItemsCountBadge" class="plano-items-count">0 serviços</span>
+                    </div>
+                </div>
+
+                <div id="planoItemsContainer" style="display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 0.85rem;"></div>
+
+                <button type="button" class="btn-add-item" onclick="addPlanoItemRow()" title="Adicionar Novo Item (F4)">
+                    <i data-lucide="plus" style="width: 16px;"></i> Adicionar Novo Item (F4)
+                </button>
+
+                <div class="modal-footer" style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-card); display: flex; justify-content: flex-end; gap: 0.75rem;">
+                    <button type="button" class="btn btn-modal-cancel" onclick="closePlanoModal()">Cancelar (Esc)</button>
+                    <button type="submit" id="btnSavePlano" class="btn btn-primary">Salvar Plano</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Emitir / Editar Ordem de Serviço (O.S.) -->
+    <div id="modalOS" class="modal" onclick="if(event.target === this) closeOSModal()">
+        <div class="modal-content" style="max-width: 1120px; width: 95vw; max-height: 92vh; overflow-y: auto;">
+            <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px solid var(--border-card); padding-bottom: 0.75rem;">
+                <h2 id="modalOSTitle" style="margin: 0; font-size: 1.25rem; font-weight: 800;">Emitir Ordem de Serviço (O.S.)</h2>
+                <button type="button" class="close-btn" onclick="closeOSModal()" style="background: none; border: none; font-size: 1.5rem; color: var(--text-muted); cursor: pointer;">&times;</button>
+            </div>
+            <form id="osForm" onsubmit="saveOS(event, false)">
+                <div class="form-grid" style="grid-template-columns: 1.3fr 1.4fr 0.75fr 0.75fr 0.85fr; gap: 0.85rem; margin-bottom: 1rem;">
+                    <div class="form-group autocomplete-wrapper" style="position: relative;">
+                        <label>Veículo (Placa) *</label>
+                        <input type="text" id="osVeiculoSearch" placeholder="Buscar placa..." autocomplete="off"
+                            oninput="handleOSVehicleSearch(this)" onfocus="handleOSVehicleSearch(this)">
+                        <input type="hidden" id="osVeiculoId">
+                        <div class="autocomplete-results"></div>
+                    </div>
+                    <div class="form-group autocomplete-wrapper" style="position: relative;">
+                        <label>Oficina / Fornecedor *</label>
+                        <input type="text" id="osOficinaSearch" placeholder="Buscar oficina..." autocomplete="off"
+                            oninput="handleOSOficinaSearch(this)" onfocus="handleOSOficinaSearch(this)">
+                        <input type="hidden" id="osOficinaId">
+                        <div class="autocomplete-results"></div>
+                    </div>
+                    <div class="form-group">
+                        <label>Data Emissão *</label>
+                        <input type="date" id="osDataEmissao" required>
+                    </div>
+                    <div class="form-group">
+                        <label>KM Atual</label>
+                        <input type="number" id="osKmAtual" min="0" placeholder="0">
+                    </div>
+                    <div class="form-group">
+                        <label>Status</label>
+                        <select id="osStatusSelect">
+                            <option value="ABERTA">ABERTA</option>
+                            <option value="EM_EXECUCAO">EM EXECUÇÃO</option>
+                            <option value="CANCELADA">CANCELADA</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div style="background: rgba(16, 185, 129, 0.06); border: 1px solid rgba(16, 185, 129, 0.22); border-radius: 12px; padding: 0.85rem 1rem; margin-bottom: 1rem;">
+                    <div style="font-size: 0.72rem; font-weight: 800; text-transform: uppercase; color: #059669; margin-bottom: 0.5rem;">
+                        Selecionar Plano(s) de Manutenção (preenche os serviços automaticamente)
+                    </div>
+                    <div id="osPlanChips" style="display: flex; flex-wrap: wrap; gap: 0.5rem;"></div>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; margin: 0.75rem 0 0.6rem;">
+                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <h3 style="margin: 0; font-size: 0.92rem; font-weight: 800;">Serviços / Itens da O.S.</h3>
+                        <span id="osItemsCountBadge" class="plano-items-count">0 serviços</span>
+                    </div>
+                </div>
+
+                <div id="osItemsContainer" style="display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 0.85rem;"></div>
+
+                <button type="button" class="btn-add-item" onclick="addOSItemRow()" title="Adicionar Novo Item (F4)">
+                    <i data-lucide="plus" style="width: 16px;"></i> Adicionar Novo Item (F4)
+                </button>
+
+                <div class="form-group" style="margin-top: 1rem;">
+                    <label>Observações / Instruções Gerais para Oficina</label>
+                    <textarea id="osObservacoes" rows="2" placeholder="Opcional: instruções gerais ou solicitações extras..." style="width: 100%; border-radius: 8px; padding: 0.6rem;"></textarea>
+                </div>
+
+                <div class="modal-footer" style="margin-top: 1.3rem; padding-top: 1rem; border-top: 1px solid var(--border-card); display: flex; justify-content: flex-end; gap: 0.75rem; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-modal-cancel" onclick="closeOSModal()">Cancelar (Esc)</button>
+                    <button type="submit" id="btnSaveOS" class="btn btn-secondary">Salvar O.S.</button>
+                    <button type="button" id="btnSavePrintOS" onclick="saveOS(event, true)" class="btn btn-primary">
+                        <i data-lucide="printer" style="width: 15px;"></i> Salvar e Imprimir O.S.
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <div id="toast" class="toast">
         <i data-lucide="info"></i>
         <span id="toastMsg"></span>
@@ -2720,7 +3494,7 @@
     <nav class="mobile-bottom-nav" id="mobileBottomNav">
         <button class="mob-nav-item active" onclick="switchMainTab('maint')">
             <i data-lucide="wrench"></i>
-            <span>Ordens OS</span>
+            <span>Registros</span>
         </button>
         <button class="mob-nav-item" onclick="location.href='index.html'">
             <i data-lucide="truck"></i>
@@ -2736,7 +3510,8 @@
         </button>
     </nav>
 
-    <script src="manutencao.js?v=20261207_atalho_f4_novo_item"></script>
+    <script src="manutencao.js?v=20261208_planos_os_fix2"></script>
+    <script src="manutencao_planos_os.js?v=20261208_planos_os_ui"></script>
     <script src="orb_menu.js"></script>
     <script>
         if (typeof lucide !== 'undefined') lucide.createIcons();

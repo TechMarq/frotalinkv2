@@ -503,22 +503,15 @@
     background: var(--widget-accent-hover);
 }
 
-/* Responsividade Mobile - widgets ficam colapsados ou centralizados */
+/* Responsividade Mobile - ferramentas de atalho/widgets ocultas na versão App */
 @media (max-width: 768px) {
-    .widgets-manager-trigger {
-        bottom: 100px;
-        right: 16px;
-    }
-    
-    .widget-card {
-        width: calc(100% - 32px) !important;
-        left: 16px !important;
-        right: 16px !important;
-    }
-
+    .widgets-manager-trigger,
+    .widgets-manager-panel,
+    .widget-card,
     .widget-postit-card {
-        width: 160px !important;
-        height: 160px !important;
+        display: none !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
     }
 }
 

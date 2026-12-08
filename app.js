@@ -2642,21 +2642,61 @@ function closeMaintenanceModal() {
     renderAll();
 }
 
+function escapeMaintHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function isMissingMaintLogColError(err) {
+    const msg = String(err?.message || err?.details || err?.hint || '').toLowerCase();
+    const code = String(err?.code || '').toUpperCase();
+    return code === '42703' || code === 'PGRST204' ||
+        msg.includes('oficina') || msg.includes('motivo_entrada') || msg.includes('created_at') ||
+        (msg.includes('column') && msg.includes('does not exist'));
+}
+
+function sortMaintLogsDesc(list) {
+    return [...(list || [])].sort((a, b) => {
+        const da = a?.data || '';
+        const db = b?.data || '';
+        if (da !== db) return db.localeCompare(da);
+        const ca = a?.created_at ? new Date(a.created_at).getTime() : 0;
+        const cb = b?.created_at ? new Date(b.created_at).getTime() : 0;
+        if (ca !== cb) return cb - ca;
+        return String(b?.id || '').localeCompare(String(a?.id || ''));
+    });
+}
+
 async function fetchMaintLogs(vehicleId) {
     const container = document.getElementById('maintLogHistory');
     if (!container) return;
 
     try {
-        const { data, error } = await client
+        let res = await client
             .from('veiculo_situacoes_log')
-            .select('id, data, descricao, usuario_email, anexos')
+            .select('id, data, descricao, usuario_email, anexos, oficina, motivo_entrada, created_at')
             .eq('veiculo_id', vehicleId)
             .order('data', { ascending: false })
-            .limit(50);  // histórico recente é suficiente para exibir em tela
+            .order('created_at', { ascending: false })
+            .limit(50);
 
-        if (error) throw error;
+        if (res.error && isMissingMaintLogColError(res.error)) {
+            console.warn('Colunas oficina/motivo_entrada/created_at ainda não disponíveis no schema. Usando consulta base:', res.error.message);
+            res = await client
+                .from('veiculo_situacoes_log')
+                .select('id, data, descricao, usuario_email, anexos')
+                .eq('veiculo_id', vehicleId)
+                .order('data', { ascending: false })
+                .limit(50);
+        }
 
-        maintLogs = data || [];
+        if (res.error) throw res.error;
+
+        maintLogs = sortMaintLogsDesc(res.data || []);
         renderMaintLogs();
     } catch (err) {
         console.error('Erro ao buscar logs:', err);
@@ -2692,10 +2732,14 @@ function renderMaintLogs() {
             const desc = (l.descricao || '').toLowerCase();
             const date = (formatDate(l.data) || '').toLowerCase();
             const author = (l.usuario_email || '').toLowerCase();
+            const oficina = (l.oficina || '').toLowerCase();
+            const motivo = (l.motivo_entrada || '').toLowerCase();
             const atts = l.anexos && Array.isArray(l.anexos) ? l.anexos.map(a => (a.nome || '').toLowerCase()).join(' ') : '';
             return desc.includes(currentMaintLogSearchQuery) || 
                    date.includes(currentMaintLogSearchQuery) || 
                    author.includes(currentMaintLogSearchQuery) ||
+                   oficina.includes(currentMaintLogSearchQuery) ||
+                   motivo.includes(currentMaintLogSearchQuery) ||
                    atts.includes(currentMaintLogSearchQuery);
         });
     }
@@ -2717,8 +2761,8 @@ function renderMaintLogs() {
     const isAdmin = window.currentUserRole === 'admin';
     const currentUserEmail = window.currentUser?.email || '';
 
-    // Garante ordem: mais recente primeiro
-    const sortedLogs = [...filteredLogs].sort((a, b) => new Date(b.data) - new Date(a.data));
+    // Garante ordem: mais recente primeiro (com desempate por created_at/id)
+    const sortedLogs = sortMaintLogsDesc(filteredLogs);
 
     container.innerHTML = sortedLogs.map(log => {
         const isOwner = log.usuario_email && log.usuario_email.toLowerCase() === currentUserEmail.toLowerCase();
@@ -2772,7 +2816,16 @@ function renderMaintLogs() {
             `;
         }
 
-        const authorName = log.usuario_email ? log.usuario_email.split('@')[0] : 'Sistema';
+        const authorName = escapeMaintHtml(log.usuario_email ? log.usuario_email.split('@')[0] : 'Sistema');
+        const safeOficina = (log.oficina || '').trim();
+        const safeMotivo = (log.motivo_entrada || '').trim();
+        let metaChipsHtml = '';
+        if (safeOficina || safeMotivo) {
+            metaChipsHtml = `<div class="maint-timeline-meta-chips">
+                ${safeOficina ? `<span class="maint-meta-chip maint-meta-oficina" title="Oficina / Localização"><i data-lucide="map-pin" style="width: 11px; height: 11px; flex-shrink: 0;"></i> ${escapeMaintHtml(safeOficina)}</span>` : ''}
+                ${safeMotivo ? `<span class="maint-meta-chip maint-meta-motivo" title="Motivo da Entrada"><i data-lucide="alert-circle" style="width: 11px; height: 11px; flex-shrink: 0;"></i> ${escapeMaintHtml(safeMotivo)}</span>` : ''}
+            </div>`;
+        }
 
         return `
         <div class="maint-timeline-item">
@@ -2809,7 +2862,8 @@ function renderMaintLogs() {
                     </div>
                 </div>
                 <div class="maint-timeline-body">
-                    <p class="maint-timeline-text">${log.descricao}</p>
+                    ${metaChipsHtml}
+                    <p class="maint-timeline-text">${escapeMaintHtml(log.descricao)}</p>
                     ${attachmentsHtml}
                 </div>
                 <div class="maint-timeline-footer">
@@ -2833,8 +2887,8 @@ async function sendMaintLogNotification(logId, event) {
     const v = vehicles.find(item => item.id === vehicleId);
     const placa = v ? v.placa : '?';
 
-    const oficinaNome = document.getElementById('maintOficinaSelect').value || 'Não informado';
-    const motivo = document.getElementById('maintMotivo').value || 'Não informado';
+    const oficinaNome = (log.oficina || '').trim() || document.getElementById('maintOficinaSelect').value || 'Não informado';
+    const motivo = (log.motivo_entrada || '').trim() || document.getElementById('maintMotivo').value || 'Não informado';
 
     let statusMsgText = '';
     if (v) {
@@ -2931,23 +2985,68 @@ async function addMaintLog() {
         }
 
         const userEmail = window.currentUser?.email || '';
-        const { error } = await client
-            .from('veiculo_situacoes_log')
-            .insert([{ 
-                veiculo_id: vehicleId, 
-                data, 
-                descricao: desc, 
-                usuario_email: userEmail,
-                anexos: uploadedAnexos
-            }]);
+        const oficinaVal = (document.getElementById('maintOficinaSelect')?.value || '').trim();
+        const motivoVal = (document.getElementById('maintMotivo')?.value || '').trim();
 
-        if (error) throw error;
+        const baseLogRow = {
+            veiculo_id: vehicleId,
+            data,
+            descricao: desc,
+            usuario_email: userEmail,
+            anexos: uploadedAnexos
+        };
+
+        let usedFallbackNoMeta = false;
+        let insertRes = await client
+            .from('veiculo_situacoes_log')
+            .insert([{
+                ...baseLogRow,
+                oficina: oficinaVal || null,
+                motivo_entrada: motivoVal || null
+            }])
+            .select();
+
+        if (insertRes.error && isMissingMaintLogColError(insertRes.error)) {
+            usedFallbackNoMeta = true;
+            console.warn('Salvando log sem oficina/motivo_entrada (execute sql/56_veiculo_situacoes_log_oficina_motivo.sql):', insertRes.error.message);
+            insertRes = await client
+                .from('veiculo_situacoes_log')
+                .insert([baseLogRow])
+                .select();
+        }
+
+        if (insertRes.error) throw insertRes.error;
+        const insertedLog = Array.isArray(insertRes.data) && insertRes.data[0] ? insertRes.data[0] : null;
+
+        // Sincroniza Oficina e Motivo do cabeçalho do veículo automaticamente se informados/alterados
+        const vCurrent = vehicles.find(item => item.id === vehicleId);
+        const curOficina = (vCurrent?.manutencao_oficina_id || '').trim();
+        const curMotivo = (vCurrent?.manutencao_motivo || '').trim();
+        if (vCurrent && (oficinaVal !== curOficina || motivoVal !== curMotivo)) {
+            try {
+                const headerUpdate = {
+                    manutencao_oficina_id: oficinaVal || null,
+                    manutencao_motivo: motivoVal || null
+                };
+                const { error: headerErr } = await client
+                    .from('veiculos')
+                    .update(headerUpdate)
+                    .eq('id', vehicleId);
+                if (!headerErr) {
+                    updateVehicleInMemory(vehicleId, headerUpdate);
+                }
+            } catch (syncErr) {
+                console.warn('Aviso ao sincronizar cabeçalho do veículo:', syncErr);
+            }
+        }
 
         if (window.registrarLog) {
             const v = vehicles.find(item => item.id === vehicleId);
             const placa = v ? v.placa : vehicleId;
             const qtdAnexos = uploadedAnexos.length ? ` com ${uploadedAnexos.length} anexo(s)` : '';
-            window.registrarLog('frota', 'INCLUSÃO', `Adicionou registro no histórico de manutenção do veículo ${placa}${qtdAnexos}: "${desc}"`);
+            const metaInfo = [oficinaVal ? `Oficina: ${oficinaVal}` : '', motivoVal ? `Motivo: ${motivoVal}` : ''].filter(Boolean).join(' | ');
+            const metaSuffix = metaInfo ? ` [${metaInfo}]` : '';
+            window.registrarLog('frota', 'INCLUSÃO', `Adicionou registro no histórico de manutenção do veículo ${placa}${qtdAnexos}${metaSuffix}: "${desc}"`);
         }
 
         document.getElementById('newLogDesc').value = '';
@@ -2962,8 +3061,19 @@ async function addMaintLog() {
         const vMem = vehicles.find(item => item.id === vehicleId);
         if (vMem) {
             if (!vMem.veiculo_situacoes_log) vMem.veiculo_situacoes_log = [];
-            vMem.veiculo_situacoes_log.unshift({ id: Date.now().toString(), data, descricao: desc, anexos: uploadedAnexos });
+            vMem.veiculo_situacoes_log.unshift(insertedLog || {
+                id: Date.now().toString(),
+                data,
+                descricao: desc,
+                anexos: uploadedAnexos,
+                oficina: oficinaVal || null,
+                motivo_entrada: motivoVal || null,
+                created_at: new Date().toISOString()
+            });
             renderAll();
+        }
+        if (usedFallbackNoMeta) {
+            alert('Situação salva! Aviso: execute sql/56_veiculo_situacoes_log_oficina_motivo.sql no Supabase para gravar Oficina e Motivo em cada registro.');
         }
     } catch (err) {
         alert('Erro ao salvar log: ' + err.message);
@@ -3157,17 +3267,21 @@ async function editMaintLog(logId) {
     const modal = document.getElementById('editMaintLogModal');
     const idInput = document.getElementById('editMaintLogId');
     const dateInput = document.getElementById('editMaintLogDate');
+    const oficinaInput = document.getElementById('editMaintLogOficina');
+    const motivoInput = document.getElementById('editMaintLogMotivo');
     const descInput = document.getElementById('editMaintLogDesc');
 
     if (!modal || !descInput) {
         // Fallback caso o modal não esteja presente
         const novaDesc = prompt('Editar descrição:', log.descricao);
         if (!novaDesc || novaDesc === log.descricao) return;
-        return executeSaveMaintLog(logId, log.data, novaDesc, log.descricao);
+        return executeSaveMaintLog(logId, log.data, novaDesc, log.descricao, log.oficina || '', log.motivo_entrada || '');
     }
 
     idInput.value = logId;
     dateInput.value = log.data || '';
+    if (oficinaInput) oficinaInput.value = log.oficina || '';
+    if (motivoInput) motivoInput.value = log.motivo_entrada || '';
     descInput.value = log.descricao || '';
     descInput.style.height = 'auto';
 
@@ -3220,6 +3334,8 @@ function closeEditMaintLogModal() {
 async function saveEditMaintLog() {
     const logId = document.getElementById('editMaintLogId').value;
     const novaData = document.getElementById('editMaintLogDate').value;
+    const novaOficina = (document.getElementById('editMaintLogOficina')?.value || '').trim();
+    const novoMotivo = (document.getElementById('editMaintLogMotivo')?.value || '').trim();
     const novaDesc = document.getElementById('editMaintLogDesc').value.trim();
 
     if (!novaDesc) {
@@ -3229,13 +3345,13 @@ async function saveEditMaintLog() {
 
     const log = maintLogs.find(l => l.id === logId);
     const descAntiga = log ? log.descricao : '';
-    const saved = await executeSaveMaintLog(logId, novaData, novaDesc, descAntiga);
+    const saved = await executeSaveMaintLog(logId, novaData, novaDesc, descAntiga, novaOficina, novoMotivo);
     if (saved) {
         closeEditMaintLogModal();
     }
 }
 
-async function executeSaveMaintLog(logId, data, novaDesc, descAntiga) {
+async function executeSaveMaintLog(logId, data, novaDesc, descAntiga, novaOficina = null, novoMotivo = null) {
     const btnSave = document.getElementById('btnSaveEditMaintLog');
     const origBtnHtml = btnSave ? btnSave.innerHTML : '';
     if (btnSave) {
@@ -3296,13 +3412,28 @@ async function executeSaveMaintLog(logId, data, novaDesc, descAntiga) {
             finalAnexos = [...editMaintExistingAnexos, ...uploadedNewAnexos];
             payload.anexos = finalAnexos;
         }
+        const hasOficinaInput = Boolean(document.getElementById('editMaintLogOficina'));
+        const hasMotivoInput = Boolean(document.getElementById('editMaintLogMotivo'));
+        if (hasOficinaInput) payload.oficina = novaOficina || null;
+        if (hasMotivoInput) payload.motivo_entrada = novoMotivo || null;
 
-        const { error } = await client
+        let updateRes = await client
             .from('veiculo_situacoes_log')
             .update(payload)
             .eq('id', logId);
 
-        if (error) throw error;
+        if (updateRes.error && isMissingMaintLogColError(updateRes.error)) {
+            console.warn('Update fallback sem oficina/motivo_entrada:', updateRes.error.message);
+            const fallbackPayload = { descricao: novaDesc };
+            if (data) fallbackPayload.data = data;
+            if (hasModalAnexos && finalAnexos !== null) fallbackPayload.anexos = finalAnexos;
+            updateRes = await client
+                .from('veiculo_situacoes_log')
+                .update(fallbackPayload)
+                .eq('id', logId);
+        }
+
+        if (updateRes.error) throw updateRes.error;
 
         if (hasModalAnexos && editMaintRemovedAnexos.length > 0) {
             const pathsToRemove = editMaintRemovedAnexos.map(a => a.path).filter(Boolean);
@@ -3334,6 +3465,8 @@ async function executeSaveMaintLog(logId, data, novaDesc, descAntiga) {
                 vMem.veiculo_situacoes_log[logIdx].descricao = novaDesc;
                 if (data) vMem.veiculo_situacoes_log[logIdx].data = data;
                 if (finalAnexos !== null) vMem.veiculo_situacoes_log[logIdx].anexos = finalAnexos;
+                if (hasOficinaInput) vMem.veiculo_situacoes_log[logIdx].oficina = novaOficina || null;
+                if (hasMotivoInput) vMem.veiculo_situacoes_log[logIdx].motivo_entrada = novoMotivo || null;
             }
             renderAll();
         }
@@ -5444,6 +5577,7 @@ window.addEventListener('keydown', (e) => {
             { el: document.getElementById('workshopModal'), closeFn: () => typeof closeWorkshopModal === 'function' && closeWorkshopModal() },
             { el: document.getElementById('fuelTypeModal'), closeFn: () => typeof closeFuelTypeModal === 'function' && closeFuelTypeModal() },
             { el: document.getElementById('whatsappConfigModal'), closeFn: () => typeof closeWhatsAppConfig === 'function' && closeWhatsAppConfig() },
+            { el: document.getElementById('statusReportModal'), closeFn: () => typeof closeStatusReportModal === 'function' && closeStatusReportModal() },
             { el: document.getElementById('maintenanceModal'), closeFn: () => typeof closeMaintenanceModal === 'function' && closeMaintenanceModal() }
         ];
 
@@ -5781,6 +5915,329 @@ async function sendWhatsAppNotification(message) {
         }
     }
 }
+
+// ============================================================
+//  RELATÓRIO ORGANIZACIONAL DE STATUS DA FROTA (WHATSAPP / CÓPIA)
+// ============================================================
+let statusReportLatestLogsMap = {};
+const STATUS_REPORT_LAST_PHONE_KEY = 'frotalink_status_report_last_phone';
+
+function getStatusReportDatasets() {
+    const activeVehicles = [...(vehicles || [])]
+        .filter(v => v.status === 'ATIVO' || !v.status)
+        .sort((a, b) => (a.placa || '').localeCompare(b.placa || ''));
+
+    const maintVehicles = [];
+    const garageVehicles = [];
+    const availVehicles = [];
+
+    activeVehicles.forEach(v => {
+        let status = (v.status_alocacao || 'DISPONIVEL').toUpperCase().trim();
+        if (status === 'DISPONÍVEL') status = 'DISPONIVEL';
+        const hasDriver = !!v.motorista_alocado_id || !!v.motorista_alocado_2_id;
+        if (status === 'DISPONIVEL' && hasDriver) {
+            status = 'ALOCADO';
+        }
+
+        if (status === 'MANUTENCAO') {
+            maintVehicles.push(v);
+        } else if (status === 'GARAGEM') {
+            garageVehicles.push(v);
+        } else if (status === 'DISPONIVEL') {
+            availVehicles.push(v);
+        }
+    });
+
+    const occupiedDriverIds = activeVehicles
+        .flatMap(v => {
+            const ids = [];
+            if (v.motorista_alocado_id) ids.push(v.motorista_alocado_id);
+            if (v.motorista_alocado_2_id) ids.push(v.motorista_alocado_2_id);
+            return ids;
+        })
+        .filter(Boolean);
+
+    const unlinkedDrivers = [...(drivers || [])]
+        .filter(d => d.status === 'ATIVO' && !occupiedDriverIds.includes(d.id))
+        .sort((a, b) => (a.nome_completo || '').localeCompare(b.nome_completo || '', 'pt-BR'));
+
+    return { maintVehicles, garageVehicles, availVehicles, unlinkedDrivers };
+}
+
+function buildStatusReportText(opts = {}) {
+    const includeMotivo = opts.includeMotivo !== false;
+    const includeData = opts.includeData !== false;
+    const includeGaragem = !!opts.includeGaragem;
+
+    const { maintVehicles, garageVehicles, availVehicles, unlinkedDrivers } = getStatusReportDatasets();
+    const todayStr = new Date().toLocaleDateString('pt-BR');
+
+    const lines = [];
+    lines.push(`🚨 *STATUS DA FROTA — ${todayStr}* 🚨`);
+    lines.push('');
+    lines.push('Segue atualização dos veículos em manutenção, veículos disponíveis e condutores não alocados.');
+    lines.push('');
+    lines.push(`🔧 *VEÍCULOS EM MANUTENÇÃO (${maintVehicles.length})*`);
+    lines.push('');
+
+    if (maintVehicles.length === 0) {
+        lines.push('_Nenhum veículo em manutenção no momento._');
+        lines.push('');
+    } else {
+        maintVehicles.forEach((v, idx) => {
+            const latestLog = statusReportLatestLogsMap[v.id] ||
+                (Array.isArray(v.veiculo_situacoes_log) && v.veiculo_situacoes_log.length > 0
+                    ? sortMaintLogsDesc(v.veiculo_situacoes_log)[0]
+                    : null);
+
+            const placa = (v.placa || 'SEM PLACA').toUpperCase();
+            const modelo = (v.modelo || 'SEM MODELO').toUpperCase();
+
+            const oficina = ((latestLog?.oficina || '').trim()) || (v.fornecedores?.nome || v.manutencao_oficina_id || '').trim() || 'Não informada';
+            const motivo = ((latestLog?.motivo_entrada || '').trim()) || (v.manutencao_motivo || '').trim();
+
+            lines.push(`🔹 *${placa} | ${modelo}*`);
+            lines.push(`📍 _Oficina: ${oficina}_`);
+            if (includeMotivo && motivo) {
+                lines.push(`⚠️ _Motivo: ${motivo}_`);
+            }
+
+            if (latestLog && latestLog.descricao) {
+                if (includeData && latestLog.data) {
+                    lines.push(`🗓️ _Último registro (${formatDate(latestLog.data)}):_`);
+                }
+                const quotedDesc = String(latestLog.descricao)
+                    .trim()
+                    .split(/\r?\n/)
+                    .map(line => `> ${line}`)
+                    .join('\n');
+                lines.push(quotedDesc);
+            } else {
+                lines.push('> _Sem registro de atualização até o momento._');
+            }
+
+            if (idx < maintVehicles.length - 1) lines.push('');
+        });
+        lines.push('');
+    }
+
+    if (includeGaragem) {
+        lines.push(`🏠 *VEÍCULOS NA GARAGEM (${garageVehicles.length})*`);
+        if (garageVehicles.length === 0) {
+            lines.push('_Nenhum veículo na garagem._');
+        } else {
+            garageVehicles.forEach(v => {
+                const placa = (v.placa || 'SEM PLACA').toUpperCase();
+                const modelo = (v.modelo || 'SEM MODELO').toUpperCase();
+                lines.push(`• *${placa}* | ${modelo}`);
+            });
+        }
+        lines.push('');
+    }
+
+    lines.push(`✅ *VEÍCULOS DISPONÍVEIS (${availVehicles.length})*`);
+    if (availVehicles.length === 0) {
+        lines.push('_Nenhum veículo disponível no momento._');
+    } else {
+        availVehicles.forEach(v => {
+            const placa = (v.placa || 'SEM PLACA').toUpperCase();
+            const modelo = (v.modelo || 'SEM MODELO').toUpperCase();
+            lines.push(`• *${placa}* | ${modelo}`);
+        });
+    }
+    lines.push('');
+
+    lines.push(`👤 *CONDUTORES NÃO ALOCADOS / SEM VEÍCULO (${unlinkedDrivers.length})*`);
+    if (unlinkedDrivers.length === 0) {
+        lines.push('_Todos os condutores estão alocados._');
+    } else {
+        unlinkedDrivers.forEach(d => {
+            lines.push(`• ${String(d.nome_completo || '').trim().toUpperCase()}`);
+        });
+    }
+
+    return lines.join('\n');
+}
+
+function renderStatusReportBadges() {
+    const badgesEl = document.getElementById('srSummaryBadges');
+    if (!badgesEl) return;
+    const { maintVehicles, garageVehicles, availVehicles, unlinkedDrivers } = getStatusReportDatasets();
+
+    badgesEl.innerHTML = `
+        <span class="sr-badge" style="background: rgba(239, 68, 68, 0.12); color: #b91c1c; border: 1px solid rgba(239, 68, 68, 0.25);">
+            Manutenção: ${maintVehicles.length}
+        </span>
+        <span class="sr-badge" style="background: rgba(16, 185, 129, 0.12); color: #047857; border: 1px solid rgba(16, 185, 129, 0.25);">
+            Disponíveis: ${availVehicles.length}
+        </span>
+        <span class="sr-badge" style="background: rgba(99, 102, 241, 0.12); color: #4338ca; border: 1px solid rgba(99, 102, 241, 0.25);">
+            Condutores sem veículo: ${unlinkedDrivers.length}
+        </span>
+        <span class="sr-badge" style="background: rgba(245, 158, 11, 0.12); color: #b45309; border: 1px solid rgba(245, 158, 11, 0.25);">
+            Garagem: ${garageVehicles.length}
+        </span>
+    `;
+}
+
+function buildAndRenderStatusReport() {
+    const textarea = document.getElementById('statusReportTextarea');
+    if (!textarea) return;
+    const opts = {
+        includeMotivo: document.getElementById('srOptMotivo')?.checked !== false,
+        includeData: document.getElementById('srOptData')?.checked !== false,
+        includeGaragem: !!document.getElementById('srOptGaragem')?.checked
+    };
+    renderStatusReportBadges();
+    textarea.value = buildStatusReportText(opts);
+}
+
+window.regenerateStatusReportText = function() {
+    buildAndRenderStatusReport();
+};
+
+window.openStatusReportModal = async function() {
+    const modal = document.getElementById('statusReportModal');
+    const textarea = document.getElementById('statusReportTextarea');
+    const phoneInput = document.getElementById('srTargetPhone');
+    const contactSelect = document.getElementById('srSavedContactSelect');
+    if (!modal || !textarea) return;
+
+    if (phoneInput) {
+        try {
+            const savedPhone = localStorage.getItem(STATUS_REPORT_LAST_PHONE_KEY) || '';
+            phoneInput.value = savedPhone;
+        } catch {}
+    }
+
+    if (contactSelect) {
+        const dests = (whatsappDestinatarios || []).filter(d => d && d.numero);
+        if (dests.length > 0) {
+            contactSelect.innerHTML = `<option value="">Contatos salvos...</option>` +
+                dests.map(d => `<option value="${escapeMaintHtml(d.numero)}">${escapeMaintHtml(d.nome || d.numero)}</option>`).join('');
+            contactSelect.style.display = 'inline-block';
+        } else {
+            contactSelect.style.display = 'none';
+        }
+    }
+
+    statusReportLatestLogsMap = {};
+    renderStatusReportBadges();
+    textarea.value = 'Buscando últimos registros dos veículos em manutenção...';
+    modal.style.display = 'flex';
+    if (window.lucide) lucide.createIcons();
+
+    const { maintVehicles, garageVehicles } = getStatusReportDatasets();
+    const targetIds = [...maintVehicles, ...garageVehicles].map(v => v.id).filter(Boolean);
+
+    if (client && targetIds.length > 0) {
+        try {
+            let res = await client
+                .from('veiculo_situacoes_log')
+                .select('id, veiculo_id, data, descricao, oficina, motivo_entrada, created_at')
+                .in('veiculo_id', targetIds)
+                .order('data', { ascending: false })
+                .order('created_at', { ascending: false });
+
+            if (res.error && isMissingMaintLogColError(res.error)) {
+                res = await client
+                    .from('veiculo_situacoes_log')
+                    .select('id, veiculo_id, data, descricao')
+                    .in('veiculo_id', targetIds)
+                    .order('data', { ascending: false });
+            }
+
+            if (!res.error && Array.isArray(res.data)) {
+                const grouped = {};
+                res.data.forEach(row => {
+                    if (!grouped[row.veiculo_id]) grouped[row.veiculo_id] = [];
+                    grouped[row.veiculo_id].push(row);
+                });
+                Object.keys(grouped).forEach(vid => {
+                    statusReportLatestLogsMap[vid] = sortMaintLogsDesc(grouped[vid])[0];
+                });
+            }
+        } catch (err) {
+            console.warn('Erro ao buscar últimos logs para relatório de status:', err);
+        }
+    }
+
+    buildAndRenderStatusReport();
+    if (window.lucide) lucide.createIcons();
+};
+
+window.closeStatusReportModal = function() {
+    const modal = document.getElementById('statusReportModal');
+    if (modal) modal.style.display = 'none';
+};
+
+window.applyStatusReportSavedContact = function(phone) {
+    const phoneInput = document.getElementById('srTargetPhone');
+    if (phoneInput && phone) {
+        phoneInput.value = phone;
+    }
+};
+
+window.copyStatusReportText = async function() {
+    const textarea = document.getElementById('statusReportTextarea');
+    const btn = document.getElementById('btnCopyStatusReport');
+    if (!textarea) return;
+    const text = textarea.value || '';
+    if (!text.trim()) return;
+
+    let copied = false;
+    try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+            copied = true;
+        }
+    } catch {}
+
+    if (!copied) {
+        textarea.focus();
+        textarea.select();
+        try {
+            copied = document.execCommand('copy');
+        } catch {}
+    }
+
+    if (copied && btn) {
+        const origHtml = btn.innerHTML;
+        btn.innerHTML = '<i data-lucide="check" style="width: 15px; height: 15px;"></i> Copiado!';
+        if (window.lucide) lucide.createIcons();
+        setTimeout(() => {
+            btn.innerHTML = origHtml;
+            if (window.lucide) lucide.createIcons();
+        }, 2000);
+    } else {
+        alert('Selecione e copie o texto da caixa.');
+    }
+};
+
+window.sendStatusReportWhatsApp = function() {
+    const textarea = document.getElementById('statusReportTextarea');
+    const phoneInput = document.getElementById('srTargetPhone');
+    if (!textarea) return;
+    const text = (textarea.value || '').trim();
+    if (!text) return alert('O texto do relatório está vazio.');
+
+    const rawPhone = phoneInput ? phoneInput.value.trim() : '';
+    const digits = rawPhone.replace(/\D/g, '');
+    try {
+        localStorage.setItem(STATUS_REPORT_LAST_PHONE_KEY, rawPhone);
+    } catch {}
+
+    let waUrl = '';
+    if (digits) {
+        const fullPhone = (digits.length >= 10 && digits.length <= 11 && !digits.startsWith('55'))
+            ? `55${digits}`
+            : digits;
+        waUrl = `https://wa.me/${fullPhone}?text=${encodeURIComponent(text)}`;
+    } else {
+        waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    }
+    window.open(waUrl, '_blank');
+};
 
 // --- Workshop Quick Add ---
 window.openWorkshopModal = () => {
