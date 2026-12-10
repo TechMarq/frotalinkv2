@@ -243,6 +243,7 @@ const SYSTEM_DEFAULT_COL_DEFS = {
         { key: 'motorista_alocado', label: 'Alocação', visible: true },
         { key: 'proprietario', label: 'Proprietário', visible: true },
         { key: 'venc_seguro', label: 'Venc. Seguro', visible: true },
+        { key: 'tipo_seguro', label: 'Tipo de Seguro', visible: false },
         { key: 'seguradora', label: 'Seguradora', visible: false },
         { key: 'numero_apolice', label: 'Nº Apólice', visible: false },
         { key: 'valor_premio', label: 'Valor Prêmio', visible: false },
@@ -1103,6 +1104,7 @@ function openVehicleDetail(id) {
             </button>
         </div>
         <div class="detail-item full-width"><strong>Condutor Principal (Seguro)</strong>${v.motoristas?.nome_completo ? `<span style="color:#059669; font-weight:700;">${v.motoristas.nome_completo}</span>` : '-'}</div>
+        <div class="detail-item"><strong>Tipo de Seguro</strong>${renderTipoSeguroBadge(v.tipo_seguro)}</div>
         <div class="detail-item"><strong>Seguradora</strong>${v.seguradora || '-'}</div>
         <div class="detail-item"><strong>Contato do Seguro</strong>${(() => { const c = getSeguradoraContatoForVehicle(v.seguradora, v.contato_seguro); return c ? maskContato0800Dynamic(c) : '-'; })()}</div>
         <div class="detail-item"><strong>Vencimento Seguro</strong>${formatDate(v.vencimento_seguro)}</div>
@@ -1168,6 +1170,7 @@ window.openVehicleInsuranceModal = function(vehicleId) {
 
     const placa = v.placa || '-';
     const marcaModelo = `${v.marca || ''} ${v.modelo || ''}`.trim() || '-';
+    const tipoSeguro = v.tipo_seguro ? formatTipoSeguroLabel(v.tipo_seguro) : 'Não informado';
     const seguradora = v.seguradora || 'Não informada';
     const contatoRaw = getSeguradoraContatoForVehicle(v.seguradora, v.contato_seguro);
     const contato = contatoRaw ? maskContato0800Dynamic(contatoRaw) : 'Não informado';
@@ -1179,6 +1182,7 @@ window.openVehicleInsuranceModal = function(vehicleId) {
     const waText = 
 `🛡️ *INFORMAÇÕES DO SEGURO - NEW CARGO*
 🚗 *Veículo:* ${placa} · ${marcaModelo}
+📋 *Tipo de Seguro:* ${tipoSeguro}
 🏢 *Seguradora:* ${seguradora}
 📞 *Contato Seguro:* ${contato}
 📄 *Nº Apólice:* ${apolice}
@@ -1564,7 +1568,9 @@ function renderVehicles() {
                         const isMaint = currentVal === 'MANUTENCAO';
 
                         const logs = v.veiculo_situacoes_log || [];
-                        const sortedLogs = [...logs].sort((a, b) => new Date(b.data) - new Date(a.data)).slice(0, 2);
+                        const sortedAllLogs = sortMaintLogsDesc(logs);
+                        const sortedLogs = sortedAllLogs.slice(0, 2);
+                        const latestLog = sortedAllLogs[0] || null;
                         const situacaoHtml = sortedLogs.length > 0
                             ? sortedLogs.map(l => `• ${formatDate(l.data)}: ${l.descricao}`).join('<br>')
                             : '-';
@@ -1572,17 +1578,25 @@ function renderVehicles() {
                         const hasLogs = logs.length > 0;
                         const showInfo = isAdmin || isMaint || hasLogs;
                         const infoColor = isMaint ? '#f87171' : '#60a5fa'; // Red for maint, Blue for history
+                        const prazoTagHtml = latestLog?.prazo
+                            ? `<span style="cursor: pointer;" onclick="event.stopPropagation(); openMaintenanceModal('${v.id}')">${renderMaintPrazoTag(latestLog.prazo, false)}</span>`
+                            : '';
 
-                        const maintInfo = showInfo ? `
-                            <div class="maint-tooltip-trigger" style="font-size: 0.7rem; color: ${infoColor}; margin-top: 4px; display: flex; align-items: center; gap: 4px; cursor: pointer; position: relative;" onclick="event.stopPropagation(); openMaintenanceModal('${v.id}')">
-                                <i data-lucide="info" style="width: 12px; height: 12px;"></i>
-                                <span>${isMaint ? (v.fornecedores?.nome || v.manutencao_oficina_id || 'Oficina não inf.') : (hasLogs ? 'Ver Histórico' : 'Registrar Ocorrência')}</span>
-                                <div class="maint-tooltip">
-                                    ${isMaint ? `<strong>Oficina:</strong> ${v.fornecedores?.nome || v.manutencao_oficina_id || '-'}<br>
-                                    <strong>Motivo:</strong> ${v.manutencao_motivo || '-'}<br>` : ''}
-                                    <strong>Últimas Situações:</strong><br>
-                                    ${situacaoHtml}
-                                </div>
+                        const maintInfo = (showInfo || prazoTagHtml) ? `
+                            <div class="maint-aloc-subrow">
+                                ${showInfo ? `
+                                <div class="maint-tooltip-trigger" style="font-size: 0.7rem; color: ${infoColor}; display: flex; align-items: center; gap: 4px; cursor: pointer; position: relative;" onclick="event.stopPropagation(); openMaintenanceModal('${v.id}')">
+                                    <i data-lucide="info" style="width: 12px; height: 12px;"></i>
+                                    <span>${isMaint ? (v.fornecedores?.nome || v.manutencao_oficina_id || 'Oficina não inf.') : (hasLogs ? 'Ver Histórico' : 'Registrar Ocorrência')}</span>
+                                    <div class="maint-tooltip">
+                                        ${isMaint ? `<strong>Oficina:</strong> ${v.fornecedores?.nome || v.manutencao_oficina_id || '-'}<br>
+                                        <strong>Motivo:</strong> ${v.manutencao_motivo || '-'}<br>` : ''}
+                                        ${latestLog?.prazo ? `<strong>Prazo:</strong> ${formatDate(latestLog.prazo)}<br>` : ''}
+                                        <strong>Últimas Situações:</strong><br>
+                                        ${situacaoHtml}
+                                    </div>
+                                </div>` : ''}
+                                ${prazoTagHtml}
                             </div>
                         ` : '';
                         const hasEditPerm = canDo('frota_alocacoes', 'edit');
@@ -1606,7 +1620,9 @@ function renderVehicles() {
                         const sClass = getStatusClass(v.motorista_alocado_id || statusAloc);
 
                         const logs = v.veiculo_situacoes_log || [];
-                        const sortedLogs = [...logs].sort((a, b) => new Date(b.data) - new Date(a.data)).slice(0, 2);
+                        const sortedAllLogs = sortMaintLogsDesc(logs);
+                        const sortedLogs = sortedAllLogs.slice(0, 2);
+                        const latestLog = sortedAllLogs[0] || null;
                         const situacaoHtml = sortedLogs.length > 0
                             ? sortedLogs.map(l => `• ${formatDate(l.data)}: ${l.descricao}`).join('<br>')
                             : '-';
@@ -1614,17 +1630,25 @@ function renderVehicles() {
                         const hasLogs = logs.length > 0;
                         const showInfo = isMaint || hasLogs;
                         const infoColor = isMaint ? '#f87171' : '#60a5fa';
+                        const prazoTagHtml = latestLog?.prazo
+                            ? `<span style="cursor: pointer;" onclick="event.stopPropagation(); openMaintenanceModal('${v.id}')">${renderMaintPrazoTag(latestLog.prazo, false)}</span>`
+                            : '';
 
-                        const maintDetail = showInfo ? `
-                            <div class="maint-tooltip-trigger" style="font-size: 0.7rem; color: ${infoColor}; margin-top: 4px; display: flex; align-items: center; gap: 4px; cursor: pointer; position: relative;" onclick="event.stopPropagation(); openMaintenanceModal('${v.id}')">
-                                <i data-lucide="info" style="width: 12px; height: 12px;"></i>
-                                <span>${isMaint ? (v.fornecedores?.nome || v.manutencao_oficina_id || 'Oficina não inf.') : 'Histórico'}</span>
-                                <div class="maint-tooltip">
-                                    ${isMaint ? `<strong>Oficina:</strong> ${v.fornecedores?.nome || v.manutencao_oficina_id || '-'}<br>
-                                    <strong>Motivo:</strong> ${v.manutencao_motivo || '-'}<br>` : ''}
-                                    <strong>Situação:</strong><br>
-                                    ${situacaoHtml}
-                                </div>
+                        const maintDetail = (showInfo || prazoTagHtml) ? `
+                            <div class="maint-aloc-subrow">
+                                ${showInfo ? `
+                                <div class="maint-tooltip-trigger" style="font-size: 0.7rem; color: ${infoColor}; display: flex; align-items: center; gap: 4px; cursor: pointer; position: relative;" onclick="event.stopPropagation(); openMaintenanceModal('${v.id}')">
+                                    <i data-lucide="info" style="width: 12px; height: 12px;"></i>
+                                    <span>${isMaint ? (v.fornecedores?.nome || v.manutencao_oficina_id || 'Oficina não inf.') : 'Histórico'}</span>
+                                    <div class="maint-tooltip">
+                                        ${isMaint ? `<strong>Oficina:</strong> ${v.fornecedores?.nome || v.manutencao_oficina_id || '-'}<br>
+                                        <strong>Motivo:</strong> ${v.manutencao_motivo || '-'}<br>` : ''}
+                                        ${latestLog?.prazo ? `<strong>Prazo:</strong> ${formatDate(latestLog.prazo)}<br>` : ''}
+                                        <strong>Situação:</strong><br>
+                                        ${situacaoHtml}
+                                    </div>
+                                </div>` : ''}
+                                ${prazoTagHtml}
                             </div>
                         ` : '';
 
@@ -1754,6 +1778,10 @@ function renderVehicles() {
 
                 const logs = v.veiculo_situacoes_log || [];
                 const hasLogs = logs.length > 0;
+                const latestLogMob = getLatestMaintLogForVehicle(v);
+                const prazoTagMob = latestLogMob?.prazo
+                    ? `<div style="margin-top: 4px; cursor: pointer;" onclick="event.stopPropagation(); openMaintenanceModal('${v.id}')">${renderMaintPrazoTag(latestLogMob.prazo, true)}</div>`
+                    : '';
 
                 // WhatsApp links
                 let waBtn = '';
@@ -1820,6 +1848,7 @@ function renderVehicles() {
                                         <span class="mob-sub-detail" style="font-weight: 600;">${hasLogs ? 'Ver Histórico' : 'Registrar Ocorrência'}</span>
                                     </div>
                                 `}
+                                ${prazoTagMob}
                             </div>
                             <div style="display: flex; align-items: center; gap: 0.45rem;">
                                 <button type="button" onclick="event.stopPropagation(); openVehicleInsuranceModal('${v.id}')"
@@ -2248,6 +2277,10 @@ function openMaintenanceModal(vehicleId, intendedStatus = null) {
     // Reset novo log e anexos
     document.getElementById('newLogDate').value = new Date().toISOString().split('T')[0];
     document.getElementById('newLogDesc').value = '';
+    const newLogPrazoEl = document.getElementById('newLogPrazo');
+    const newLogSemPrazoEl = document.getElementById('newLogSemPrazo');
+    if (newLogPrazoEl) newLogPrazoEl.value = '';
+    if (newLogSemPrazoEl) newLogSemPrazoEl.checked = true;
     selectedMaintFiles = [];
     renderSelectedMaintFiles();
 
@@ -2655,8 +2688,112 @@ function isMissingMaintLogColError(err) {
     const msg = String(err?.message || err?.details || err?.hint || '').toLowerCase();
     const code = String(err?.code || '').toUpperCase();
     return code === '42703' || code === 'PGRST204' ||
-        msg.includes('oficina') || msg.includes('motivo_entrada') || msg.includes('created_at') ||
+        msg.includes('oficina') || msg.includes('motivo_entrada') || msg.includes('prazo') ||
+        msg.includes('tipo_seguro') || msg.includes('created_at') ||
         (msg.includes('column') && msg.includes('does not exist'));
+}
+
+function parseLocalIsoDate(dateStr) {
+    if (!dateStr) return null;
+    const match = String(dateStr).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!match) return null;
+    const year = parseInt(match[1], 10);
+    const month = parseInt(match[2], 10) - 1;
+    const day = parseInt(match[3], 10);
+    const d = new Date(year, month, day);
+    return isNaN(d.getTime()) ? null : d;
+}
+
+function getMaintPrazoInfo(prazoStr) {
+    const prazoDate = parseLocalIsoDate(prazoStr);
+    if (!prazoDate) return null;
+    const now = new Date();
+    const todayLocal = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const diffDays = Math.round((prazoDate.getTime() - todayLocal.getTime()) / 86400000);
+    const dateLabel = formatDate(prazoStr);
+
+    if (diffDays < 0) {
+        const daysPast = Math.abs(diffDays);
+        return {
+            status: 'expired',
+            diffDays,
+            className: 'maint-prazo-expired',
+            icon: 'alert-triangle',
+            label: `Vencido há ${daysPast}d · ${dateLabel}`,
+            shortLabel: `Vencido · ${dateLabel}`,
+            title: `Prazo vencido há ${daysPast} ${daysPast === 1 ? 'dia' : 'dias'} (${dateLabel})`
+        };
+    }
+    if (diffDays === 0) {
+        return {
+            status: 'today',
+            diffDays: 0,
+            className: 'maint-prazo-today',
+            icon: 'clock',
+            label: `Vence hoje · ${dateLabel}`,
+            shortLabel: `Hoje · ${dateLabel}`,
+            title: `Prazo vence hoje (${dateLabel})`
+        };
+    }
+    return {
+        status: 'ok',
+        diffDays,
+        className: 'maint-prazo-ok',
+        icon: 'calendar-clock',
+        label: `Prazo: ${dateLabel}`,
+        shortLabel: `Prazo: ${dateLabel}`,
+        title: `No prazo — ${diffDays === 1 ? 'falta 1 dia' : `faltam ${diffDays} dias`} (${dateLabel})`
+    };
+}
+
+function renderMaintPrazoTag(prazoStr, compact = false) {
+    const info = getMaintPrazoInfo(prazoStr);
+    if (!info) return '';
+    return `<span class="maint-prazo-tag ${info.className}" title="${escapeMaintHtml(info.title)}"><i data-lucide="${info.icon}" style="width: 11px; height: 11px; flex-shrink: 0;"></i> ${compact ? info.shortLabel : info.label}</span>`;
+}
+
+function getLatestMaintLogForVehicle(vehicle) {
+    const logs = vehicle?.veiculo_situacoes_log;
+    if (!Array.isArray(logs) || logs.length === 0) return null;
+    return sortMaintLogsDesc(logs)[0] || null;
+}
+
+window.handleMaintPrazoToggle = function(prefix) {
+    const isEdit = prefix === 'edit';
+    const chk = document.getElementById(isEdit ? 'editMaintLogSemPrazo' : 'newLogSemPrazo');
+    const dateInp = document.getElementById(isEdit ? 'editMaintLogPrazo' : 'newLogPrazo');
+    if (chk && chk.checked && dateInp) {
+        dateInp.value = '';
+    }
+};
+
+window.handleMaintPrazoDateInput = function(prefix) {
+    const isEdit = prefix === 'edit';
+    const chk = document.getElementById(isEdit ? 'editMaintLogSemPrazo' : 'newLogSemPrazo');
+    const dateInp = document.getElementById(isEdit ? 'editMaintLogPrazo' : 'newLogPrazo');
+    if (chk && dateInp) {
+        chk.checked = !dateInp.value;
+    }
+};
+
+function formatTipoSeguroLabel(val) {
+    const up = String(val || '').trim().toUpperCase();
+    if (!up) return '-';
+    if (up === 'SEGURO COMPLETO') return 'Seguro Completo';
+    if (up === 'TERCEIROS (RCFV)' || up === 'TERCEIROS' || up === 'RCFV') return 'Terceiros (RCFV)';
+    return String(val).trim();
+}
+
+function renderTipoSeguroBadge(val) {
+    const up = String(val || '').trim().toUpperCase();
+    if (!up) return '-';
+    if (up === 'SEGURO COMPLETO') {
+        return '<span style="display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:6px; font-size:0.74rem; font-weight:700; background:rgba(16,185,129,0.12); color:#15803d; border:1px solid rgba(16,185,129,0.28);">Seguro Completo</span>';
+    }
+    if (up === 'TERCEIROS (RCFV)' || up === 'TERCEIROS' || up === 'RCFV') {
+        return '<span style="display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:6px; font-size:0.74rem; font-weight:700; background:rgba(59,130,246,0.12); color:#1d4ed8; border:1px solid rgba(59,130,246,0.28);">Terceiros (RCFV)</span>';
+    }
+    return escapeMaintHtml(String(val).trim());
 }
 
 function sortMaintLogsDesc(list) {
@@ -2678,14 +2815,14 @@ async function fetchMaintLogs(vehicleId) {
     try {
         let res = await client
             .from('veiculo_situacoes_log')
-            .select('id, data, descricao, usuario_email, anexos, oficina, motivo_entrada, created_at')
+            .select('id, data, descricao, usuario_email, anexos, oficina, motivo_entrada, prazo, created_at')
             .eq('veiculo_id', vehicleId)
             .order('data', { ascending: false })
             .order('created_at', { ascending: false })
             .limit(50);
 
         if (res.error && isMissingMaintLogColError(res.error)) {
-            console.warn('Colunas oficina/motivo_entrada/created_at ainda não disponíveis no schema. Usando consulta base:', res.error.message);
+            console.warn('Colunas oficina/motivo_entrada/prazo/created_at ainda não disponíveis no schema. Usando consulta base:', res.error.message);
             res = await client
                 .from('veiculo_situacoes_log')
                 .select('id, data, descricao, usuario_email, anexos')
@@ -2734,12 +2871,15 @@ function renderMaintLogs() {
             const author = (l.usuario_email || '').toLowerCase();
             const oficina = (l.oficina || '').toLowerCase();
             const motivo = (l.motivo_entrada || '').toLowerCase();
+            const prazoInfo = getMaintPrazoInfo(l.prazo);
+            const prazoSearch = prazoInfo ? `${formatDate(l.prazo)} ${prazoInfo.label}`.toLowerCase() : '';
             const atts = l.anexos && Array.isArray(l.anexos) ? l.anexos.map(a => (a.nome || '').toLowerCase()).join(' ') : '';
             return desc.includes(currentMaintLogSearchQuery) || 
                    date.includes(currentMaintLogSearchQuery) || 
                    author.includes(currentMaintLogSearchQuery) ||
                    oficina.includes(currentMaintLogSearchQuery) ||
                    motivo.includes(currentMaintLogSearchQuery) ||
+                   prazoSearch.includes(currentMaintLogSearchQuery) ||
                    atts.includes(currentMaintLogSearchQuery);
         });
     }
@@ -2819,11 +2959,13 @@ function renderMaintLogs() {
         const authorName = escapeMaintHtml(log.usuario_email ? log.usuario_email.split('@')[0] : 'Sistema');
         const safeOficina = (log.oficina || '').trim();
         const safeMotivo = (log.motivo_entrada || '').trim();
+        const prazoChipHtml = log.prazo ? renderMaintPrazoTag(log.prazo, false) : '';
         let metaChipsHtml = '';
-        if (safeOficina || safeMotivo) {
+        if (safeOficina || safeMotivo || prazoChipHtml) {
             metaChipsHtml = `<div class="maint-timeline-meta-chips">
                 ${safeOficina ? `<span class="maint-meta-chip maint-meta-oficina" title="Oficina / Localização"><i data-lucide="map-pin" style="width: 11px; height: 11px; flex-shrink: 0;"></i> ${escapeMaintHtml(safeOficina)}</span>` : ''}
                 ${safeMotivo ? `<span class="maint-meta-chip maint-meta-motivo" title="Motivo da Entrada"><i data-lucide="alert-circle" style="width: 11px; height: 11px; flex-shrink: 0;"></i> ${escapeMaintHtml(safeMotivo)}</span>` : ''}
+                ${prazoChipHtml}
             </div>`;
         }
 
@@ -2987,6 +3129,8 @@ async function addMaintLog() {
         const userEmail = window.currentUser?.email || '';
         const oficinaVal = (document.getElementById('maintOficinaSelect')?.value || '').trim();
         const motivoVal = (document.getElementById('maintMotivo')?.value || '').trim();
+        const newSemPrazo = document.getElementById('newLogSemPrazo')?.checked;
+        const prazoVal = newSemPrazo ? null : ((document.getElementById('newLogPrazo')?.value || '').trim() || null);
 
         const baseLogRow = {
             veiculo_id: vehicleId,
@@ -3002,13 +3146,14 @@ async function addMaintLog() {
             .insert([{
                 ...baseLogRow,
                 oficina: oficinaVal || null,
-                motivo_entrada: motivoVal || null
+                motivo_entrada: motivoVal || null,
+                prazo: prazoVal
             }])
             .select();
 
         if (insertRes.error && isMissingMaintLogColError(insertRes.error)) {
             usedFallbackNoMeta = true;
-            console.warn('Salvando log sem oficina/motivo_entrada (execute sql/56_veiculo_situacoes_log_oficina_motivo.sql):', insertRes.error.message);
+            console.warn('Salvando log sem oficina/motivo_entrada/prazo (execute sql/58_frota_prazo_e_tipo_seguro.sql):', insertRes.error.message);
             insertRes = await client
                 .from('veiculo_situacoes_log')
                 .insert([baseLogRow])
@@ -3052,6 +3197,10 @@ async function addMaintLog() {
         document.getElementById('newLogDesc').value = '';
         const newLogDescEl = document.getElementById('newLogDesc');
         if (newLogDescEl) newLogDescEl.style.height = 'auto';
+        const newLogPrazoEl = document.getElementById('newLogPrazo');
+        const newLogSemPrazoEl = document.getElementById('newLogSemPrazo');
+        if (newLogPrazoEl) newLogPrazoEl.value = '';
+        if (newLogSemPrazoEl) newLogSemPrazoEl.checked = true;
 
         selectedMaintFiles = [];
         renderSelectedMaintFiles();
@@ -3068,12 +3217,13 @@ async function addMaintLog() {
                 anexos: uploadedAnexos,
                 oficina: oficinaVal || null,
                 motivo_entrada: motivoVal || null,
+                prazo: prazoVal,
                 created_at: new Date().toISOString()
             });
             renderAll();
         }
         if (usedFallbackNoMeta) {
-            alert('Situação salva! Aviso: execute sql/56_veiculo_situacoes_log_oficina_motivo.sql no Supabase para gravar Oficina e Motivo em cada registro.');
+            alert('Situação salva! Aviso: execute sql/56_veiculo_situacoes_log_oficina_motivo.sql e sql/58_frota_prazo_e_tipo_seguro.sql no Supabase para gravar Oficina, Motivo e Prazo em cada registro.');
         }
     } catch (err) {
         alert('Erro ao salvar log: ' + err.message);
@@ -3280,6 +3430,10 @@ async function editMaintLog(logId) {
 
     idInput.value = logId;
     dateInput.value = log.data || '';
+    const editPrazoInput = document.getElementById('editMaintLogPrazo');
+    const editSemPrazoChk = document.getElementById('editMaintLogSemPrazo');
+    if (editPrazoInput) editPrazoInput.value = log.prazo || '';
+    if (editSemPrazoChk) editSemPrazoChk.checked = !log.prazo;
     if (oficinaInput) oficinaInput.value = log.oficina || '';
     if (motivoInput) motivoInput.value = log.motivo_entrada || '';
     descInput.value = log.descricao || '';
@@ -3334,6 +3488,8 @@ function closeEditMaintLogModal() {
 async function saveEditMaintLog() {
     const logId = document.getElementById('editMaintLogId').value;
     const novaData = document.getElementById('editMaintLogDate').value;
+    const semPrazo = document.getElementById('editMaintLogSemPrazo')?.checked;
+    const novoPrazo = semPrazo ? null : ((document.getElementById('editMaintLogPrazo')?.value || '').trim() || null);
     const novaOficina = (document.getElementById('editMaintLogOficina')?.value || '').trim();
     const novoMotivo = (document.getElementById('editMaintLogMotivo')?.value || '').trim();
     const novaDesc = document.getElementById('editMaintLogDesc').value.trim();
@@ -3345,13 +3501,13 @@ async function saveEditMaintLog() {
 
     const log = maintLogs.find(l => l.id === logId);
     const descAntiga = log ? log.descricao : '';
-    const saved = await executeSaveMaintLog(logId, novaData, novaDesc, descAntiga, novaOficina, novoMotivo);
+    const saved = await executeSaveMaintLog(logId, novaData, novaDesc, descAntiga, novaOficina, novoMotivo, novoPrazo);
     if (saved) {
         closeEditMaintLogModal();
     }
 }
 
-async function executeSaveMaintLog(logId, data, novaDesc, descAntiga, novaOficina = null, novoMotivo = null) {
+async function executeSaveMaintLog(logId, data, novaDesc, descAntiga, novaOficina = null, novoMotivo = null, novoPrazo = null) {
     const btnSave = document.getElementById('btnSaveEditMaintLog');
     const origBtnHtml = btnSave ? btnSave.innerHTML : '';
     if (btnSave) {
@@ -3414,8 +3570,10 @@ async function executeSaveMaintLog(logId, data, novaDesc, descAntiga, novaOficin
         }
         const hasOficinaInput = Boolean(document.getElementById('editMaintLogOficina'));
         const hasMotivoInput = Boolean(document.getElementById('editMaintLogMotivo'));
+        const hasPrazoInput = Boolean(document.getElementById('editMaintLogPrazo'));
         if (hasOficinaInput) payload.oficina = novaOficina || null;
         if (hasMotivoInput) payload.motivo_entrada = novoMotivo || null;
+        if (hasPrazoInput) payload.prazo = novoPrazo || null;
 
         let updateRes = await client
             .from('veiculo_situacoes_log')
@@ -3423,7 +3581,7 @@ async function executeSaveMaintLog(logId, data, novaDesc, descAntiga, novaOficin
             .eq('id', logId);
 
         if (updateRes.error && isMissingMaintLogColError(updateRes.error)) {
-            console.warn('Update fallback sem oficina/motivo_entrada:', updateRes.error.message);
+            console.warn('Update fallback sem oficina/motivo_entrada/prazo:', updateRes.error.message);
             const fallbackPayload = { descricao: novaDesc };
             if (data) fallbackPayload.data = data;
             if (hasModalAnexos && finalAnexos !== null) fallbackPayload.anexos = finalAnexos;
@@ -3467,6 +3625,7 @@ async function executeSaveMaintLog(logId, data, novaDesc, descAntiga, novaOficin
                 if (finalAnexos !== null) vMem.veiculo_situacoes_log[logIdx].anexos = finalAnexos;
                 if (hasOficinaInput) vMem.veiculo_situacoes_log[logIdx].oficina = novaOficina || null;
                 if (hasMotivoInput) vMem.veiculo_situacoes_log[logIdx].motivo_entrada = novoMotivo || null;
+                if (hasPrazoInput) vMem.veiculo_situacoes_log[logIdx].prazo = novoPrazo || null;
             }
             renderAll();
         }
@@ -3619,6 +3778,7 @@ function renderFullVehicles() {
             v.motorista_alocado?.nome_completo,
             v.motorista_alocado_2?.nome_completo,
             v.status_alocacao,
+            v.tipo_seguro,
             v.seguradora,
             v.numero_apolice,
             v.corretor_seguro
@@ -3715,6 +3875,7 @@ function renderFullVehicles() {
                     }
                     return `<td class="col-venc_seguro">${dateFormatted}</td>`;
                 }
+                case 'tipo_seguro': return `<td class="col-tipo_seguro">${renderTipoSeguroBadge(v.tipo_seguro)}</td>`;
                 case 'seguradora': return `<td class="col-seguradora">${v.seguradora || '-'}</td>`;
                 case 'numero_apolice': return `<td class="col-numero_apolice">${v.numero_apolice || '-'}</td>`;
                 case 'valor_premio': return `<td class="col-valor_premio">${v.valor_premio ? 'R$ ' + Number(v.valor_premio).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '-'}</td>`;
@@ -4075,7 +4236,7 @@ async function fetchVehicles() {
             tipo_combustivel, cor, ano_fabricacao, ano_modelo, renavam,
             chassi, numero_motor, codigo_fipe, valor_fipe_mes,
             nome_documento, drive_folder_url, canvas_url, cpf_cnpj, data_aquisicao_nf, data_saida_nf, fornecedor_aquisicao,
-            vencimento_seguro, seguradora, numero_apolice, corretor_seguro,
+            vencimento_seguro, tipo_seguro, seguradora, numero_apolice, corretor_seguro,
             valor_premio, valor_franquia, parcelas_pagamento, forma_pagamento, forma_pagamento_seguro,
             proponente_seguro, proponente_seguro_cnpj, contato_seguro, endosso_proposta, ci_seguro,
             condutor_principal_id, motorista_alocado_id, motorista_alocado_2_id, status_alocacao,
@@ -4084,7 +4245,7 @@ async function fetchVehicles() {
             motoristas:condutor_principal_id(nome_completo, contato_whatsapp),
             motorista_alocado:motorista_alocado_id(nome_completo, contato_whatsapp),
             motorista_alocado_2:motorista_alocado_2_id(nome_completo, contato_whatsapp),
-            veiculo_situacoes_log(id, data, descricao)
+            veiculo_situacoes_log(id, data, descricao, prazo, created_at)
         `;
 
         const VEICULOS_FIELDS_FALLBACK = `
@@ -4290,6 +4451,7 @@ function getFilteredVehicles() {
             v.motorista_alocado?.nome_completo,
             v.motorista_alocado_2?.nome_completo,
             v.status_alocacao,
+            v.tipo_seguro,
             v.seguradora,
             v.numero_apolice,
             v.corretor_seguro
@@ -4542,6 +4704,7 @@ function exportFleetToExcelFiltered() {
             case 'marca_modelo': return `${v.marca || ''} ${v.modelo || ''}`.trim() || '-';
             case 'proprietario': return v.proprietario || '-';
             case 'venc_seguro': return formatDate(v.vencimento_seguro);
+            case 'tipo_seguro': return formatTipoSeguroLabel(v.tipo_seguro);
             case 'seguradora': return v.seguradora || '-';
             case 'numero_apolice': return v.numero_apolice || '-';
             case 'valor_premio': return v.valor_premio ? Number(v.valor_premio) : '-';
@@ -4629,6 +4792,7 @@ function exportFleetToExcelFull() {
         'Ano Modelo': v.ano_modelo,
         'Cor': v.cor,
         'Tipo Combustível': v.tipo_combustivel,
+        'Tipo de Seguro': formatTipoSeguroLabel(v.tipo_seguro),
         'Seguradora': v.seguradora,
         'Venc. Seguro': formatDate(v.vencimento_seguro),
         'Proponente': v.proponente_seguro,
@@ -4729,6 +4893,7 @@ function exportFleetToPDF() {
                     if (alertInfo) return `${dateStr} (${alertInfo.shortLabel})`;
                     return dateStr;
                 }
+                case 'tipo_seguro': return formatTipoSeguroLabel(v.tipo_seguro);
                 case 'seguradora': return v.seguradora || '-';
                 case 'numero_apolice': return v.numero_apolice || '-';
                 case 'valor_premio': return v.valor_premio ? 'R$ ' + Number(v.valor_premio).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '-';
@@ -5011,6 +5176,7 @@ async function handleAddVehicle(e) {
         proprietario: getVal('addProprietario'),
         classificacao: getVal('addClassificacao'),
         tipo_combustivel: (selectedFuelTypes && selectedFuelTypes.length > 0) ? selectedFuelTypes.join(', ') : (getVal('addTipoCombustivel') || 'DIESEL S-10'),
+        tipo_seguro: getVal('addTipoSeguro'),
         seguradora: getVal('addSeguradora'),
         vencimento_seguro: getVal('addVencimentoSeguro'),
         proponente_seguro: getVal('addProponenteSeguro'),
@@ -5062,6 +5228,7 @@ async function handleAddVehicle(e) {
     try {
         const id = document.getElementById('addVehicleId').value;
         let result;
+        let usedFallbackNoTipoSeguro = false;
 
         if (id) {
             // Update
@@ -5069,6 +5236,16 @@ async function handleAddVehicle(e) {
         } else {
             // Insert
             result = await client.from('veiculos').insert([vehicleData]);
+        }
+
+        if (result.error && isMissingMaintLogColError(result.error)) {
+            usedFallbackNoTipoSeguro = true;
+            console.warn('Coluna tipo_seguro ainda não disponível no schema. Salvando sem tipo_seguro (execute sql/58_frota_prazo_e_tipo_seguro.sql):', result.error.message);
+            const fallbackVehicleData = { ...vehicleData };
+            delete fallbackVehicleData.tipo_seguro;
+            result = id
+                ? await client.from('veiculos').update(fallbackVehicleData).eq('id', id)
+                : await client.from('veiculos').insert([fallbackVehicleData]);
         }
 
         if (result.error) throw result.error;
@@ -5083,7 +5260,11 @@ async function handleAddVehicle(e) {
 
         closeAddModal();
         fetchVehicles();
-        alert(id ? 'Veículo atualizado!' : 'Veículo cadastrado!');
+        if (usedFallbackNoTipoSeguro) {
+            alert((id ? 'Veículo atualizado!' : 'Veículo cadastrado!') + '\n\nAviso: execute sql/58_frota_prazo_e_tipo_seguro.sql no Supabase para gravar o campo Tipo de Seguro.');
+        } else {
+            alert(id ? 'Veículo atualizado!' : 'Veículo cadastrado!');
+        }
     } catch (err) {
         console.error('Falha na operação:', err);
         alert('Erro ao cadastrar veículo: ' + (err.message || 'Verifique o console (F12) para detalhes.'));
@@ -5261,6 +5442,8 @@ function editVehicle(id) {
     renderFuelTypeBadges(currentFuels);
 
     // Seguradora e Contato Dinâmicos (sempre prioriza o contato atualizado do cadastro da seguradora)
+    const tipoSeguroEl = document.getElementById('addTipoSeguro');
+    if (tipoSeguroEl) tipoSeguroEl.value = v.tipo_seguro || '';
     updateSeguradoraDropdown(v.seguradora || '');
     const contatoInput = document.getElementById('addContatoSeguro');
     if (contatoInput) {
@@ -5514,6 +5697,8 @@ function openAddModal() {
     const parcelaEl = document.getElementById('addValorParcelaSeguro');
     if (parcelaEl) parcelaEl.value = '';
     updateMarcaDropdown('');
+    const tipoSeguroEl = document.getElementById('addTipoSeguro');
+    if (tipoSeguroEl) tipoSeguroEl.value = '';
     updateSeguradoraDropdown('');
     if (document.getElementById('addContatoSeguro')) {
         document.getElementById('addContatoSeguro').value = '';
@@ -5967,6 +6152,7 @@ function getStatusReportDatasets() {
 function buildStatusReportText(opts = {}) {
     const includeMotivo = opts.includeMotivo !== false;
     const includeData = opts.includeData !== false;
+    const includePrazo = opts.includePrazo !== false;
     const includeGaragem = !!opts.includeGaragem;
 
     const { maintVehicles, garageVehicles, availVehicles, unlinkedDrivers } = getStatusReportDatasets();
@@ -6000,6 +6186,19 @@ function buildStatusReportText(opts = {}) {
             lines.push(`📍 _Oficina: ${oficina}_`);
             if (includeMotivo && motivo) {
                 lines.push(`⚠️ _Motivo: ${motivo}_`);
+            }
+            if (includePrazo && latestLog?.prazo) {
+                const prazoInfo = getMaintPrazoInfo(latestLog.prazo);
+                if (prazoInfo) {
+                    const prazoData = formatDate(latestLog.prazo);
+                    if (prazoInfo.status === 'expired') {
+                        lines.push(`🚨 _Prazo: ${prazoData} (VENCIDO há ${Math.abs(prazoInfo.diffDays)}d)_`);
+                    } else if (prazoInfo.status === 'today') {
+                        lines.push(`⏰ _Prazo: ${prazoData} (VENCE HOJE)_`);
+                    } else {
+                        lines.push(`⏳ _Prazo: ${prazoData}_`);
+                    }
+                }
             }
 
             if (latestLog && latestLog.descricao) {
@@ -6086,6 +6285,7 @@ function buildAndRenderStatusReport() {
     const opts = {
         includeMotivo: document.getElementById('srOptMotivo')?.checked !== false,
         includeData: document.getElementById('srOptData')?.checked !== false,
+        includePrazo: document.getElementById('srOptPrazo')?.checked !== false,
         includeGaragem: !!document.getElementById('srOptGaragem')?.checked
     };
     renderStatusReportBadges();
@@ -6134,7 +6334,7 @@ window.openStatusReportModal = async function() {
         try {
             let res = await client
                 .from('veiculo_situacoes_log')
-                .select('id, veiculo_id, data, descricao, oficina, motivo_entrada, created_at')
+                .select('id, veiculo_id, data, descricao, oficina, motivo_entrada, prazo, created_at')
                 .in('veiculo_id', targetIds)
                 .order('data', { ascending: false })
                 .order('created_at', { ascending: false });

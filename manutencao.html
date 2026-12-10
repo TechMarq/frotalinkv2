@@ -2423,6 +2423,302 @@
             background: rgba(45, 158, 107, 0.1) !important;
             color: #1a7a50 !important;
         }
+        /* Seleção em lote para O.S. na aba Registros de Manutenção */
+        .maint-os-chk {
+            width: 17px;
+            height: 17px;
+            accent-color: #2d9e6b;
+            color-scheme: light;
+            cursor: pointer;
+            border-radius: 5px;
+            vertical-align: middle;
+        }
+        .maint-os-selection-bar {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            padding: 0.7rem 1rem;
+            margin-bottom: 0.85rem;
+            background: rgba(236, 253, 245, 0.94);
+            border: 1.5px solid rgba(45, 158, 107, 0.35);
+            border-radius: 14px;
+            box-shadow: 0 6px 20px rgba(45, 158, 107, 0.12);
+        }
+        .maint-os-sel-info {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.55rem;
+            color: #1a2e25;
+            font-size: 0.82rem;
+            font-weight: 700;
+        }
+        .maint-os-sel-count {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 24px;
+            height: 24px;
+            padding: 0 7px;
+            border-radius: 999px;
+            background: #2d9e6b;
+            color: #ffffff;
+            font-size: 0.76rem;
+            font-weight: 900;
+        }
+        .maint-os-sel-placa {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 0.22rem 0.65rem;
+            border-radius: 8px;
+            background: rgba(45, 158, 107, 0.14);
+            border: 1px solid rgba(45, 158, 107, 0.32);
+            color: #1a7a50;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.78rem;
+            font-weight: 800;
+        }
+        .maint-os-sel-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        /* Autocomplete Aprimorado nos Modais de Planos e O.S. */
+        #modalOS .autocomplete-wrapper,
+        #modalPlano .autocomplete-wrapper {
+            position: relative;
+        }
+        #modalOS .autocomplete-results,
+        #modalPlano .autocomplete-results {
+            position: absolute;
+            top: calc(100% + 4px);
+            left: 0;
+            width: max(100%, 300px);
+            max-width: 88vw;
+            max-height: 260px;
+            overflow-y: auto;
+            background: #ffffff !important;
+            border: 1.5px solid rgba(45, 158, 107, 0.28) !important;
+            border-radius: 12px !important;
+            box-shadow: 0 14px 32px rgba(15, 23, 42, 0.16) !important;
+            z-index: 3000 !important;
+            padding: 0.35rem;
+        }
+        #modalOS .autocomplete-item,
+        #modalPlano .autocomplete-item {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            padding: 0.55rem 0.75rem;
+            border-radius: 9px;
+            border-bottom: none !important;
+            cursor: pointer;
+            transition: background 0.14s ease, transform 0.1s ease;
+        }
+        #modalOS .autocomplete-item:hover,
+        #modalPlano .autocomplete-item:hover,
+        #modalOS .autocomplete-item.ac-active,
+        #modalPlano .autocomplete-item.ac-active {
+            background: rgba(45, 158, 107, 0.14) !important;
+        }
+        #modalOS .autocomplete-item.ac-active,
+        #modalPlano .autocomplete-item.ac-active {
+            box-shadow: inset 3px 0 0 #2d9e6b;
+        }
+        .pos-ac-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+        .pos-ac-placa {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            font-weight: 800;
+            color: #1a2e25;
+        }
+        .pos-ac-km {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 7px;
+            border-radius: 6px;
+            background: rgba(45, 158, 107, 0.12);
+            color: #1a7a50;
+            font-size: 0.7rem;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+        .pos-ac-sub {
+            font-size: 0.75rem;
+            color: #5a7a6a;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        /* Badge de O.S. já vinculada na aba Registros de Manutenção */
+        .maint-os-linked-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            padding: 3px 7px;
+            border-radius: 7px;
+            background: rgba(37, 99, 235, 0.11);
+            border: 1px solid rgba(37, 99, 235, 0.32);
+            color: #1d4ed8;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.65rem;
+            font-weight: 800;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: all 0.16s ease;
+        }
+        .maint-os-linked-badge:hover {
+            background: #2563eb;
+            color: #ffffff;
+            border-color: #2563eb;
+        }
+        .os-agend-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            margin-top: 4px;
+            padding: 2px 6px;
+            border-radius: 6px;
+            background: rgba(99, 102, 241, 0.12);
+            border: 1px solid rgba(99, 102, 241, 0.28);
+            color: #4f46e5;
+            font-size: 0.68rem;
+            font-weight: 800;
+            white-space: nowrap;
+        }
+        /* Card do Condutor */
+        .driver-card-preview {
+            background: #ffffff;
+            color: #0f172a;
+            border: 1.5px solid rgba(45, 158, 107, 0.28);
+            border-radius: 14px;
+            padding: 1.35rem 1.45rem;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+        }
+        .driver-card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            padding-bottom: 0.85rem;
+            border-bottom: 2px solid #0f172a;
+            margin-bottom: 0.9rem;
+        }
+        .driver-card-title {
+            font-size: 1.25rem;
+            font-weight: 900;
+            letter-spacing: 0.03em;
+            color: #0f172a;
+            margin: 0;
+        }
+        .driver-card-meta-box {
+            display: grid;
+            grid-template-columns: auto auto;
+            gap: 0.2rem 1.15rem;
+            padding: 0.48rem 0.85rem;
+            border: 1.5px solid #1e293b;
+            border-radius: 8px;
+            background: #f8fafc;
+            text-align: left;
+        }
+        .driver-card-plate {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1rem;
+            font-weight: 900;
+            color: #ea580c;
+        }
+        .driver-card-km {
+            font-size: 0.88rem;
+            font-weight: 800;
+            color: #1d4ed8;
+            text-align: right;
+        }
+        .driver-card-driver {
+            font-size: 0.78rem;
+            font-weight: 800;
+            color: #db2777;
+            text-transform: uppercase;
+        }
+        .driver-card-date {
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #334155;
+            text-align: right;
+        }
+        .driver-card-group {
+            margin-bottom: 0.85rem;
+        }
+        .driver-card-oficina-header {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+            margin-bottom: 0.45rem;
+        }
+        .driver-card-oficina-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 3px 9px;
+            border-radius: 7px;
+            background: #fdf2f8;
+            border: 1px solid #f9a8d4;
+            color: #be185d;
+            font-size: 0.74rem;
+            font-weight: 900;
+            text-transform: uppercase;
+        }
+        .driver-card-os-ref {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
+            font-weight: 700;
+            color: #15803d;
+            background: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            padding: 2px 7px;
+            border-radius: 6px;
+        }
+        .driver-card-item-row {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.55rem;
+            padding: 0.34rem 0.2rem;
+            font-size: 0.92rem;
+            font-weight: 600;
+            color: #0f172a;
+            line-height: 1.35;
+        }
+        .driver-card-check-box {
+            display: inline-block;
+            width: 15px;
+            height: 15px;
+            border: 1.8px solid #1e293b;
+            border-radius: 3px;
+            margin-top: 2px;
+            flex-shrink: 0;
+            background: #ffffff;
+        }
+        .driver-card-outros {
+            margin-top: 0.85rem;
+            padding-top: 0.7rem;
+            border-top: 1px dashed #cbd5e1;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.86rem;
+            font-weight: 700;
+            color: #334155;
+        }
     </style>
     <script src="config.js"></script>
 </head>
@@ -2640,11 +2936,31 @@
                 </button>
             </div>
 
+            <!-- Barra Contextual de Seleção em Lote para Gerar O.S. -->
+            <div id="maintOsSelectionBar" class="maint-os-selection-bar">
+                <div class="maint-os-sel-info">
+                    <span id="maintOsSelCount" class="maint-os-sel-count">0</span>
+                    <span>registro(s) selecionado(s) para O.S.</span>
+                    <span id="maintOsSelPlacaBadge" class="maint-os-sel-placa" style="display: none;">---</span>
+                </div>
+                <div class="maint-os-sel-actions">
+                    <button type="button" class="btn-secondary" onclick="clearMaintOsSelection()" style="padding: 0.48rem 0.9rem; font-size: 0.78rem; border-radius: 10px;">
+                        Limpar Seleção
+                    </button>
+                    <button type="button" class="btn-primary" onclick="generateOsFromMaintSelection()" style="padding: 0.48rem 1rem; font-size: 0.78rem; border-radius: 10px; display: inline-flex; align-items: center; gap: 0.4rem;">
+                        <i data-lucide="file-plus-2" style="width: 15px; height: 15px;"></i> Gerar O.S.
+                    </button>
+                </div>
+            </div>
+
             <!-- Tabela Principal em Glassmorphism (Desktop) -->
             <div class="glass-table-container desktop-table-view">
                 <table id="maintTable">
                     <thead>
                         <tr>
+                            <th style="width: 42px; text-align: center;" title="Selecionar registros (Atrasados/Pendentes) da mesma placa para Gerar O.S.">
+                                <input type="checkbox" id="maintSelectAllChk" class="maint-os-chk" onchange="toggleSelectAllMaintForOS(this.checked)" title="Selecionar / desmarcar todos elegíveis da página (mesma placa)">
+                            </th>
                             <th onclick="sortMaintTable('veiculo')" style="width: 120px; cursor: pointer; user-select: none;" title="Clique para ordenar por Veículo">
                                 Veículo <span class="sort-icon" data-sort="veiculo" style="font-size: 0.7rem; color: #94a3b8;">↕</span>
                             </th>
@@ -2784,10 +3100,30 @@
                 <button type="button" class="os-filter-pill" data-status="CANCELADA" onclick="setOSStatusFilter('CANCELADA')">Canceladas</button>
             </div>
 
+            <!-- Barra Contextual de Seleção de O.S. para Gerar Card do Condutor -->
+            <div id="osDriverCardBar" class="maint-os-selection-bar">
+                <div class="maint-os-sel-info">
+                    <span id="osCardSelCount" class="maint-os-sel-count">0</span>
+                    <span>O.S. selecionada(s) para Card do Condutor</span>
+                    <span id="osCardSelPlacaBadge" class="maint-os-sel-placa" style="display: none;">---</span>
+                </div>
+                <div class="maint-os-sel-actions">
+                    <button type="button" class="btn-secondary" onclick="clearOSCardSelection()" style="padding: 0.48rem 0.9rem; font-size: 0.78rem; border-radius: 10px;">
+                        Limpar Seleção
+                    </button>
+                    <button type="button" class="btn-primary" onclick="openDriverCardModal()" style="padding: 0.48rem 1rem; font-size: 0.78rem; border-radius: 10px; display: inline-flex; align-items: center; gap: 0.4rem;">
+                        <i data-lucide="clipboard-check" style="width: 15px; height: 15px;"></i> Gerar Card do Condutor
+                    </button>
+                </div>
+            </div>
+
             <div class="glass-table-container">
                 <table style="width: 100%;" class="mobile-cards">
                     <thead>
                         <tr>
+                            <th style="width: 42px; text-align: center;" title="Selecionar O.S. da mesma placa para gerar Card do Condutor">
+                                <input type="checkbox" id="osSelectAllChk" class="maint-os-chk" onchange="toggleSelectAllOSForCard(this.checked)" title="Selecionar / desmarcar O.S. elegíveis da mesma placa">
+                            </th>
                             <th style="width: 105px;">Nº O.S.</th>
                             <th style="width: 100px;">Emissão</th>
                             <th style="width: 165px;">Veículo / KM</th>
@@ -3364,7 +3700,7 @@
     </div>
 
     <!-- Modal: Criar / Editar Plano de Manutenção -->
-    <div id="modalPlano" class="modal" onclick="if(event.target === this) closePlanoModal()">
+    <div id="modalPlano" class="modal">
         <div class="modal-content" style="max-width: 1020px; width: 95vw; max-height: 92vh; overflow-y: auto;">
             <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px solid var(--border-card); padding-bottom: 0.75rem;">
                 <h2 id="modalPlanoTitle" style="margin: 0; font-size: 1.25rem; font-weight: 800;">Novo Plano de Manutenção</h2>
@@ -3409,31 +3745,37 @@
     </div>
 
     <!-- Modal: Emitir / Editar Ordem de Serviço (O.S.) -->
-    <div id="modalOS" class="modal" onclick="if(event.target === this) closeOSModal()">
+    <div id="modalOS" class="modal">
         <div class="modal-content" style="max-width: 1120px; width: 95vw; max-height: 92vh; overflow-y: auto;">
             <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px solid var(--border-card); padding-bottom: 0.75rem;">
                 <h2 id="modalOSTitle" style="margin: 0; font-size: 1.25rem; font-weight: 800;">Emitir Ordem de Serviço (O.S.)</h2>
                 <button type="button" class="close-btn" onclick="closeOSModal()" style="background: none; border: none; font-size: 1.5rem; color: var(--text-muted); cursor: pointer;">&times;</button>
             </div>
             <form id="osForm" onsubmit="saveOS(event, false)">
-                <div class="form-grid" style="grid-template-columns: 1.3fr 1.4fr 0.75fr 0.75fr 0.85fr; gap: 0.85rem; margin-bottom: 1rem;">
+                <div class="form-grid" style="grid-template-columns: 1.2fr 1.3fr 0.72fr 0.76fr 0.62fr 0.78fr; gap: 0.75rem; margin-bottom: 1rem;">
                     <div class="form-group autocomplete-wrapper" style="position: relative;">
                         <label>Veículo (Placa) *</label>
                         <input type="text" id="osVeiculoSearch" placeholder="Buscar placa..." autocomplete="off"
-                            oninput="handleOSVehicleSearch(this)" onfocus="handleOSVehicleSearch(this)">
+                            oninput="handleOSVehicleSearch(this)" onfocus="handleOSVehicleSearch(this)"
+                            onkeydown="handlePosAutocompleteKeydown(event, this)">
                         <input type="hidden" id="osVeiculoId">
                         <div class="autocomplete-results"></div>
                     </div>
                     <div class="form-group autocomplete-wrapper" style="position: relative;">
                         <label>Oficina / Fornecedor *</label>
                         <input type="text" id="osOficinaSearch" placeholder="Buscar oficina..." autocomplete="off"
-                            oninput="handleOSOficinaSearch(this)" onfocus="handleOSOficinaSearch(this)">
+                            oninput="handleOSOficinaSearch(this)" onfocus="handleOSOficinaSearch(this)"
+                            onkeydown="handlePosAutocompleteKeydown(event, this)">
                         <input type="hidden" id="osOficinaId">
                         <div class="autocomplete-results"></div>
                     </div>
                     <div class="form-group">
                         <label>Data Emissão *</label>
                         <input type="date" id="osDataEmissao" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Agendamento (Opc.)</label>
+                        <input type="date" id="osDataAgendamento" title="Opcional: data agendada para execução na oficina">
                     </div>
                     <div class="form-group">
                         <label>KM Atual</label>
@@ -3485,6 +3827,50 @@
         </div>
     </div>
 
+    <!-- Modal: Card Unificado de Manutenção para o Condutor -->
+    <div id="modalDriverCard" class="modal">
+        <div class="modal-content" style="max-width: 720px; width: 95vw; max-height: 92vh; overflow-y: auto;">
+            <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid var(--border-card); padding-bottom: 0.75rem;">
+                <h2 style="margin: 0; font-size: 1.2rem; font-weight: 800; display: flex; align-items: center; gap: 0.45rem;">
+                    <i data-lucide="clipboard-check" style="width: 20px; color: #2d9e6b;"></i> Card de Manutenção do Condutor
+                </h2>
+                <button type="button" class="close-btn" onclick="closeDriverCardModal()" style="background: none; border: none; font-size: 1.5rem; color: var(--text-muted); cursor: pointer;">&times;</button>
+            </div>
+
+            <div class="form-grid" style="grid-template-columns: 1.3fr 0.9fr; gap: 0.75rem; margin-bottom: 1rem;">
+                <div class="form-group" style="margin: 0;">
+                    <label>Condutor (Editável)</label>
+                    <input type="text" id="dcDriverNameInput" placeholder="Nome do condutor..." oninput="updateDriverCardHeaderFields()">
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label>Data / Agendamento no Card</label>
+                    <input type="date" id="dcDateInput" oninput="updateDriverCardHeaderFields()" onchange="updateDriverCardHeaderFields()">
+                </div>
+            </div>
+
+            <div id="driverCardPreview" class="driver-card-preview"></div>
+
+            <div class="modal-footer" style="margin-top: 1.15rem; padding-top: 0.9rem; border-top: 1px solid var(--border-card); display: flex; justify-content: flex-end; gap: 0.55rem; flex-wrap: wrap;">
+                <button type="button" class="btn btn-modal-cancel" onclick="closeDriverCardModal()">Fechar (Esc)</button>
+                <button type="button" class="btn btn-secondary" onclick="printDriverCard()" style="display: inline-flex; align-items: center; gap: 0.35rem;">
+                    <i data-lucide="printer" style="width: 14px;"></i> Imprimir
+                </button>
+                <button type="button" class="btn btn-secondary" onclick="copyDriverCardText()" style="display: inline-flex; align-items: center; gap: 0.35rem;">
+                    <i data-lucide="align-left" style="width: 14px;"></i> Copiar Texto
+                </button>
+                <button type="button" class="btn btn-secondary" onclick="sendDriverCardWhatsApp()" style="color: #15803d; border-color: rgba(22, 163, 74, 0.35); background: rgba(22, 163, 74, 0.08); display: inline-flex; align-items: center; gap: 0.35rem;">
+                    <i data-lucide="send" style="width: 14px;"></i> WhatsApp
+                </button>
+                <button type="button" class="btn btn-secondary" onclick="downloadDriverCardPng()" style="display: inline-flex; align-items: center; gap: 0.35rem;">
+                    <i data-lucide="download" style="width: 14px;"></i> Baixar PNG
+                </button>
+                <button type="button" id="btnCopyDriverCardImg" class="btn btn-primary" onclick="copyDriverCardImage()" style="display: inline-flex; align-items: center; gap: 0.35rem;">
+                    <i data-lucide="copy" style="width: 14px;"></i> Copiar Imagem
+                </button>
+            </div>
+        </div>
+    </div>
+
     <div id="toast" class="toast">
         <i data-lucide="info"></i>
         <span id="toastMsg"></span>
@@ -3510,8 +3896,8 @@
         </button>
     </nav>
 
-    <script src="manutencao.js?v=20261208_planos_os_fix2"></script>
-    <script src="manutencao_planos_os.js?v=20261208_planos_os_ui"></script>
+    <script src="manutencao.js?v=20261209_os_agend_card"></script>
+    <script src="manutencao_planos_os.js?v=20261209_card_canvas_fix"></script>
     <script src="orb_menu.js"></script>
     <script>
         if (typeof lucide !== 'undefined') lucide.createIcons();

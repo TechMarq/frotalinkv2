@@ -7,6 +7,7 @@ let supabaseClient = null;
 const state = {
     manutencoes: [],
     vehicles: [],
+    motoristas: [],
     oficinas: [],
     acoes: [],
     tipos: [],
@@ -21,7 +22,9 @@ const state = {
     sortField: 'data',
     sortOrder: 'desc',
     currentPage: 1,
-    pageSize: 100
+    pageSize: 100,
+    selectedMaintOsIds: [],
+    selectedMaintOsVehicleId: null
 };
 
 window.maintState = state;
@@ -212,12 +215,14 @@ async function hydrateManutencoesList(mData) {
 async function loadInitialData() {
     try {
         const { data: v } = await supabaseClient.from('veiculos').select('*').order('placa');
+        const { data: mot } = await supabaseClient.from('motoristas').select('id, nome_completo, contato_whatsapp').order('nome_completo');
         const { data: o } = await supabaseClient.from('fornecedores').select('*').order('nome');
         const { data: a } = await supabaseClient.from('manutencao_acoes').select('*').order('descricao');
         const { data: t } = await supabaseClient.from('manutencao_tipos').select('*').order('descricao');
         const { data: sv } = await supabaseClient.from('manutencao_servicos').select('*').order('descricao');
 
         state.vehicles = v || [];
+        state.motoristas = mot || [];
         state.oficinas = o || [];
         state.acoes = a || [];
         state.tipos = t || [];
@@ -1239,8 +1244,28 @@ function renderMaintTable() {
             ? `style="background: ${typeColor.bg}; border-left: 3px solid ${typeColor.border}; border-bottom: 1px solid rgba(255,255,255,0.02);"` 
             : `style="border-bottom: 1px solid rgba(255,255,255,0.02);"`;
 
+        const openOsLink = typeof window.getOpenOSForMaintId === 'function'
+            ? window.getOpenOSForMaintId(m.id)
+            : null;
+        const canSelectForOS = !openOsLink && !isConcluido && m.status !== 'AGENDADO' && !!m.veiculo_id;
+        const isSelectedForOS = canSelectForOS && (state.selectedMaintOsIds || []).includes(String(m.id));
+        const openOsNum = openOsLink ? String(openOsLink.numero_os || 'O.S.').replace(/</g, '&lt;') : '';
+        const openOsStatusTxt = openOsLink?.status === 'EM_EXECUCAO' ? 'Em Execução' : 'Aberta';
+
         return `
             <tr ${rowStyle}>
+                <td style="text-align: center; vertical-align: middle;" onclick="event.stopPropagation()">
+                    ${openOsLink ? `
+                        <span class="maint-os-linked-badge" onclick="event.stopPropagation(); openOSModal('${openOsLink.id}')"
+                              title="Já possui ${openOsNum} (${openOsStatusTxt}) vinculada. Não é possível gerar outra O.S. enquanto estiver aberta. Clique para visualizar.">
+                            ${openOsNum}
+                        </span>
+                    ` : (canSelectForOS ? `
+                        <input type="checkbox" class="maint-os-chk" data-maint-id="${m.id}" ${isSelectedForOS ? 'checked' : ''}
+                               onchange="toggleSelectMaintForOS('${m.id}', this.checked, this)"
+                               title="Selecionar para Gerar Ordem de Serviço">
+                    ` : `<span style="color: #cbd5e1; font-size: 0.72rem;" title="Disponível apenas para registros Atrasados ou Pendentes sem O.S. aberta">—</span>`)}
+                </td>
                 <td data-label="Veículo" style="font-weight: 800;">
                     <div style="display: flex; align-items: center; gap: 0.5rem;">
                         ${alertHtml}
@@ -1470,8 +1495,268 @@ function renderMaintTable() {
         }
     }
 
+    updateMaintOsSelectionBar();
     if (window.lucide) lucide.createIcons();
 }
+
+window.renderMaintTable = renderMaintTable;
+
+// --- Seleção em Lote na Aba Registros de Manutenção para Gerar O.S. ---
+window.toggleSelectMaintForOS = function(maintId, checked, checkboxEl) {
+    const idStr = String(maintId);
+    const m = state.manutencoes.find(item => String(item.id) === idStr);
+    if (!m || m.status === 'CONCLUIDO' || m.status === 'AGENDADO' || !m.veiculo_id) {
+        if (checkboxEl) checkboxEl.checked = false;
+        return;
+    }
+
+    const openOsLink = typeof window.getOpenOSForMaintId === 'function' ? window.getOpenOSForMaintId(m.id) : null;
+    if (checked && openOsLink) {
+        if (checkboxEl) checkboxEl.checked = false;
+        alert(`Este item já possui a ${openOsLink.numero_os || 'O.S.'} em aberto. Cancele ou exclua a O.S. existente para gerar uma nova.`);
+        updateMaintOsSelectionBar();
+        return;
+    }
+
+    const vehIdStr = String(m.veiculo_id);
+    if (!Array.isArray(state.selectedMaintOsIds)) state.selectedMaintOsIds = [];
+
+    if (checked) {
+        if (state.selectedMaintOsIds.length > 0 && state.selectedMaintOsVehicleId && String(state.selectedMaintOsVehicleId) !== vehIdStr) {
+            if (checkboxEl) checkboxEl.checked = false;
+            const lockedVeh = state.vehicles.find(v => String(v.id) === String(state.selectedMaintOsVehicleId));
+            const clickedVeh = state.vehicles.find(v => String(v.id) === vehIdStr) || m.veiculos;
+            alert(
+                `Não é possível selecionar registros de placas diferentes na mesma Ordem de Serviço.\n\n` +
+                `Placa já selecionada: ${lockedVeh?.placa || state.selectedMaintOsVehicleId}\n` +
+                `Placa clicada: ${clickedVeh?.placa || vehIdStr}\n\n` +
+                `Desmarque os registros atuais ou clique em "Limpar Seleção" para escolher outra placa.`
+            );
+            updateMaintOsSelectionBar();
+            return;
+        }
+        if (!state.selectedMaintOsIds.includes(idStr)) {
+            state.selectedMaintOsIds.push(idStr);
+        }
+        state.selectedMaintOsVehicleId = vehIdStr;
+    } else {
+        state.selectedMaintOsIds = state.selectedMaintOsIds.filter(id => id !== idStr);
+        if (state.selectedMaintOsIds.length === 0) {
+            state.selectedMaintOsVehicleId = null;
+        }
+    }
+
+    updateMaintOsSelectionBar();
+};
+
+window.toggleSelectAllMaintForOS = function(checked) {
+    const checkboxes = Array.from(document.querySelectorAll('#maintTableBody .maint-os-chk[data-maint-id]'));
+    const selectAllEl = document.getElementById('maintSelectAllChk');
+
+    if (!checked) {
+        state.selectedMaintOsIds = [];
+        state.selectedMaintOsVehicleId = null;
+        checkboxes.forEach(cb => { cb.checked = false; });
+        updateMaintOsSelectionBar();
+        return;
+    }
+
+    if (checkboxes.length === 0) {
+        if (selectAllEl) selectAllEl.checked = false;
+        return;
+    }
+
+    const pageEligible = checkboxes
+        .map(cb => state.manutencoes.find(item => String(item.id) === String(cb.dataset.maintId)))
+        .filter(m => {
+            if (!m || m.status === 'CONCLUIDO' || m.status === 'AGENDADO' || !m.veiculo_id) return false;
+            if (typeof window.getOpenOSForMaintId === 'function' && window.getOpenOSForMaintId(m.id)) return false;
+            return true;
+        });
+
+    const distinctVehicles = [...new Set(pageEligible.map(m => String(m.veiculo_id)))];
+
+    if (!state.selectedMaintOsVehicleId && distinctVehicles.length > 1) {
+        if (selectAllEl) selectAllEl.checked = false;
+        alert('A listagem atual possui registros de múltiplas placas. Filtre por uma placa específica ou selecione manualmente os itens do mesmo veículo.');
+        return;
+    }
+
+    const targetVehId = state.selectedMaintOsVehicleId ? String(state.selectedMaintOsVehicleId) : distinctVehicles[0];
+    const matching = pageEligible.filter(m => String(m.veiculo_id) === targetVehId);
+
+    if (matching.length === 0) {
+        if (selectAllEl) selectAllEl.checked = false;
+        const lockedVeh = state.vehicles.find(v => String(v.id) === targetVehId);
+        alert(`Nenhum registro da placa selecionada (${lockedVeh?.placa || targetVehId}) está visível nesta página.`);
+        return;
+    }
+
+    if (!Array.isArray(state.selectedMaintOsIds)) state.selectedMaintOsIds = [];
+    state.selectedMaintOsVehicleId = targetVehId;
+    matching.forEach(m => {
+        const idStr = String(m.id);
+        if (!state.selectedMaintOsIds.includes(idStr)) {
+            state.selectedMaintOsIds.push(idStr);
+        }
+    });
+
+    checkboxes.forEach(cb => {
+        cb.checked = state.selectedMaintOsIds.includes(String(cb.dataset.maintId));
+    });
+
+    updateMaintOsSelectionBar();
+};
+
+window.clearMaintOsSelection = function() {
+    state.selectedMaintOsIds = [];
+    state.selectedMaintOsVehicleId = null;
+    const selectAllEl = document.getElementById('maintSelectAllChk');
+    if (selectAllEl) {
+        selectAllEl.checked = false;
+        selectAllEl.indeterminate = false;
+    }
+    document.querySelectorAll('#maintTableBody .maint-os-chk[data-maint-id]').forEach(cb => {
+        cb.checked = false;
+    });
+    updateMaintOsSelectionBar();
+};
+
+window.updateMaintOsSelectionBar = function() {
+    const validIds = [];
+    let resolvedVehId = null;
+    (state.selectedMaintOsIds || []).forEach(id => {
+        const m = state.manutencoes.find(item => String(item.id) === String(id));
+        const hasOpenOs = m && typeof window.getOpenOSForMaintId === 'function' ? !!window.getOpenOSForMaintId(m.id) : false;
+        if (m && !hasOpenOs && m.status !== 'CONCLUIDO' && m.status !== 'AGENDADO' && m.veiculo_id) {
+            if (!resolvedVehId) resolvedVehId = String(m.veiculo_id);
+            if (String(m.veiculo_id) === resolvedVehId) {
+                validIds.push(String(m.id));
+            }
+        }
+    });
+    state.selectedMaintOsIds = validIds;
+    state.selectedMaintOsVehicleId = validIds.length > 0 ? resolvedVehId : null;
+
+    const barEl = document.getElementById('maintOsSelectionBar');
+    const countEl = document.getElementById('maintOsSelCount');
+    const placaEl = document.getElementById('maintOsSelPlacaBadge');
+
+    if (barEl) {
+        barEl.style.display = validIds.length > 0 ? 'flex' : 'none';
+    }
+    if (countEl) {
+        countEl.textContent = String(validIds.length);
+    }
+    if (placaEl) {
+        if (state.selectedMaintOsVehicleId) {
+            const veh = state.vehicles.find(v => String(v.id) === String(state.selectedMaintOsVehicleId));
+            placaEl.textContent = veh?.placa || '---';
+            placaEl.style.display = 'inline-flex';
+        } else {
+            placaEl.style.display = 'none';
+        }
+    }
+
+    const selectAllEl = document.getElementById('maintSelectAllChk');
+    if (selectAllEl) {
+        const checkboxes = Array.from(document.querySelectorAll('#maintTableBody .maint-os-chk[data-maint-id]'));
+        const eligibleForCheck = checkboxes.filter(cb => {
+            const m = state.manutencoes.find(item => String(item.id) === String(cb.dataset.maintId));
+            if (!m) return false;
+            if (typeof window.getOpenOSForMaintId === 'function' && window.getOpenOSForMaintId(m.id)) return false;
+            if (!state.selectedMaintOsVehicleId) return true;
+            return String(m.veiculo_id) === String(state.selectedMaintOsVehicleId);
+        });
+        const checkedCount = eligibleForCheck.filter(cb => validIds.includes(String(cb.dataset.maintId))).length;
+        selectAllEl.checked = eligibleForCheck.length > 0 && checkedCount === eligibleForCheck.length;
+        selectAllEl.indeterminate = checkedCount > 0 && checkedCount < eligibleForCheck.length;
+    }
+
+    if (window.lucide && validIds.length > 0) lucide.createIcons();
+};
+
+window.generateOsFromMaintSelection = function() {
+    const selectedIds = state.selectedMaintOsIds || [];
+    if (selectedIds.length === 0 || !state.selectedMaintOsVehicleId) {
+        alert('Selecione ao menos um registro pendente ou atrasado para gerar a O.S.');
+        return;
+    }
+
+    const selectedRecords = selectedIds
+        .map(id => state.manutencoes.find(m => String(m.id) === String(id)))
+        .filter(Boolean);
+
+    if (selectedRecords.length === 0) {
+        clearMaintOsSelection();
+        return;
+    }
+
+    const targetVehId = String(selectedRecords[0].veiculo_id);
+    if (selectedRecords.some(m => String(m.veiculo_id) !== targetVehId)) {
+        alert('Todos os registros selecionados devem pertencer ao mesmo veículo.');
+        return;
+    }
+
+    const linkedConflict = selectedRecords.find(m => typeof window.getOpenOSForMaintId === 'function' && window.getOpenOSForMaintId(m.id));
+    if (linkedConflict) {
+        const osRef = window.getOpenOSForMaintId(linkedConflict.id);
+        alert(`Um ou mais itens selecionados já possuem a ${osRef?.numero_os || 'O.S.'} em aberto. Atualize a seleção antes de gerar.`);
+        updateMaintOsSelectionBar();
+        return;
+    }
+
+    const servicosCatalog = state.cadastros?.servicos || [];
+    const normDesc = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase();
+
+    const extractedItems = [];
+    selectedRecords.forEach(m => {
+        const itens = m.manutencao_itens || [];
+        if (itens.length === 0) {
+            extractedItems.push({
+                manutencao_origem_id: m.id,
+                servico_id: '',
+                descricao: (m.observacoes || 'Serviço pendente de manutenção').trim(),
+                acao_id: '',
+                tipo_id: m.tipo_id || '',
+                controle_proxima_troca: m.controle_proxima_troca || 'NENHUMA',
+                intervalo_km: m.intervalo_km || '',
+                intervalo_meses: '',
+                observacao: ''
+            });
+            return;
+        }
+
+        itens.forEach(it => {
+            const rawDesc = it.descricao || '';
+            const cleanDesc = rawDesc.replace(/^\s*\[ID:NC-[^\]]+\]\s*/i, '').trim() || rawDesc.trim();
+            const matchedSrv = servicosCatalog.find(s => normDesc(s.descricao) === normDesc(cleanDesc));
+
+            let controle = it.controle_proxima_troca || 'NENHUMA';
+            if (controle === 'NENHUMA' && it.intervalo_km && parseFloat(it.intervalo_km) > 0) {
+                controle = 'KM';
+            }
+
+            extractedItems.push({
+                manutencao_origem_id: m.id,
+                servico_id: matchedSrv ? matchedSrv.id : '',
+                descricao: cleanDesc,
+                acao_id: it.acao_id || '',
+                tipo_id: it.tipo_id || m.tipo_id || '',
+                controle_proxima_troca: controle,
+                intervalo_km: controle === 'KM' ? (it.intervalo_km || '') : '',
+                intervalo_meses: controle === 'DATA' ? (it.intervalo_meses || '') : '',
+                observacao: ''
+            });
+        });
+    });
+
+    if (typeof window.openOSModalFromMaintItems === 'function') {
+        window.openOSModalFromMaintItems(targetVehId, extractedItems, selectedRecords.map(m => String(m.id)));
+    } else {
+        alert('O módulo de emissão de O.S. não está carregado.');
+    }
+};
 
 // --- Modal de Detalhes da Manutenção (Apenas Consulta / Leitura Mobile & Desktop) ---
 window.openMaintDetail = function(id) {

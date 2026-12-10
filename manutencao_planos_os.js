@@ -14,7 +14,11 @@
         editingOsId: null,
         planoDraftItems: [],
         osDraftItems: [],
-        selectedOsPlanIds: []
+        selectedOsPlanIds: [],
+        origemMaintIds: [],
+        selectedOsIdsForCard: [],
+        selectedOsVehicleIdForCard: null,
+        currentDriverCardData: null
     };
 
     const PLANO_COLORS = [
@@ -157,6 +161,22 @@
 
         renderPlanosView();
         renderOSView();
+        if (typeof window.renderMaintTable === 'function') {
+            window.renderMaintTable();
+        }
+    };
+
+    // Retorna a O.S. em aberto (ABERTA ou EM_EXECUCAO) vinculada a um registro da tabela manutencoes
+    window.getOpenOSForMaintId = function (maintId) {
+        if (!maintId) return null;
+        const target = String(maintId);
+        return (posState.ordensServico || []).find(os => {
+            if (os.status !== 'ABERTA' && os.status !== 'EM_EXECUCAO') return false;
+            if (Array.isArray(os.origem_manutencao_ids) && os.origem_manutencao_ids.some(id => String(id) === target)) {
+                return true;
+            }
+            return (os.itens || []).some(it => it.manutencao_origem_id && String(it.manutencao_origem_id) === target);
+        }) || null;
     };
 
     // --------------------------------------------------------------------------
@@ -400,18 +420,87 @@
             : servicos.slice(0, 20);
 
         if (matches.length === 0) {
-            resultsEl.innerHTML = '<div class="autocomplete-item" style="color: var(--text-muted); font-size: 0.78rem; cursor: default;">Nenhum serviço cadastrado com este termo (será usado o texto digitado)</div>';
+            resultsEl.innerHTML = '<div class="autocomplete-item" style="color: var(--text-muted); font-size: 0.78rem; cursor: default;" onmousedown="event.stopPropagation()" onclick="event.stopPropagation()">Nenhum serviço cadastrado com este termo (será usado o texto digitado)</div>';
         } else {
-            resultsEl.innerHTML = matches.map(s => `
-                <div class="autocomplete-item"
+            resultsEl.innerHTML = matches.map((s, idx) => `
+                <div class="autocomplete-item${idx === 0 ? ' ac-active' : ''}"
+                    data-selectable="1"
+                    data-ac-mode="${mode}"
+                    data-ac-uid="${uid}"
                     data-sid="${esc(s.id)}"
                     data-sdesc="${esc(s.descricao)}"
-                    onmousedown="event.preventDefault(); selectDraftService('${mode}', '${uid}', this.dataset.sid, this.dataset.sdesc, this)">
-                    <span>${esc(s.descricao)}</span>
+                    onmousedown="event.preventDefault(); event.stopPropagation(); selectDraftService('${mode}', '${uid}', this.dataset.sid, this.dataset.sdesc, this)"
+                    onclick="event.stopPropagation()">
+                    <div class="pos-ac-top">
+                        <span style="font-weight: 700; font-size: 0.82rem; color: #1a2e25;">${esc(s.descricao)}</span>
+                    </div>
                 </div>
             `).join('');
         }
         resultsEl.style.display = 'block';
+    };
+
+    function selectPosAutocompleteItem(itemEl) {
+        if (!itemEl) return;
+        if (itemEl.dataset.vid) {
+            selectOSVehicle(itemEl.dataset.vid, itemEl.dataset.placa, itemEl.dataset.modelo, itemEl.dataset.km);
+        } else if (itemEl.dataset.oid) {
+            selectOSOficina(itemEl.dataset.oid, itemEl.dataset.onome);
+        } else if (itemEl.dataset.sid) {
+            selectDraftService(itemEl.dataset.acMode, itemEl.dataset.acUid, itemEl.dataset.sid, itemEl.dataset.sdesc, itemEl);
+        }
+    }
+
+    window.handlePosAutocompleteKeydown = function (e, inputEl) {
+        const wrapper = inputEl?.closest('.autocomplete-wrapper');
+        const resultsEl = wrapper?.querySelector('.autocomplete-results');
+        const isOpen = resultsEl && resultsEl.style.display !== 'none' && resultsEl.style.display !== '';
+
+        if (!isOpen) {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (typeof inputEl.onfocus === 'function') inputEl.onfocus.call(inputEl);
+            }
+            return;
+        }
+
+        const items = Array.from(resultsEl.querySelectorAll('.autocomplete-item[data-selectable="1"]'));
+
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            if (items.length === 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const curIdx = items.findIndex(el => el.classList.contains('ac-active'));
+            const delta = e.key === 'ArrowDown' ? 1 : -1;
+            const nextIdx = curIdx === -1
+                ? (delta > 0 ? 0 : items.length - 1)
+                : (curIdx + delta + items.length) % items.length;
+            items.forEach(el => el.classList.remove('ac-active'));
+            items[nextIdx].classList.add('ac-active');
+            items[nextIdx].scrollIntoView({ block: 'nearest' });
+            return;
+        }
+
+        if (e.key === 'Enter') {
+            if (items.length > 0) {
+                e.preventDefault();
+                e.stopPropagation();
+                const chosen = resultsEl.querySelector('.autocomplete-item[data-selectable="1"].ac-active') || items[0];
+                selectPosAutocompleteItem(chosen);
+            }
+            return;
+        }
+
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            resultsEl.style.display = 'none';
+            return;
+        }
+
+        if (e.key === 'Tab') {
+            resultsEl.style.display = 'none';
+        }
     };
 
     window.selectDraftService = function (mode, uid, servicoId, desc, itemEl) {
@@ -484,7 +573,8 @@
                             <input type="text" id="pos_desc_${it.uid}" class="pos-service-input" placeholder="Buscar serviço cadastrado ou digitar..." autocomplete="off"
                                 value="${esc(it.descricao)}"
                                 oninput="handleDraftServiceSearch('${mode}', '${it.uid}', this)"
-                                onfocus="handleDraftServiceSearch('${mode}', '${it.uid}', this)">
+                                onfocus="handleDraftServiceSearch('${mode}', '${it.uid}', this)"
+                                onkeydown="handlePosAutocompleteKeydown(event, this)">
                             <div class="autocomplete-results"></div>
                         </div>
                         <div class="form-group" style="margin: 0;">
@@ -709,8 +799,9 @@
         if (!tbody) return;
 
         if (posState.schemaMissing) {
-            tbody.innerHTML = `<tr><td colspan="7">${getSchemaWarningHtml()}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="8">${getSchemaWarningHtml()}</td></tr>`;
             updateOSKPIs();
+            updateOSCardSelectionBar();
             if (window.lucide) lucide.createIcons();
             return;
         }
@@ -735,13 +826,14 @@
         if (filtered.length === 0) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="7" style="text-align: center; padding: 2.5rem; color: var(--text-muted);">
+                    <td colspan="8" style="text-align: center; padding: 2.5rem; color: var(--text-muted);">
                         ${q || posState.osStatusFilter !== 'TODOS'
                             ? 'Nenhuma Ordem de Serviço encontrada com esses filtros.'
                             : 'Nenhuma O.S. emitida até o momento. Clique em <strong>Nova O.S.</strong> ou gere a partir de um Plano!'}
                     </td>
                 </tr>
             `;
+            updateOSCardSelectionBar();
             return;
         }
 
@@ -768,13 +860,28 @@
                 : `<span style="font-size: 0.72rem; color: var(--text-muted);">Aguardando NF</span>`;
 
             const isFaturada = os.status === 'FATURADA';
+            const canSelectForCard = (os.status === 'ABERTA' || os.status === 'EM_EXECUCAO') && !!os.veiculo_id;
+            const isSelectedForCard = canSelectForCard && (posState.selectedOsIdsForCard || []).includes(String(os.id));
+            const agendBadge = os.data_agendamento
+                ? `<div><span class="os-agend-pill" title="Data Agendada para Execução"><i data-lucide="calendar-clock" style="width: 11px; height: 11px;"></i> Agend.: ${formatDateBR(os.data_agendamento)}</span></div>`
+                : '';
 
             return `
                 <tr>
+                    <td style="text-align: center; vertical-align: middle;" onclick="event.stopPropagation()">
+                        ${canSelectForCard ? `
+                            <input type="checkbox" class="maint-os-chk os-card-chk" data-os-id="${os.id}" ${isSelectedForCard ? 'checked' : ''}
+                                   onchange="toggleSelectOSForCard('${os.id}', this.checked, this)"
+                                   title="Selecionar O.S. para Gerar Card do Condutor">
+                        ` : `<span style="color: #cbd5e1; font-size: 0.72rem;" title="Disponível apenas para O.S. Aberta ou Em Execução">—</span>`}
+                    </td>
                     <td style="font-family: 'JetBrains Mono', monospace; font-weight: 800; color: #1a7a50; white-space: nowrap;">
                         ${esc(os.numero_os || 'OS')}
                     </td>
-                    <td style="white-space: nowrap;">${formatDateBR(os.data_emissao)}</td>
+                    <td style="white-space: nowrap;">
+                        <div>${formatDateBR(os.data_emissao)}</div>
+                        ${agendBadge}
+                    </td>
                     <td>
                         <div style="font-weight: 800; color: var(--text-main);">${esc(veh?.placa || 'N/I')}</div>
                         <div style="font-size: 0.72rem; color: var(--text-muted);">${esc(veh?.modelo || '-')} • ${formatKM(os.km_atual)}</div>
@@ -812,6 +919,7 @@
             `;
         }).join('');
 
+        updateOSCardSelectionBar();
         if (window.lucide) lucide.createIcons();
     };
 
@@ -835,6 +943,49 @@
         openOSModal(null, planoId);
     };
 
+    window.openOSModalFromMaintItems = function (veiculoId, prefillItems = [], origemMaintIds = []) {
+        openOSModal(null, null);
+        const ms = getMState();
+        const veh = (ms.vehicles || []).find(v => String(v.id) === String(veiculoId));
+
+        const veicIdEl = document.getElementById('osVeiculoId');
+        const veicSearchEl = document.getElementById('osVeiculoSearch');
+        const kmEl = document.getElementById('osKmAtual');
+        const ofiSearchEl = document.getElementById('osOficinaSearch');
+
+        if (veh) {
+            if (veicIdEl) veicIdEl.value = veh.id;
+            if (veicSearchEl) veicSearchEl.value = veh.modelo ? `${veh.placa} - ${veh.modelo}` : veh.placa;
+            if (kmEl) kmEl.value = parseFloat(veh.km_atual) || 0;
+        } else if (veiculoId && veicIdEl) {
+            veicIdEl.value = veiculoId;
+        }
+
+        posState.origemMaintIds = Array.isArray(origemMaintIds) ? origemMaintIds.map(String) : [];
+
+        const baseTs = Date.now();
+        posState.osDraftItems = (Array.isArray(prefillItems) ? prefillItems : []).map((it, idx) => ({
+            uid: `osi_${baseTs}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+            manutencao_origem_id: it.manutencao_origem_id || null,
+            plano_id: null,
+            plano_nome: '',
+            servico_id: it.servico_id || '',
+            descricao: it.descricao || '',
+            acao_id: it.acao_id || '',
+            tipo_id: it.tipo_id || getPreventivaTipoId(),
+            controle_proxima_troca: it.controle_proxima_troca || 'NENHUMA',
+            intervalo_km: it.intervalo_km || '',
+            intervalo_meses: it.intervalo_meses || '',
+            observacao: it.observacao || ''
+        }));
+
+        renderDraftItemsList('os');
+        if (window.lucide) lucide.createIcons();
+        setTimeout(() => {
+            if (ofiSearchEl) ofiSearchEl.focus();
+        }, 90);
+    };
+
     window.openOSModal = function (osId = null, preSelectPlanoId = null) {
         const modal = document.getElementById('modalOS');
         if (!modal) return;
@@ -843,6 +994,7 @@
         posState.editingOsId = osId;
         posState.selectedOsPlanIds = [];
         posState.osDraftItems = [];
+        posState.origemMaintIds = [];
 
         const titleEl = document.getElementById('modalOSTitle');
         const veicIdEl = document.getElementById('osVeiculoId');
@@ -850,6 +1002,7 @@
         const ofiIdEl = document.getElementById('osOficinaId');
         const ofiSearchEl = document.getElementById('osOficinaSearch');
         const dataEl = document.getElementById('osDataEmissao');
+        const agendEl = document.getElementById('osDataAgendamento');
         const kmEl = document.getElementById('osKmAtual');
         const statusEl = document.getElementById('osStatusSelect');
         const obsEl = document.getElementById('osObservacoes');
@@ -866,12 +1019,15 @@
             if (ofiIdEl) ofiIdEl.value = os.oficina_id || '';
             if (ofiSearchEl) ofiSearchEl.value = forn ? forn.nome : '';
             if (dataEl) dataEl.value = os.data_emissao || new Date().toISOString().split('T')[0];
+            if (agendEl) agendEl.value = os.data_agendamento || '';
             if (kmEl) kmEl.value = os.km_atual || 0;
             if (statusEl) statusEl.value = os.status || 'ABERTA';
             if (obsEl) obsEl.value = os.observacoes || '';
             posState.selectedOsPlanIds = Array.isArray(os.plano_ids) ? [...os.plano_ids] : [];
+            posState.origemMaintIds = Array.isArray(os.origem_manutencao_ids) ? [...os.origem_manutencao_ids] : [];
             posState.osDraftItems = (os.itens || []).map(it => ({
                 uid: 'osi_' + Date.now() + Math.random().toString(36).slice(2, 7),
+                manutencao_origem_id: it.manutencao_origem_id || null,
                 plano_id: it.plano_id || null,
                 plano_nome: it.plano_nome || '',
                 servico_id: it.servico_id || '',
@@ -890,6 +1046,7 @@
             if (ofiIdEl) ofiIdEl.value = '';
             if (ofiSearchEl) ofiSearchEl.value = '';
             if (dataEl) dataEl.value = new Date().toISOString().split('T')[0];
+            if (agendEl) agendEl.value = '';
             if (kmEl) kmEl.value = '';
             if (statusEl) statusEl.value = 'ABERTA';
             if (obsEl) obsEl.value = '';
@@ -916,6 +1073,7 @@
         posState.editingOsId = null;
         posState.osDraftItems = [];
         posState.selectedOsPlanIds = [];
+        posState.origemMaintIds = [];
     };
 
     function renderOSPlanChips() {
@@ -1015,17 +1173,22 @@
             : activeVehicles.slice(0, 20);
 
         if (matches.length === 0) {
-            resultsEl.innerHTML = '<div class="autocomplete-item" style="color: var(--text-muted); font-size: 0.8rem;">Nenhum veículo encontrado</div>';
+            resultsEl.innerHTML = '<div class="autocomplete-item" style="color: var(--text-muted); font-size: 0.8rem; cursor: default;" onmousedown="event.stopPropagation()" onclick="event.stopPropagation()">Nenhum veículo encontrado</div>';
         } else {
-            resultsEl.innerHTML = matches.map(v => `
-                <div class="autocomplete-item"
+            resultsEl.innerHTML = matches.map((v, idx) => `
+                <div class="autocomplete-item${idx === 0 ? ' ac-active' : ''}"
+                    data-selectable="1"
                     data-vid="${esc(v.id)}"
                     data-placa="${esc(v.placa)}"
                     data-modelo="${esc(v.modelo || '')}"
                     data-km="${parseFloat(v.km_atual) || 0}"
-                    onmousedown="event.preventDefault(); selectOSVehicle(this.dataset.vid, this.dataset.placa, this.dataset.modelo, this.dataset.km)">
-                    <strong>${esc(v.placa)}</strong>
-                    <span style="font-size: 0.75rem; opacity: 0.8; margin-left: 6px;">${esc(v.modelo || '')} (${formatKM(v.km_atual)})</span>
+                    onmousedown="event.preventDefault(); event.stopPropagation(); selectOSVehicle(this.dataset.vid, this.dataset.placa, this.dataset.modelo, this.dataset.km)"
+                    onclick="event.stopPropagation()">
+                    <div class="pos-ac-top">
+                        <span class="pos-ac-placa">${esc(v.placa)}</span>
+                        <span class="pos-ac-km">${formatKM(v.km_atual)}</span>
+                    </div>
+                    <div class="pos-ac-sub">${esc(v.modelo || 'Modelo não informado')}</div>
                 </div>
             `).join('');
         }
@@ -1059,15 +1222,19 @@
             : oficinas.slice(0, 25);
 
         if (matches.length === 0) {
-            resultsEl.innerHTML = '<div class="autocomplete-item" style="color: var(--text-muted); font-size: 0.8rem;">Nenhuma oficina/fornecedor encontrado</div>';
+            resultsEl.innerHTML = '<div class="autocomplete-item" style="color: var(--text-muted); font-size: 0.8rem; cursor: default;" onmousedown="event.stopPropagation()" onclick="event.stopPropagation()">Nenhuma oficina/fornecedor encontrado</div>';
         } else {
-            resultsEl.innerHTML = matches.map(o => `
-                <div class="autocomplete-item"
+            resultsEl.innerHTML = matches.map((o, idx) => `
+                <div class="autocomplete-item${idx === 0 ? ' ac-active' : ''}"
+                    data-selectable="1"
                     data-oid="${esc(o.id)}"
                     data-onome="${esc(o.nome)}"
-                    onmousedown="event.preventDefault(); selectOSOficina(this.dataset.oid, this.dataset.onome)">
-                    <strong>${esc(o.nome)}</strong>
-                    ${o.nome_fantasia ? `<span style="font-size: 0.74rem; opacity: 0.75; margin-left: 6px;">(${esc(o.nome_fantasia)})</span>` : ''}
+                    onmousedown="event.preventDefault(); event.stopPropagation(); selectOSOficina(this.dataset.oid, this.dataset.onome)"
+                    onclick="event.stopPropagation()">
+                    <div class="pos-ac-top">
+                        <span style="font-weight: 800; font-size: 0.82rem; color: #1a2e25;">${esc(o.nome)}</span>
+                    </div>
+                    ${o.nome_fantasia ? `<div class="pos-ac-sub">${esc(o.nome_fantasia)}</div>` : ''}
                 </div>
             `).join('');
         }
@@ -1095,6 +1262,7 @@
         const veiculoId = document.getElementById('osVeiculoId')?.value;
         const oficinaId = document.getElementById('osOficinaId')?.value;
         const dataEmissao = document.getElementById('osDataEmissao')?.value || new Date().toISOString().split('T')[0];
+        const dataAgendamento = (document.getElementById('osDataAgendamento')?.value || '').trim() || null;
         const kmAtual = parseFloat(document.getElementById('osKmAtual')?.value) || 0;
         const status = document.getElementById('osStatusSelect')?.value || 'ABERTA';
         const observacoes = (document.getElementById('osObservacoes')?.value || '').trim();
@@ -1121,33 +1289,64 @@
         if (btnSave) btnSave.disabled = true;
         if (btnPrint) btnPrint.disabled = true;
 
+        const isMissingOsExtCol = (err) => {
+            const msg = String(err?.message || err?.details || err?.hint || '').toLowerCase();
+            const code = String(err?.code || '').toUpperCase();
+            return code === '42703' || code === 'PGRST204' ||
+                msg.includes('data_agendamento') || msg.includes('origem_manutencao_ids') || msg.includes('manutencao_origem_id');
+        };
+
         try {
             let osId = posState.editingOsId;
             let numeroOs = '';
+            let usedSchemaFallback = false;
+
+            const linkedOrigemIds = [...new Set(
+                validItems.map(it => it.manutencao_origem_id).filter(Boolean).map(String)
+            )];
+
             const payload = {
                 veiculo_id: veiculoId,
                 oficina_id: oficinaId,
                 plano_ids: posState.selectedOsPlanIds,
                 data_emissao: dataEmissao,
+                data_agendamento: dataAgendamento,
+                origem_manutencao_ids: linkedOrigemIds,
                 km_atual: kmAtual,
                 status,
                 observacoes: observacoes || null,
                 updated_at: new Date().toISOString()
             };
 
+            const buildBaseOsPayload = (p) => {
+                const clone = { ...p };
+                delete clone.data_agendamento;
+                delete clone.origem_manutencao_ids;
+                return clone;
+            };
+
             if (osId) {
-                const { data: updated, error } = await sb
+                let res = await sb
                     .from('manutencao_ordens_servico')
                     .update(payload)
                     .eq('id', osId)
                     .select()
                     .single();
-                if (error) throw error;
-                numeroOs = updated.numero_os || '';
+                if (res.error && isMissingOsExtCol(res.error)) {
+                    usedSchemaFallback = true;
+                    res = await sb
+                        .from('manutencao_ordens_servico')
+                        .update(buildBaseOsPayload(payload))
+                        .eq('id', osId)
+                        .select()
+                        .single();
+                }
+                if (res.error) throw res.error;
+                numeroOs = res.data.numero_os || '';
                 await sb.from('manutencao_os_itens').delete().eq('os_id', osId);
             } else {
                 const userEmail = window.currentUser?.email || localStorage.getItem('userEmail') || '';
-                const { data: created, error } = await sb
+                let res = await sb
                     .from('manutencao_ordens_servico')
                     .insert([{
                         ...payload,
@@ -1156,13 +1355,26 @@
                     }])
                     .select()
                     .single();
-                if (error) throw error;
-                osId = created.id;
-                numeroOs = created.numero_os || '';
+                if (res.error && isMissingOsExtCol(res.error)) {
+                    usedSchemaFallback = true;
+                    res = await sb
+                        .from('manutencao_ordens_servico')
+                        .insert([{
+                            ...buildBaseOsPayload(payload),
+                            usuario_emissao: userEmail || null,
+                            empresa_id: window.currentEmpresaId || null
+                        }])
+                        .select()
+                        .single();
+                }
+                if (res.error) throw res.error;
+                osId = res.data.id;
+                numeroOs = res.data.numero_os || '';
             }
 
             const itemsPayload = validItems.map((it, idx) => ({
                 os_id: osId,
+                manutencao_origem_id: it.manutencao_origem_id || null,
                 plano_id: it.plano_id || null,
                 plano_nome: it.plano_nome || null,
                 servico_id: it.servico_id || null,
@@ -1176,8 +1388,13 @@
                 ordem: idx
             }));
 
-            const { error: itemsErr } = await sb.from('manutencao_os_itens').insert(itemsPayload);
-            if (itemsErr) throw itemsErr;
+            let itemsRes = await sb.from('manutencao_os_itens').insert(itemsPayload);
+            if (itemsRes.error && isMissingOsExtCol(itemsRes.error)) {
+                usedSchemaFallback = true;
+                const fallbackItems = itemsPayload.map(({ manutencao_origem_id, ...rest }) => rest);
+                itemsRes = await sb.from('manutencao_os_itens').insert(fallbackItems);
+            }
+            if (itemsRes.error) throw itemsRes.error;
 
             if (typeof window.registrarLog === 'function') {
                 const veh = (getMState().vehicles || []).find(v => String(v.id) === String(veiculoId));
@@ -1187,7 +1404,11 @@
             }
 
             notify(`${numeroOs || 'Ordem de Serviço'} salva com sucesso!`);
+            if (usedSchemaFallback) {
+                alert('O.S. salva, mas algumas colunas novas ainda não existem no banco.\nExecute sql/59_manutencao_os_agendamento_e_origem.sql no Supabase SQL Editor para gravar Agendamento e Vínculo com os Registros.');
+            }
             closeOSModal();
+            if (typeof window.clearMaintOsSelection === 'function') window.clearMaintOsSelection();
             await loadPlanosAndOSData();
 
             if (shouldPrintAfter && osId) {
@@ -1313,6 +1534,7 @@
                     <div style="text-align:right;">
                         <div class="os-num">${esc(os.numero_os || 'O.S.')}</div>
                         <div style="font-size:11px; color:#475569; margin-top:4px;">Emissão: ${formatDateBR(os.data_emissao)}</div>
+                        ${os.data_agendamento ? `<div style="font-size:11px; color:#4f46e5; font-weight:700; margin-top:2px;">Agendamento: ${formatDateBR(os.data_agendamento)}</div>` : ''}
                     </div>
                 </div>
 
@@ -1356,4 +1578,747 @@
         `);
         win.document.close();
     };
+
+    // --------------------------------------------------------------------------
+    //  SELEÇÃO DE O.S. (MESMA PLACA) + CARD UNIFICADO PARA O CONDUTOR
+    // --------------------------------------------------------------------------
+    window.toggleSelectOSForCard = function (osId, checked, checkboxEl) {
+        const idStr = String(osId);
+        const os = (posState.ordensServico || []).find(o => String(o.id) === idStr);
+        if (!os || (os.status !== 'ABERTA' && os.status !== 'EM_EXECUCAO') || !os.veiculo_id) {
+            if (checkboxEl) checkboxEl.checked = false;
+            return;
+        }
+
+        const vehIdStr = String(os.veiculo_id);
+        const ms = getMState();
+
+        if (checked) {
+            if (posState.selectedOsIdsForCard.length > 0 && posState.selectedOsVehicleIdForCard && String(posState.selectedOsVehicleIdForCard) !== vehIdStr) {
+                if (checkboxEl) checkboxEl.checked = false;
+                const lockedVeh = (ms.vehicles || []).find(v => String(v.id) === String(posState.selectedOsVehicleIdForCard));
+                const clickedVeh = (ms.vehicles || []).find(v => String(v.id) === vehIdStr);
+                alert(
+                    `Não é possível selecionar O.S. de veículos diferentes para o mesmo Card.\n\n` +
+                    `Veículo já selecionado: ${lockedVeh?.placa || posState.selectedOsVehicleIdForCard}\n` +
+                    `Veículo da O.S. clicada: ${clickedVeh?.placa || vehIdStr}\n\n` +
+                    `Desmarque as O.S. atuais ou clique em "Limpar Seleção" para escolher outro veículo.`
+                );
+                updateOSCardSelectionBar();
+                return;
+            }
+            if (!posState.selectedOsIdsForCard.includes(idStr)) {
+                posState.selectedOsIdsForCard.push(idStr);
+            }
+            posState.selectedOsVehicleIdForCard = vehIdStr;
+        } else {
+            posState.selectedOsIdsForCard = posState.selectedOsIdsForCard.filter(id => id !== idStr);
+            if (posState.selectedOsIdsForCard.length === 0) {
+                posState.selectedOsVehicleIdForCard = null;
+            }
+        }
+
+        updateOSCardSelectionBar();
+    };
+
+    window.toggleSelectAllOSForCard = function (checked) {
+        const checkboxes = Array.from(document.querySelectorAll('#osTableBody .maint-os-chk[data-os-id]'));
+        const selectAllEl = document.getElementById('osSelectAllChk');
+
+        if (!checked) {
+            posState.selectedOsIdsForCard = [];
+            posState.selectedOsVehicleIdForCard = null;
+            checkboxes.forEach(cb => { cb.checked = false; });
+            updateOSCardSelectionBar();
+            return;
+        }
+
+        if (checkboxes.length === 0) {
+            if (selectAllEl) selectAllEl.checked = false;
+            return;
+        }
+
+        const pageEligible = checkboxes
+            .map(cb => posState.ordensServico.find(o => String(o.id) === String(cb.dataset.osId)))
+            .filter(o => o && (o.status === 'ABERTA' || o.status === 'EM_EXECUCAO') && o.veiculo_id);
+
+        const distinctVehicles = [...new Set(pageEligible.map(o => String(o.veiculo_id)))];
+
+        if (!posState.selectedOsVehicleIdForCard && distinctVehicles.length > 1) {
+            if (selectAllEl) selectAllEl.checked = false;
+            alert('A listagem possui O.S. de placas diferentes. Filtre por uma placa na busca ou selecione manualmente as O.S. do mesmo veículo.');
+            return;
+        }
+
+        const targetVehId = posState.selectedOsVehicleIdForCard ? String(posState.selectedOsVehicleIdForCard) : distinctVehicles[0];
+        const matching = pageEligible.filter(o => String(o.veiculo_id) === targetVehId);
+
+        if (matching.length === 0) {
+            if (selectAllEl) selectAllEl.checked = false;
+            const lockedVeh = (getMState().vehicles || []).find(v => String(v.id) === targetVehId);
+            alert(`Nenhuma O.S. da placa selecionada (${lockedVeh?.placa || targetVehId}) está visível.`);
+            return;
+        }
+
+        posState.selectedOsVehicleIdForCard = targetVehId;
+        matching.forEach(o => {
+            const idStr = String(o.id);
+            if (!posState.selectedOsIdsForCard.includes(idStr)) {
+                posState.selectedOsIdsForCard.push(idStr);
+            }
+        });
+
+        checkboxes.forEach(cb => {
+            cb.checked = posState.selectedOsIdsForCard.includes(String(cb.dataset.osId));
+        });
+
+        updateOSCardSelectionBar();
+    };
+
+    window.clearOSCardSelection = function () {
+        posState.selectedOsIdsForCard = [];
+        posState.selectedOsVehicleIdForCard = null;
+        const selectAllEl = document.getElementById('osSelectAllChk');
+        if (selectAllEl) {
+            selectAllEl.checked = false;
+            selectAllEl.indeterminate = false;
+        }
+        document.querySelectorAll('#osTableBody .maint-os-chk[data-os-id]').forEach(cb => {
+            cb.checked = false;
+        });
+        updateOSCardSelectionBar();
+    };
+
+    window.updateOSCardSelectionBar = function () {
+        const validIds = [];
+        let resolvedVehId = null;
+        (posState.selectedOsIdsForCard || []).forEach(id => {
+            const os = (posState.ordensServico || []).find(o => String(o.id) === String(id));
+            if (os && (os.status === 'ABERTA' || os.status === 'EM_EXECUCAO') && os.veiculo_id) {
+                if (!resolvedVehId) resolvedVehId = String(os.veiculo_id);
+                if (String(os.veiculo_id) === resolvedVehId) {
+                    validIds.push(String(os.id));
+                }
+            }
+        });
+
+        posState.selectedOsIdsForCard = validIds;
+        posState.selectedOsVehicleIdForCard = validIds.length > 0 ? resolvedVehId : null;
+
+        const barEl = document.getElementById('osDriverCardBar');
+        const countEl = document.getElementById('osCardSelCount');
+        const placaEl = document.getElementById('osCardSelPlacaBadge');
+
+        if (barEl) barEl.style.display = validIds.length > 0 ? 'flex' : 'none';
+        if (countEl) countEl.textContent = String(validIds.length);
+        if (placaEl) {
+            if (posState.selectedOsVehicleIdForCard) {
+                const veh = (getMState().vehicles || []).find(v => String(v.id) === String(posState.selectedOsVehicleIdForCard));
+                placaEl.textContent = veh?.placa || '---';
+                placaEl.style.display = 'inline-flex';
+            } else {
+                placaEl.style.display = 'none';
+            }
+        }
+
+        const selectAllEl = document.getElementById('osSelectAllChk');
+        if (selectAllEl) {
+            const checkboxes = Array.from(document.querySelectorAll('#osTableBody .maint-os-chk[data-os-id]'));
+            const eligibleForCheck = checkboxes.filter(cb => {
+                if (!posState.selectedOsVehicleIdForCard) return true;
+                const os = (posState.ordensServico || []).find(o => String(o.id) === String(cb.dataset.osId));
+                return os && String(os.veiculo_id) === String(posState.selectedOsVehicleIdForCard);
+            });
+            const checkedCount = eligibleForCheck.filter(cb => validIds.includes(String(cb.dataset.osId))).length;
+            selectAllEl.checked = eligibleForCheck.length > 0 && checkedCount === eligibleForCheck.length;
+            selectAllEl.indeterminate = checkedCount > 0 && checkedCount < eligibleForCheck.length;
+        }
+    };
+
+    window.openDriverCardModal = function () {
+        const selectedIds = posState.selectedOsIdsForCard || [];
+        if (selectedIds.length === 0) {
+            return alert('Selecione ao menos uma Ordem de Serviço (Aberta ou Em Execução) para gerar o Card do Condutor.');
+        }
+
+        const selectedList = selectedIds
+            .map(id => posState.ordensServico.find(o => String(o.id) === String(id)))
+            .filter(Boolean);
+
+        if (selectedList.length === 0) {
+            clearOSCardSelection();
+            return;
+        }
+
+        const targetVehId = String(selectedList[0].veiculo_id);
+        if (selectedList.some(o => String(o.veiculo_id) !== targetVehId)) {
+            return alert('Todas as O.S. selecionadas devem pertencer à mesma placa.');
+        }
+
+        const ms = getMState();
+        const veh = (ms.vehicles || []).find(v => String(v.id) === targetVehId) || {};
+        const driver = (ms.motoristas || []).find(m => String(m.id) === String(veh.motorista_alocado_id));
+        const driverName = driver?.nome_completo ? String(driver.nome_completo).trim().toUpperCase() : 'NÃO ALOCADO';
+        const driverWhatsapp = driver?.contato_whatsapp || '';
+
+        // Data padrão: agendamento mais próximo dentre as O.S., senão data de emissão mais recente
+        const scheduledDates = selectedList.map(o => o.data_agendamento).filter(Boolean).sort();
+        const emissionDates = selectedList.map(o => o.data_emissao).filter(Boolean).sort().reverse();
+        const defaultDate = scheduledDates[0] || emissionDates[0] || new Date().toISOString().split('T')[0];
+
+        // Agrupa os serviços por Oficina para facilitar a visualização do motorista
+        const groupsMap = new Map();
+        selectedList.forEach(os => {
+            const forn = (ms.oficinas || []).find(f => String(f.id) === String(os.oficina_id));
+            const ofiNome = (forn?.nome || forn?.nome_fantasia || 'OFICINA NÃO INFORMADA').toUpperCase();
+            if (!groupsMap.has(ofiNome)) {
+                groupsMap.set(ofiNome, {
+                    oficinaNome: ofiNome,
+                    osNumbers: [],
+                    agendamentos: [],
+                    items: []
+                });
+            }
+            const g = groupsMap.get(ofiNome);
+            if (os.numero_os && !g.osNumbers.includes(os.numero_os)) g.osNumbers.push(os.numero_os);
+            if (os.data_agendamento && !g.agendamentos.includes(os.data_agendamento)) g.agendamentos.push(os.data_agendamento);
+
+            (os.itens || []).forEach(it => {
+                const acao = findLookupName(ms.acoes, it.acao_id, '');
+                g.items.push({
+                    acao: acao ? acao.toUpperCase() : '',
+                    descricao: (it.descricao || '').trim(),
+                    observacao: (it.observacao || '').trim(),
+                    osNumero: os.numero_os || ''
+                });
+            });
+        });
+
+        const maxKmOs = Math.max(0, ...selectedList.map(o => parseFloat(o.km_atual) || 0), parseFloat(veh.km_atual) || 0);
+
+        posState.currentDriverCardData = {
+            placa: (veh.placa || '---').toUpperCase(),
+            modelo: (veh.modelo || '').toUpperCase(),
+            kmAtual: maxKmOs,
+            driverName,
+            driverWhatsapp,
+            dateIso: defaultDate,
+            groups: Array.from(groupsMap.values())
+        };
+
+        const driverInp = document.getElementById('dcDriverNameInput');
+        const dateInp = document.getElementById('dcDateInput');
+        if (driverInp) driverInp.value = driverName;
+        if (dateInp) dateInp.value = defaultDate;
+
+        renderDriverCardPreview();
+
+        const modal = document.getElementById('modalDriverCard');
+        if (modal) modal.classList.add('active');
+        if (window.lucide) lucide.createIcons();
+    };
+
+    window.closeDriverCardModal = function () {
+        const modal = document.getElementById('modalDriverCard');
+        if (modal) modal.classList.remove('active');
+        posState.currentDriverCardData = null;
+    };
+
+    window.updateDriverCardHeaderFields = function () {
+        if (!posState.currentDriverCardData) return;
+        const driverInp = document.getElementById('dcDriverNameInput');
+        const dateInp = document.getElementById('dcDateInput');
+        if (driverInp) posState.currentDriverCardData.driverName = driverInp.value.trim().toUpperCase() || 'NÃO ALOCADO';
+        if (dateInp) posState.currentDriverCardData.dateIso = dateInp.value || '';
+        renderDriverCardPreview();
+    };
+
+    function renderDriverCardPreview() {
+        const container = document.getElementById('driverCardPreview');
+        const d = posState.currentDriverCardData;
+        if (!container || !d) return;
+
+        const kmLabel = d.kmAtual > 0 ? `KM ${d.kmAtual.toLocaleString('pt-BR')}` : 'KM ---';
+        const dateLabel = d.dateIso ? formatDateBR(d.dateIso) : '-';
+
+        const groupsHtml = d.groups.map(g => {
+            const osRefs = g.osNumbers.length > 0 ? `<span class="driver-card-os-ref">${esc(g.osNumbers.join(' • '))}</span>` : '';
+            const agendRef = g.agendamentos.length > 0
+                ? `<span class="driver-card-os-ref" style="background:#eef2ff; border-color:#c7d2fe; color:#4338ca;">Agend.: ${g.agendamentos.map(formatDateBR).join(', ')}</span>`
+                : '';
+
+            const itemsHtml = g.items.map(it => `
+                <div class="driver-card-item-row">
+                    <span class="driver-card-check-box"></span>
+                    <div>
+                        <span>${it.acao && !norm(it.descricao).startsWith(norm(it.acao)) ? `<strong style="color:#065f46;">${esc(it.acao)}:</strong> ` : ''}${esc(it.descricao)}</span>
+                        ${it.observacao ? `<div style="font-size:0.76rem; color:#64748b; font-weight:500;">Obs.: ${esc(it.observacao)}</div>` : ''}
+                    </div>
+                </div>
+            `).join('');
+
+            return `
+                <div class="driver-card-group">
+                    <div class="driver-card-oficina-header">
+                        <span class="driver-card-oficina-tag">📍 ${esc(g.oficinaNome)}</span>
+                        ${osRefs}
+                        ${agendRef}
+                    </div>
+                    ${itemsHtml || '<div style="font-size:0.82rem; color:#64748b;">Sem itens listados.</div>'}
+                </div>
+            `;
+        }).join('');
+
+        container.innerHTML = `
+            <div class="driver-card-header">
+                <div>
+                    <h3 class="driver-card-title">MANUTENÇÃO</h3>
+                    ${d.modelo ? `<div style="font-size:0.75rem; font-weight:700; color:#475569; margin-top:2px;">${esc(d.modelo)}</div>` : ''}
+                </div>
+                <div class="driver-card-meta-box">
+                    <span class="driver-card-plate">${esc(d.placa)}</span>
+                    <span class="driver-card-km">${esc(kmLabel)}</span>
+                    <span class="driver-card-driver">${esc(d.driverName)}</span>
+                    <span class="driver-card-date">${esc(dateLabel)}</span>
+                </div>
+            </div>
+            ${groupsHtml}
+            <div class="driver-card-outros">
+                <span class="driver-card-check-box"></span>
+                <span>Outros: ____________________________________________</span>
+            </div>
+        `;
+    }
+
+    function wrapCanvasLines(ctx, text, maxWidth) {
+        const words = String(text || '').split(/\s+/);
+        const lines = [];
+        let current = '';
+        for (const w of words) {
+            const candidate = current ? `${current} ${w}` : w;
+            if (ctx.measureText(candidate).width <= maxWidth) {
+                current = candidate;
+            } else {
+                if (current) lines.push(current);
+                current = w;
+            }
+        }
+        if (current) lines.push(current);
+        return lines.length > 0 ? lines : [''];
+    }
+
+    function drawRoundedRect(ctx, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.lineTo(x + w - radius, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+        ctx.lineTo(x + w, y + h - radius);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+        ctx.lineTo(x + radius, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+        ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y);
+        ctx.closePath();
+    }
+
+    function layoutDriverCard(ctx, d, shouldDraw) {
+        const W = 780;
+        const padX = 36;
+        const padY = 30;
+        const contentW = W - padX * 2;
+        const kmText = d.kmAtual > 0 ? `KM ${d.kmAtual.toLocaleString('pt-BR')}` : 'KM ---';
+        const dateText = d.dateIso ? formatDateBR(d.dateIso) : '-';
+        const driverText = String(d.driverName || 'NÃO ALOCADO').trim().toUpperCase();
+
+        // Largura do cabeçalho esquerdo para evitar qualquer colisão com a caixa da placa
+        ctx.font = '900 26px Arial, sans-serif';
+        const titleW = ctx.measureText('MANUTENÇÃO').width;
+        ctx.font = '700 13px Arial, sans-serif';
+        const modelW = d.modelo ? ctx.measureText(d.modelo).width : 0;
+        const leftBlockW = Math.max(titleW, modelW);
+        const maxBoxW = Math.max(340, contentW - leftBlockW - 24);
+
+        ctx.font = '900 19px monospace';
+        const plateW = ctx.measureText(d.placa).width;
+        ctx.font = '800 15px Arial, sans-serif';
+        const kmW = ctx.measureText(kmText).width;
+        ctx.font = '700 13.5px Arial, sans-serif';
+        const dateW = ctx.measureText(dateText).width;
+
+        let driverFontSize = 13.5;
+        let driverW = 0;
+        const rightMetaW = Math.max(kmW, dateW);
+        while (driverFontSize >= 10) {
+            ctx.font = `800 ${driverFontSize}px Arial, sans-serif`;
+            driverW = ctx.measureText(driverText).width;
+            if (Math.max(plateW, driverW) + rightMetaW + 42 <= maxBoxW || driverFontSize <= 10) {
+                break;
+            }
+            driverFontSize -= 0.5;
+        }
+        const boxW = Math.min(maxBoxW, Math.max(340, Math.max(plateW, driverW) + rightMetaW + 44));
+        const boxH = 62;
+        const boxX = W - padX - boxW;
+        const boxY = padY;
+
+        if (shouldDraw) {
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'left';
+
+            // Título MANUTENÇÃO + Modelo
+            ctx.fillStyle = '#0f172a';
+            ctx.font = '900 26px Arial, sans-serif';
+            ctx.fillText('MANUTENÇÃO', padX, padY + 20);
+            if (d.modelo) {
+                ctx.fillStyle = '#475569';
+                ctx.font = '700 13px Arial, sans-serif';
+                ctx.fillText(d.modelo, padX, padY + 46);
+            }
+
+            // Caixa Placa / Condutor / KM / Data arredondada
+            drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 9);
+            ctx.fillStyle = '#f8fafc';
+            ctx.fill();
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = '#ea580c';
+            ctx.font = '900 19px monospace';
+            ctx.fillText(d.placa, boxX + 14, boxY + 21);
+
+            ctx.fillStyle = '#db2777';
+            ctx.font = `800 ${driverFontSize}px Arial, sans-serif`;
+            ctx.fillText(driverText, boxX + 14, boxY + 44, boxW - rightMetaW - 36);
+
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#1d4ed8';
+            ctx.font = '800 15px Arial, sans-serif';
+            ctx.fillText(kmText, boxX + boxW - 14, boxY + 21);
+
+            ctx.fillStyle = '#334155';
+            ctx.font = '700 13.5px Arial, sans-serif';
+            ctx.fillText(dateText, boxX + boxW - 14, boxY + 44);
+            ctx.textAlign = 'left';
+
+            // Linha divisória do cabeçalho
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(padX, padY + 78);
+            ctx.lineTo(W - padX, padY + 78);
+            ctx.stroke();
+        }
+
+        let curY = padY + 100;
+
+        d.groups.forEach(g => {
+            // Pills arredondados separados: Oficina | Nº O.S. | Agendamento
+            const pills = [
+                {
+                    text: `OFICINA: ${g.oficinaNome}`,
+                    font: '800 12.5px Arial, sans-serif',
+                    bg: '#fdf2f8',
+                    border: '#f9a8d4',
+                    color: '#be185d'
+                }
+            ];
+            if (g.osNumbers.length) {
+                pills.push({
+                    text: g.osNumbers.join(' • '),
+                    font: '800 12px monospace',
+                    bg: '#ecfdf5',
+                    border: '#a7f3d0',
+                    color: '#15803d'
+                });
+            }
+            if (g.agendamentos.length) {
+                pills.push({
+                    text: `Agend.: ${g.agendamentos.map(formatDateBR).join(', ')}`,
+                    font: '800 12px Arial, sans-serif',
+                    bg: '#eef2ff',
+                    border: '#c7d2fe',
+                    color: '#4338ca'
+                });
+            }
+
+            const pillH = 26;
+            const pillGap = 8;
+            let pillX = padX;
+            let pillY = curY;
+
+            pills.forEach(p => {
+                ctx.font = p.font;
+                const pw = Math.min(contentW, Math.ceil(ctx.measureText(p.text).width) + 20);
+                if (pillX > padX && pillX + pw > padX + contentW) {
+                    pillX = padX;
+                    pillY += pillH + 6;
+                }
+                if (shouldDraw) {
+                    drawRoundedRect(ctx, pillX, pillY, pw, pillH, 7);
+                    ctx.fillStyle = p.bg;
+                    ctx.fill();
+                    ctx.strokeStyle = p.border;
+                    ctx.lineWidth = 1.4;
+                    ctx.stroke();
+
+                    ctx.textBaseline = 'middle';
+                    ctx.fillStyle = p.color;
+                    ctx.fillText(p.text, pillX + 10, pillY + pillH / 2 + 0.5, pw - 16);
+                }
+                pillX += pw + pillGap;
+            });
+
+            // 18px livres após o fundo dos pills para garantir zero sobreposição com o 1º item
+            curY = pillY + pillH + 18;
+
+            const lineH = 24;
+            g.items.forEach(it => {
+                const hasAcao = !!(it.acao && !norm(it.descricao).startsWith(norm(it.acao)));
+                const prefixStr = hasAcao ? `${it.acao}: ` : '';
+                const fullTxt = prefixStr + it.descricao;
+
+                ctx.font = '600 17px Arial, sans-serif';
+                const wrapped = wrapCanvasLines(ctx, fullTxt, contentW - 38);
+                const firstLineMidY = curY + 11;
+
+                if (shouldDraw) {
+                    // Caixinha centralizada com a 1ª linha do texto
+                    drawRoundedRect(ctx, padX + 2, firstLineMidY - 8.5, 17, 17, 3);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fill();
+                    ctx.strokeStyle = '#1e293b';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+
+                    ctx.textBaseline = 'middle';
+                    wrapped.forEach((line, li) => {
+                        const lineY = firstLineMidY + li * lineH;
+                        if (li === 0 && hasAcao && line.startsWith(prefixStr)) {
+                            ctx.font = '800 17px Arial, sans-serif';
+                            ctx.fillStyle = '#065f46';
+                            ctx.fillText(prefixStr, padX + 30, lineY);
+                            const prefW = ctx.measureText(prefixStr).width;
+                            ctx.font = '600 17px Arial, sans-serif';
+                            ctx.fillStyle = '#0f172a';
+                            ctx.fillText(line.slice(prefixStr.length), padX + 30 + prefW, lineY);
+                        } else {
+                            ctx.font = '600 17px Arial, sans-serif';
+                            ctx.fillStyle = '#0f172a';
+                            ctx.fillText(line, padX + 30, lineY);
+                        }
+                    });
+                }
+                curY += wrapped.length * lineH + 10;
+
+                if (it.observacao) {
+                    ctx.font = '500 13.5px Arial, sans-serif';
+                    const obsLines = wrapCanvasLines(ctx, `Obs.: ${it.observacao}`, contentW - 38);
+                    const obsMidY = curY + 6;
+                    if (shouldDraw) {
+                        ctx.textBaseline = 'middle';
+                        ctx.fillStyle = '#64748b';
+                        obsLines.forEach((line, oi) => {
+                            ctx.fillText(line, padX + 30, obsMidY + oi * 19);
+                        });
+                    }
+                    curY += obsLines.length * 19 + 6;
+                }
+            });
+
+            curY += 16;
+        });
+
+        // Rodapé Outros com linha desenhada com precisão até a margem direita
+        const dashY = curY + 2;
+        const outrosMidY = dashY + 28;
+        if (shouldDraw) {
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([6, 5]);
+            ctx.beginPath();
+            ctx.moveTo(padX, dashY);
+            ctx.lineTo(W - padX, dashY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            drawRoundedRect(ctx, padX + 2, outrosMidY - 8.5, 17, 17, 3);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#334155';
+            ctx.font = '700 16.5px Arial, sans-serif';
+            const outrosLabel = 'Outros:';
+            ctx.fillText(outrosLabel, padX + 30, outrosMidY);
+            const labelW = ctx.measureText(outrosLabel).width;
+
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(padX + 30 + labelW + 10, outrosMidY + 6);
+            ctx.lineTo(W - padX, outrosMidY + 6);
+            ctx.stroke();
+
+            ctx.textBaseline = 'alphabetic';
+        }
+
+        return { W, H: Math.max(320, Math.ceil(outrosMidY + 18 + padY)) };
+    }
+
+    function renderDriverCardToCanvas(d) {
+        const scale = 2;
+        const tempCanvas = document.createElement('canvas');
+        const mctx = tempCanvas.getContext('2d');
+        const { W, H } = layoutDriverCard(mctx, d, false);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = W * scale;
+        canvas.height = H * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(scale, scale);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(1, 1, W - 2, H - 2);
+
+        layoutDriverCard(ctx, d, true);
+        return canvas;
+    }
+
+    window.copyDriverCardImage = async function () {
+        const d = posState.currentDriverCardData;
+        if (!d) return;
+        try {
+            const canvas = renderDriverCardToCanvas(d);
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+            if (blob && navigator.clipboard && window.ClipboardItem) {
+                await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                notify('Imagem do Card copiada! Cole no WhatsApp com Ctrl+V.');
+            } else {
+                downloadDriverCardPng();
+                notify('Seu navegador não suporta copiar imagem direto. O PNG foi baixado.');
+            }
+        } catch (err) {
+            console.warn('Fallback ao copiar imagem do card:', err);
+            downloadDriverCardPng();
+            notify('Não foi possível copiar para a área de transferência; arquivo PNG baixado.');
+        }
+    };
+
+    window.downloadDriverCardPng = function () {
+        const d = posState.currentDriverCardData;
+        if (!d) return;
+        const canvas = renderDriverCardToCanvas(d);
+        const link = document.createElement('a');
+        const dateClean = (d.dateIso || new Date().toISOString().split('T')[0]).replace(/[^0-9-]/g, '');
+        link.download = `Card_Manutencao_${d.placa}_${dateClean}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+    };
+
+    function buildDriverCardWhatsAppText(d) {
+        const kmText = d.kmAtual > 0 ? `${d.kmAtual.toLocaleString('pt-BR')} km` : '-';
+        const dateText = d.dateIso ? formatDateBR(d.dateIso) : '-';
+        const lines = [
+            `🔧 *MANUTENÇÃO — ${d.placa}*`,
+            `👤 *Condutor:* ${d.driverName}`,
+            `📍 *KM:* ${kmText} | 📅 *Data:* ${dateText}`,
+            ''
+        ];
+        d.groups.forEach(g => {
+            const refs = [];
+            if (g.osNumbers.length) refs.push(g.osNumbers.join(' • '));
+            if (g.agendamentos.length) refs.push(`Agend.: ${g.agendamentos.map(formatDateBR).join(', ')}`);
+            lines.push(`🏢 *${g.oficinaNome}*${refs.length ? ` _(${refs.join(' | ')})_` : ''}`);
+            g.items.forEach(it => {
+                const labelTxt = (it.acao && !norm(it.descricao).startsWith(norm(it.acao)))
+                    ? `${it.acao}: ${it.descricao}`
+                    : it.descricao;
+                lines.push(`☐ ${labelTxt}${it.observacao ? ` _(Obs.: ${it.observacao})_` : ''}`);
+            });
+            lines.push('');
+        });
+        return lines.join('\n').trim();
+    }
+
+    window.copyDriverCardText = async function () {
+        const d = posState.currentDriverCardData;
+        if (!d) return;
+        const txt = buildDriverCardWhatsAppText(d);
+        try {
+            await navigator.clipboard.writeText(txt);
+            notify('Texto do Card copiado!');
+        } catch {
+            prompt('Copie o texto abaixo:', txt);
+        }
+    };
+
+    window.sendDriverCardWhatsApp = function () {
+        const d = posState.currentDriverCardData;
+        if (!d) return;
+        const txt = buildDriverCardWhatsAppText(d);
+        const digits = String(d.driverWhatsapp || '').replace(/\D/g, '');
+        const phone = digits ? (digits.startsWith('55') ? digits : `55${digits}`) : '';
+        const url = phone
+            ? `https://wa.me/${phone}?text=${encodeURIComponent(txt)}`
+            : `https://wa.me/?text=${encodeURIComponent(txt)}`;
+        window.open(url, '_blank');
+    };
+
+    window.printDriverCard = function () {
+        const d = posState.currentDriverCardData;
+        if (!d) return;
+        const canvas = renderDriverCardToCanvas(d);
+        const imgUrl = canvas.toDataURL('image/png');
+        const win = window.open('', '_blank', 'width=840,height=700');
+        if (!win) return alert('Habilite pop-ups no navegador para imprimir o Card do Condutor.');
+        win.document.write(`
+            <!DOCTYPE html>
+            <html lang="pt-BR">
+            <head>
+                <meta charset="UTF-8">
+                <title>Card Manutenção - ${esc(d.placa)}</title>
+                <style>
+                    body { margin: 20px; display: flex; justify-content: center; font-family: Arial, sans-serif; }
+                    img { max-width: 100%; height: auto; }
+                    @media print { body { margin: 8mm; } }
+                </style>
+            </head>
+            <body>
+                <img src="${imgUrl}" alt="Card de Manutenção">
+                <script>window.onload = function() { window.print(); };</script>
+            </body>
+            </html>
+        `);
+        win.document.close();
+    };
+
+    // Fecha modais de Planos / O.S. / Card do Condutor com ESC (respeitando dropdowns abertos)
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        const driverCardModal = document.getElementById('modalDriverCard');
+        if (driverCardModal && driverCardModal.classList.contains('active')) {
+            e.preventDefault();
+            closeDriverCardModal();
+            return;
+        }
+        const osModal = document.getElementById('modalOS');
+        if (osModal && osModal.classList.contains('active')) {
+            e.preventDefault();
+            closeOSModal();
+            return;
+        }
+        const planoModal = document.getElementById('modalPlano');
+        if (planoModal && planoModal.classList.contains('active')) {
+            e.preventDefault();
+            closePlanoModal();
+        }
+    });
 })();

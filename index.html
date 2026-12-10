@@ -2055,6 +2055,59 @@
             color: #92400e;
             border: 1px solid rgba(245, 158, 11, 0.28);
         }
+        /* --- Tags e Controle de Prazo no Histórico e Alocações --- */
+        .maint-sem-prazo-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            font-size: 0.76rem;
+            font-weight: 700;
+            color: var(--text-muted);
+            cursor: pointer;
+            user-select: none;
+            margin: 0 !important;
+            text-transform: none !important;
+        }
+        .maint-sem-prazo-toggle input[type="checkbox"] {
+            width: 15px;
+            height: 15px;
+            accent-color: #2d9e6b;
+            cursor: pointer;
+            margin: 0;
+        }
+        .maint-aloc-subrow {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            margin-top: 4px;
+        }
+        .maint-prazo-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.28rem;
+            font-size: 0.69rem;
+            font-weight: 800;
+            padding: 0.16rem 0.5rem;
+            border-radius: 6px;
+            line-height: 1.25;
+            white-space: nowrap;
+        }
+        .maint-prazo-ok {
+            background: rgba(16, 185, 129, 0.12);
+            color: #15803d;
+            border: 1px solid rgba(16, 185, 129, 0.3);
+        }
+        .maint-prazo-today {
+            background: rgba(245, 158, 11, 0.14);
+            color: #b45309;
+            border: 1px solid rgba(245, 158, 11, 0.35);
+        }
+        .maint-prazo-expired {
+            background: rgba(239, 68, 68, 0.13);
+            color: #dc2626;
+            border: 1px solid rgba(239, 68, 68, 0.35);
+        }
         /* --- Modal Relatório de Status da Frota --- */
         .sr-summary-badges {
             display: flex;
@@ -2788,6 +2841,14 @@
                     <!-- Seguro -->
                     <div class="form-section-header">Seguro</div>
                     <div class="form-group">
+                        <label>Tipo de Seguro</label>
+                        <select id="addTipoSeguro">
+                            <option value="">Selecione...</option>
+                            <option value="SEGURO COMPLETO">Seguro Completo</option>
+                            <option value="TERCEIROS (RCFV)">Terceiros (RCFV)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
                         <label>Seguradora</label>
                         <select id="addSeguradora" onchange="handleSeguradoraChange()">
                             <option value="">Selecione a seguradora...</option>
@@ -3178,6 +3239,16 @@
                                         </button>
                                     </div>
                                 </div>
+                                <div class="form-group" style="margin: 0;">
+                                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem;">
+                                        <label style="margin: 0;">Prazo (Opcional)</label>
+                                        <label class="maint-sem-prazo-toggle" title="Marque se este registro não possui prazo">
+                                            <input type="checkbox" id="newLogSemPrazo" checked onchange="handleMaintPrazoToggle('new')">
+                                            <span>Sem prazo</span>
+                                        </label>
+                                    </div>
+                                    <input type="date" id="newLogPrazo" style="width: 100%;" oninput="handleMaintPrazoDateInput('new')" onchange="handleMaintPrazoDateInput('new')">
+                                </div>
                                 <div id="maintDropzone" class="maint-dropzone" onclick="document.getElementById('maintLogFileInput').click()" title="Arraste arquivos aqui, clique para escolher ou cole um print com Ctrl+V">
                                     <i data-lucide="upload-cloud" style="width: 15px; height: 15px; color: var(--primary); flex-shrink: 0;"></i>
                                     <span>Arraste fotos/PDFs aqui, clique ou cole (<strong>Ctrl+V</strong>)</span>
@@ -3247,9 +3318,21 @@
                 <button type="button" class="detail-close-btn" onclick="closeEditMaintLogModal()" style="background:none; border:none; font-size:1.4rem; color:var(--text-muted); cursor:pointer;">&times;</button>
             </div>
             <input type="hidden" id="editMaintLogId">
-            <div class="form-group" style="margin-bottom:0.75rem;">
-                <label style="font-size:0.68rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin-bottom:0.25rem; display:block;">Data da Situação</label>
-                <input type="date" id="editMaintLogDate" style="height:36px; border-radius:8px; width:160px; font-size:0.82rem; padding:0 0.6rem;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.65rem; margin-bottom:0.75rem;">
+                <div class="form-group" style="margin:0;">
+                    <label style="font-size:0.68rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin-bottom:0.25rem; display:block;">Data da Situação</label>
+                    <input type="date" id="editMaintLogDate" style="height:36px; border-radius:8px; width:100%; font-size:0.82rem; padding:0 0.6rem;">
+                </div>
+                <div class="form-group" style="margin:0;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.25rem;">
+                        <label style="font-size:0.68rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin:0;">Prazo</label>
+                        <label class="maint-sem-prazo-toggle" style="font-size:0.7rem;" title="Marque se este registro não possui prazo">
+                            <input type="checkbox" id="editMaintLogSemPrazo" checked onchange="handleMaintPrazoToggle('edit')">
+                            <span>Sem prazo</span>
+                        </label>
+                    </div>
+                    <input type="date" id="editMaintLogPrazo" style="height:36px; border-radius:8px; width:100%; font-size:0.82rem; padding:0 0.6rem;" oninput="handleMaintPrazoDateInput('edit')" onchange="handleMaintPrazoDateInput('edit')">
+                </div>
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.65rem; margin-bottom:0.75rem;">
                 <div class="form-group" style="margin:0;">
@@ -3549,6 +3632,9 @@
                         <input type="checkbox" id="srOptData" checked onchange="regenerateStatusReportText()"> Incluir Data do Registro
                     </label>
                     <label class="sr-opt-chip">
+                        <input type="checkbox" id="srOptPrazo" checked onchange="regenerateStatusReportText()"> Incluir Prazo
+                    </label>
+                    <label class="sr-opt-chip">
                         <input type="checkbox" id="srOptGaragem" onchange="regenerateStatusReportText()"> Incluir Garagem
                     </label>
                 </div>
@@ -3613,7 +3699,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=20261208_relatorio_status_citacao"></script>
+    <script src="app.js?v=20261209_relatorio_status_prazo"></script>
     <script src="orb_menu.js?v=20261208_hide_mobile_tools"></script>
 </body>
 
