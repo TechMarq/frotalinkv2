@@ -3104,6 +3104,81 @@
             text-overflow: ellipsis;
             white-space: nowrap;
         }
+        /* Autocomplete de Aplicação (Veículos) */
+        .aplicacao-search-wrapper {
+            position: relative;
+            flex: 1;
+            min-width: 0;
+        }
+        #mp_aplicacao_results {
+            position: absolute;
+            top: calc(100% + 4px);
+            left: 0;
+            right: 0;
+            max-height: 250px;
+            overflow-y: auto;
+            background: #ffffff;
+            border: 1.5px solid rgba(5, 150, 105, 0.28);
+            border-radius: 12px;
+            box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+            z-index: 2500;
+            padding: 0.3rem;
+            display: none;
+        }
+        .aplicacao-ac-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            padding: 0.55rem 0.75rem;
+            border-radius: 9px;
+            cursor: pointer;
+            transition: background 0.14s ease;
+        }
+        .aplicacao-ac-item:hover,
+        .aplicacao-ac-item.ac-active {
+            background: #f0fdf4;
+            box-shadow: inset 3px 0 0 #059669;
+        }
+        .aplicacao-ac-item.is-added {
+            opacity: 0.65;
+            cursor: default;
+        }
+        .aplicacao-ac-item.is-added:hover {
+            background: #f8fafc;
+            box-shadow: none;
+        }
+        .aplicacao-ac-label {
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #0f172a;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .aplicacao-ac-meta {
+            font-size: 0.7rem;
+            font-weight: 700;
+            color: #059669;
+            background: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            padding: 2px 7px;
+            border-radius: 6px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .aplicacao-ac-added-pill {
+            font-size: 0.68rem;
+            font-weight: 800;
+            color: #4f46e5;
+            background: #eef2ff;
+            border: 1px solid #c7d2fe;
+            padding: 2px 7px;
+            border-radius: 6px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
     </style>
     <script src="config.js"></script>
 </head>
@@ -3511,11 +3586,18 @@
                             </div>
                             <div class="form-group">
                                 <label>Aplicação (Veículos)*</label>
-                                <div style="display: flex; gap: 0.5rem;">
-                                    <select id="mp_aplicacao" style="height: 48px; flex: 1;"
-                                        onchange="handleApplicationSelect(this)"></select>
+                                <div style="display: flex; gap: 0.5rem; align-items: flex-start;">
+                                    <div class="aplicacao-search-wrapper">
+                                        <input type="text" id="mp_aplicacao" autocomplete="off"
+                                            placeholder="Buscar modelo, marca ou ano..."
+                                            style="height: 48px; width: 100%; padding-right: 0.9rem;"
+                                            oninput="searchApplicationModels(this.value)"
+                                            onfocus="searchApplicationModels(this.value)"
+                                            onkeydown="handleApplicationSearchKeydown(event)">
+                                        <div id="mp_aplicacao_results"></div>
+                                    </div>
                                     <button type="button" onclick="openQuickAuxModal('modelo')" title="Cadastrar Novo Modelo de Veículo"
-                                        style="background: rgba(245, 158, 11, 0.1); border: none; border-radius: 10px; width: 38px; height: 48px; color: var(--accent); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s ease;">
+                                        style="background: rgba(245, 158, 11, 0.1); border: none; border-radius: 10px; width: 38px; height: 48px; color: var(--accent); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s ease; flex-shrink: 0;">
                                         <i data-lucide="plus" style="width: 18px;"></i>
                                     </button>
                                 </div>
@@ -4608,7 +4690,7 @@
             </button>
         </nav>
 
-        <script src="estoque.js?v=20261207_atalho_f4_novo_item"></script>
+        <script src="estoque.js?v=20261210_aplicacao_busca"></script>
         <script src="orb_menu.js"></script>
         <script>
             document.addEventListener('DOMContentLoaded', () => {

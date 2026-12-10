@@ -4,6 +4,7 @@ let inventoryData = [];
 let filteredData = [];
 let showLowStockOnly = false;
 let selectedApplications = [];
+let availableApplicationModels = [];
 let clientesData = [];
 let prestadoresData = [];
 let historyData = [];
@@ -479,6 +480,10 @@ function editProduct(id) {
     const appStr = item.aplicacao || '';
     selectedApplications = appStr ? appStr.split('; ').filter(a => a) : [];
     renderApplications();
+    const appSearchInp = document.getElementById('mp_aplicacao');
+    const appResultsDiv = document.getElementById('mp_aplicacao_results');
+    if (appSearchInp) appSearchInp.value = '';
+    if (appResultsDiv) appResultsDiv.style.display = 'none';
 
     document.getElementById('mp_descricao').value = item.descricao || '';
     document.getElementById('mp_estoque_atual').value = item.estoque_atual || 0;
@@ -532,6 +537,10 @@ function prepareNewProduct() {
     // Resetar Aplicações
     selectedApplications = [];
     renderApplications();
+    const appSearchInp = document.getElementById('mp_aplicacao');
+    const appResultsDiv = document.getElementById('mp_aplicacao_results');
+    if (appSearchInp) appSearchInp.value = '';
+    if (appResultsDiv) appResultsDiv.style.display = 'none';
 
     // Habilitar campos para novo cadastro e restaurar fundo padrão
     ['mp_barras', 'mp_interno', 'mp_estoque_atual'].forEach(id => {
@@ -2865,10 +2874,25 @@ function updateSelects(cats, units, models, brands = [], forceSelect = {}) {
             cats.map(c => `<option value="${c.nome}">${c.nome}</option>`).join('');
     
     const unitOptions = units.map(u => `<option value="${u.sigla || u.nome}">${u.nome}</option>`).join('');
-    
-    const modelOptions = '<option value="">Selecione o modelo...</option>' + 
-            '<option value="Multiveículos">Multiveículos (Universal)</option>' +
-            models.map(m => `<option value="${m.marca} ${m.modelo}">${m.marca} ${m.modelo} (${m.ano || '---'})</option>`).join('');
+
+    availableApplicationModels = [
+        {
+            value: 'Multiveículos',
+            label: 'Multiveículos (Universal)',
+            meta: 'Universal',
+            searchText: 'multiveiculos universal todos'
+        },
+        ...(models || []).map(m => {
+            const val = `${m.marca || ''} ${m.modelo || ''}`.replace(/\s+/g, ' ').trim();
+            const meta = [m.ano, m.potencia].filter(Boolean).join(' • ');
+            return {
+                value: val,
+                label: val,
+                meta,
+                searchText: normalizeAppSearch(`${val} ${m.ano || ''} ${m.potencia || ''}`)
+            };
+        }).filter(it => it.value)
+    ];
 
     const brandOptions = '<option value="">Selecione...</option>' +
             brands.map(b => `<option value="${b.nome}">${b.nome}</option>`).join('');
@@ -2895,7 +2919,10 @@ function updateSelects(cats, units, models, brands = [], forceSelect = {}) {
         }
     }
 
-    if (mpModelSelect) {
+    if (mpModelSelect && mpModelSelect.tagName === 'SELECT') {
+        const modelOptions = '<option value="">Selecione o modelo...</option>' +
+            '<option value="Multiveículos">Multiveículos (Universal)</option>' +
+            (models || []).map(m => `<option value="${m.marca} ${m.modelo}">${m.marca} ${m.modelo} (${m.ano || '---'})</option>`).join('');
         mpModelSelect.innerHTML = modelOptions;
     }
 
@@ -2921,18 +2948,145 @@ function generateInternalCode() {
     document.getElementById('mp_interno').value = code;
 }
 
-// --- Funções para Múltiplas Aplicações ---
-function handleApplicationSelect(select) {
-    const value = select.value;
-    if (!value) return;
-    
-    if (!selectedApplications.includes(value)) {
-        selectedApplications.push(value);
+// --- Funções para Múltiplas Aplicações (Busca com Autocomplete) ---
+function normalizeAppSearch(str) {
+    return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+function escapeAppHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function filterApplicationModels(query = '') {
+    const qNorm = normalizeAppSearch(query);
+    if (!qNorm) return (availableApplicationModels || []).slice(0, 40);
+    const qWords = qNorm.split(/\s+/).filter(Boolean);
+    return (availableApplicationModels || []).filter(item =>
+        qWords.every(w => item.searchText.includes(w))
+    ).slice(0, 40);
+}
+
+function searchApplicationModels(query = '') {
+    const resultsDiv = document.getElementById('mp_aplicacao_results');
+    if (!resultsDiv) return;
+
+    const matches = filterApplicationModels(query);
+    if (matches.length === 0) {
+        resultsDiv.innerHTML = `<div style="padding: 0.7rem 0.85rem; font-size: 0.78rem; color: #64748b; font-weight: 600;">Nenhum modelo encontrado. Use o botão <strong>+</strong> ao lado para cadastrar.</div>`;
+    } else {
+        let firstSelectableAssigned = false;
+        resultsDiv.innerHTML = matches.map(item => {
+            const isAdded = selectedApplications.some(a => normalizeAppSearch(a) === normalizeAppSearch(item.value));
+            const isFirstActive = !isAdded && !firstSelectableAssigned;
+            if (isFirstActive) firstSelectableAssigned = true;
+
+            return `
+                <div class="aplicacao-ac-item${isAdded ? ' is-added' : ''}${isFirstActive ? ' ac-active' : ''}"
+                    data-selectable="${isAdded ? '0' : '1'}"
+                    data-app-val="${escapeAppHtml(item.value)}"
+                    onmousedown="event.preventDefault(); event.stopPropagation(); ${isAdded ? '' : 'selectApplicationModel(this.dataset.appVal)'}"
+                    onclick="event.stopPropagation()">
+                    <span class="aplicacao-ac-label">${escapeAppHtml(item.label)}</span>
+                    ${isAdded
+                        ? '<span class="aplicacao-ac-added-pill">Adicionado</span>'
+                        : (item.meta ? `<span class="aplicacao-ac-meta">${escapeAppHtml(item.meta)}</span>` : '')}
+                </div>
+            `;
+        }).join('');
+    }
+    resultsDiv.style.display = 'block';
+}
+window.searchApplicationModels = searchApplicationModels;
+
+function selectApplicationModel(value) {
+    const cleanVal = String(value || '').trim();
+    if (!cleanVal) return;
+
+    if (!selectedApplications.some(a => normalizeAppSearch(a) === normalizeAppSearch(cleanVal))) {
+        selectedApplications.push(cleanVal);
         renderApplications();
     }
-    
-    // Resetar select para o placeholder
-    select.value = '';
+
+    const input = document.getElementById('mp_aplicacao');
+    const resultsDiv = document.getElementById('mp_aplicacao_results');
+    if (input) input.value = '';
+    if (resultsDiv) resultsDiv.style.display = 'none';
+}
+window.selectApplicationModel = selectApplicationModel;
+
+function handleApplicationSearchKeydown(e) {
+    const resultsDiv = document.getElementById('mp_aplicacao_results');
+    if (!resultsDiv) return;
+    const isOpen = resultsDiv.style.display !== 'none' && resultsDiv.style.display !== '';
+
+    if (!isOpen) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            searchApplicationModels(e.target.value);
+        }
+        return;
+    }
+
+    const items = Array.from(resultsDiv.querySelectorAll('.aplicacao-ac-item[data-selectable="1"]'));
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (items.length === 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const curIdx = items.findIndex(el => el.classList.contains('ac-active'));
+        const delta = e.key === 'ArrowDown' ? 1 : -1;
+        const nextIdx = curIdx === -1
+            ? (delta > 0 ? 0 : items.length - 1)
+            : (curIdx + delta + items.length) % items.length;
+        items.forEach(el => el.classList.remove('ac-active'));
+        items[nextIdx].classList.add('ac-active');
+        items[nextIdx].scrollIntoView({ block: 'nearest' });
+        return;
+    }
+
+    if (e.key === 'Enter') {
+        if (items.length > 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            const chosen = resultsDiv.querySelector('.aplicacao-ac-item[data-selectable="1"].ac-active') || items[0];
+            if (chosen && chosen.dataset.appVal) {
+                selectApplicationModel(chosen.dataset.appVal);
+            }
+        } else {
+            e.preventDefault();
+        }
+        return;
+    }
+
+    if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        resultsDiv.style.display = 'none';
+        return;
+    }
+
+    if (e.key === 'Tab') {
+        resultsDiv.style.display = 'none';
+    }
+}
+window.handleApplicationSearchKeydown = handleApplicationSearchKeydown;
+
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.aplicacao-search-wrapper')) {
+        const resultsDiv = document.getElementById('mp_aplicacao_results');
+        if (resultsDiv) resultsDiv.style.display = 'none';
+    }
+});
+
+function handleApplicationSelect(select) {
+    const value = select ? select.value : '';
+    if (!value) return;
+    selectApplicationModel(value);
 }
 
 function removeApplication(index) {
