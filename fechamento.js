@@ -11,6 +11,7 @@ const state = {
     parcelamentosMap: {}, // Map of origem_tipo + '_' + origem_id -> parcelamento rule
     disabledGroups: {}, // { 'LUJ9F00': { fuel: true, maint: false, estoque: false, custosAdicionais: false } }
     selectedPlate: null,
+    urlFilterPlate: null,
     selectedSupplier: null,
     selectedPosto: null,
     periodLabel: '',
@@ -71,6 +72,34 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.getElementById('filter_start_date')?.addEventListener('change', debouncedFilter);
         document.getElementById('filter_end_date')?.addEventListener('change', debouncedFilter);
         document.getElementById('period_type')?.addEventListener('change', debouncedFilter);
+
+        // Redirecionamento filtrado por veículo a partir do módulo Frota
+        const urlPlaca = (new URLSearchParams(window.location.search).get('placa') || '').trim().toUpperCase();
+        if (urlPlaca) {
+            state.urlFilterPlate = urlPlaca;
+            await generateClosing();
+
+            let matchedOwner = null;
+            let matchedPlate = null;
+            for (const owner of Object.keys(state.closingData || {})) {
+                const found = Object.keys(state.closingData[owner] || {}).find(p => p.toUpperCase() === urlPlaca);
+                if (found) {
+                    matchedOwner = owner;
+                    matchedPlate = found;
+                    break;
+                }
+            }
+
+            if (matchedOwner && matchedPlate) {
+                selectPlate(matchedPlate, matchedOwner);
+            } else {
+                const detailArea = document.getElementById('detailArea');
+                if (detailArea) {
+                    detailArea.innerHTML = `<div class="empty-state"><i data-lucide="search" style="width: 42px; height: 42px; opacity: 0.35; margin-bottom: 0.6rem;"></i><p>Nenhum custo encontrado para a placa <strong>${urlPlaca}</strong> em <strong>${state.periodLabel || 'Mês Atual'}</strong>.</p><p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.35rem;">Altere o período acima ou clique em "Mostrar todas" na barra lateral.</p></div>`;
+                    if (window.lucide) lucide.createIcons();
+                }
+            }
+        }
     }
 });
 
@@ -119,7 +148,7 @@ async function updateIntelligentSupplierFilter() {
                 .select('*, fornecedores:fornecedor_id(nome)')
                 .order('created_at', { ascending: false })
                 .limit(1000);
-            
+
             if (rawP) {
                 purchases = rawP.filter(p => {
                     const dStr = (p.data_emissao || p.data || p.created_at || '').split('T')[0];
@@ -283,39 +312,39 @@ window.populatePostoFilters = () => {
             </div>
         `).join('');
     }
-    
+
     updateMultiselectDisplay(null, 'catPosto');
     updatePostoFilterOptions();
 }
 
 window.updatePostoFilterOptions = (event) => {
     if (event) event.stopPropagation();
-    
+
     const selectedCats = Array.from(document.querySelectorAll('#catPostoDropdown input:checked')).map(cb => cb.value);
-    
+
     const filteredPostos = selectedCats.length > 0
         ? state.postos.filter(p => {
             const cats = state.postToCategoryMap[String(p.id)];
             return cats && selectedCats.some(catId => cats.has(String(catId)));
         })
         : state.postos;
-        
+
     const postoDropdown = document.getElementById('postoDropdown');
     if (postoDropdown) {
         const currentSelected = Array.from(document.querySelectorAll('#postoDropdown input:checked')).map(cb => cb.value);
-        
+
         postoDropdown.innerHTML = filteredPostos.map(p => `
             <div class="multiselect-option" onclick="toggleOption(this, event)">
                 <input type="checkbox" value="${p.id}" ${currentSelected.includes(String(p.id)) ? 'checked' : ''} onchange="updateMultiselectDisplay(event, 'posto')">
                 <label>${p.nome}</label>
             </div>
         `).join('');
-        
+
         if (filteredPostos.length === 0) {
             postoDropdown.innerHTML = '<div style="padding: 1rem; font-size: 0.7rem; color: var(--text-muted); text-align: center;">Nenhum posto encontrado para as categorias selecionadas.</div>';
         }
     }
-    
+
     updateMultiselectDisplay(null, 'catPosto');
     updateMultiselectDisplay(null, 'posto');
 }
@@ -324,7 +353,7 @@ function populateClassificacoes() {
     const dropdown = document.getElementById('classificacaoDropdown');
     if (!dropdown) return;
     const classes = [...new Set(state.vehicles.map(v => v.classificacao))].filter(Boolean).sort();
-    
+
     dropdown.innerHTML = classes.map(c => `
         <div class="multiselect-option" onclick="toggleOption(this, event)">
             <input type="checkbox" value="${c}" onchange="populateProprietarios(); updateMultiselectDisplay(event, 'classificacao');">
@@ -340,7 +369,7 @@ function populateClassificacoes() {
             <label>Vínculo Pessoa (Compras)</label>
         </div>
     `;
-    
+
     updateMultiselectDisplay(null, 'classificacao');
 }
 
@@ -348,7 +377,7 @@ window.populateProprietarios = () => {
     const selectedClasses = Array.from(document.querySelectorAll('#classificacaoDropdown input:checked')).map(cb => cb.value);
     const dropdown = document.getElementById('propDropdown');
     if (!dropdown) return;
-    
+
     let props = [];
     const includeAllByDefault = selectedClasses.length === 0;
 
@@ -357,11 +386,11 @@ window.populateProprietarios = () => {
         const prestadoresNomes = (state.prestadoresComercial || []).map(p => p.nome_prestador);
         props = [...new Set([...props, ...clientesNomes, ...prestadoresNomes])].filter(Boolean);
     }
-    
+
     if (includeAllByDefault || selectedClasses.includes('VINCULO_PESSOA')) {
         props = [...props, ...new Set((state.drivers || []).map(d => d.nome_completo))].filter(Boolean);
     }
-    
+
     const hasVehiclesClasses = selectedClasses.filter(c => c !== 'SAIDA_ESTOQUE' && c !== 'VINCULO_PESSOA');
     if (hasVehiclesClasses.length > 0) {
         const filteredVehicles = state.vehicles.filter(v => hasVehiclesClasses.includes(v.classificacao));
@@ -380,7 +409,7 @@ window.populateProprietarios = () => {
             <label>${p}</label>
         </div>
     `).join('');
-    
+
     updateMultiselectDisplay(null, 'prop');
 }
 
@@ -402,7 +431,7 @@ window.populateFornecedoresFilter = (activeOnly = false) => {
         // Show ALL suppliers initially so user can choose before generating
         suppliers = [...new Set(state.fornecedores.map(f => f.nome))].filter(Boolean).sort();
     }
-    
+
     // Save current selection if any
     const currentSelected = Array.from(document.querySelectorAll('#fornDropdown input:checked')).map(cb => cb.value);
 
@@ -412,19 +441,19 @@ window.populateFornecedoresFilter = (activeOnly = false) => {
             <label>${s}</label>
         </div>
     `).join('');
-    
+
     if (suppliers.length === 0) {
         dropdown.innerHTML = '<div style="padding: 1rem; font-size: 0.7rem; color: var(--text-muted); text-align: center;">Nenhum fornecedor cadastrado.</div>';
     }
-    
+
     updateMultiselectDisplay(null, 'forn');
 }
 
 window.toggleOption = (optionDiv, event) => {
-    if (event.target.tagName === 'INPUT') return; 
+    if (event.target.tagName === 'INPUT') return;
     const cb = optionDiv.querySelector('input');
     cb.checked = !cb.checked;
-    
+
     // Detect type based on parent dropdown ID
     const dropdown = optionDiv.closest('.multiselect-dropdown');
     let type = 'prop';
@@ -434,28 +463,28 @@ window.toggleOption = (optionDiv, event) => {
         else if (dropdown.id === 'postoDropdown') type = 'posto';
         else if (dropdown.id === 'classificacaoDropdown') type = 'classificacao';
     }
-    
+
     // For catPosto, also refresh the posto list based on selected categories
     if (type === 'catPosto') {
         updatePostoFilterOptions();
     }
-    
+
     if (type === 'classificacao') {
         populateProprietarios();
     }
-    
+
     updateMultiselectDisplay(null, type);
 };
 
 window.updateMultiselectDisplay = (event, type = 'prop') => {
     if (event) event.stopPropagation();
-    
+
     let prefix = 'prop';
     if (type === 'forn') prefix = 'forn';
     else if (type === 'catPosto') prefix = 'catPosto';
     else if (type === 'posto') prefix = 'posto';
     else if (type === 'classificacao') prefix = 'classificacao';
-    
+
     // Read label text instead of checkbox value (value can be a UUID/ID)
     const selectedOptions = Array.from(document.querySelectorAll(`#${prefix}Dropdown input:checked`));
     const selectedLabels = selectedOptions.map(cb => {
@@ -463,9 +492,9 @@ window.updateMultiselectDisplay = (event, type = 'prop') => {
         return lbl ? lbl.textContent.trim() : cb.value;
     });
     const label = document.getElementById(`${prefix}SelectedLabel`);
-    
+
     if (!label) return;
-    
+
     if (selectedLabels.length === 0) {
         if (prefix === 'classificacao') {
             label.innerHTML = 'Todas';
@@ -503,14 +532,14 @@ document.addEventListener('click', (e) => {
 
 window.switchModuleTab = (tabId) => {
     state.currentModuleTab = tabId;
-    
+
     // UI Update
     document.querySelectorAll('.tabs-header .tab-item').forEach(t => t.classList.remove('active'));
     document.getElementById(`tab-${tabId}`).classList.add('active');
-    
+
     document.querySelectorAll('.module-view').forEach(v => v.classList.remove('active'));
     document.getElementById(`view-${tabId}`).classList.add('active');
-    
+
     // Manage filter visibility
     const vehicleFilters = ['group-classificacao', 'group-proprietario'];
     vehicleFilters.forEach(id => {
@@ -541,7 +570,7 @@ window.switchModuleTab = (tabId) => {
         renderFuelSummary();
         updateFuelKPIs();
     }
-    
+
     if (window.lucide) lucide.createIcons();
 };
 
@@ -584,7 +613,7 @@ async function generateClosing() {
     }
 
     console.log('Filtrando de:', startDate, 'até:', endDate);
-    
+
     const selectedClasses = Array.from(document.querySelectorAll('#classificacaoDropdown input:checked')).map(cb => cb.value);
     const selectedProps = Array.from(document.querySelectorAll('#propDropdown input:checked')).map(cb => cb.value);
     const selectedCats = Array.from(document.querySelectorAll('#catPostoDropdown input:checked')).map(cb => cb.value);
@@ -606,7 +635,7 @@ async function generateClosing() {
                     .gte(dateCol, start)
                     .lte(dateCol, end)
                     .range(from, from + step - 1);
-                
+
                 if (error) throw error;
                 all = all.concat(data || []);
                 if (!data || data.length < step) done = true;
@@ -671,7 +700,7 @@ async function generateClosing() {
         try {
             // Fetch raw sales first without joins to prevent relation join errors
             const rawSales = await fetchAllRecords('vendas', '*', startDate, endDate, 'data');
-            
+
             if (rawSales.length > 0) {
                 const saleIds = rawSales.map(s => s.id);
                 let rawItems = [];
@@ -684,17 +713,17 @@ async function generateClosing() {
                         .in('venda_id', chunk);
                     if (data) rawItems = rawItems.concat(data);
                 }
-                
+
                 // Fallback: If any sale has 0 items in rawItems, fetch from estoque_movimentacoes directly (matches RLS safety)
                 const hasMissingItems = rawSales.some(s => {
                     const items = rawItems.filter(it => it.venda_id === s.id);
                     return items.length === 0;
                 });
-                
+
                 if (hasMissingItems) {
                     console.log('Fechamento fallback: Buscando itens do histórico de movimentações...');
                     const movs = await fetchAllRecords('estoque_movimentacoes', '*', startDate, endDate, 'data');
-                    
+
                     rawSales.forEach(s => {
                         const items = rawItems.filter(it => it.venda_id === s.id);
                         if (items.length === 0) {
@@ -711,7 +740,7 @@ async function generateClosing() {
                         }
                     });
                 }
-                
+
                 // Map items to sales
                 rawSales.forEach(s => {
                     s.venda_itens = rawItems.filter(it => it.venda_id === s.id);
@@ -731,7 +760,7 @@ async function generateClosing() {
         }
         // Filter out cancelled sales
         sales = (sales || []).filter(s => s.status !== 'CANCELADA');
-        
+
         console.log('Total Bruto Abastecimentos:', fuel.length);
         console.log('Total Bruto Saídas Estoque:', sales.length);
 
@@ -763,10 +792,10 @@ async function generateClosing() {
             renderFuelSummary();
             updateFuelKPIs();
         }
-        
+
         document.getElementById('btnExportPDF').style.display = 'flex';
         document.getElementById('btnExportFuelPDF').style.display = 'flex';
-        
+
     } catch (err) {
         console.error('Erro ao gerar fechamento:', err);
         alert('Erro ao processar dados. Verifique o console.');
@@ -799,7 +828,7 @@ function processData(fuel, maint, vehicles, purchases, sales) {
             if (selectedProps.length > 0 && !selectedProps.includes(owner)) return;
 
             if (!grouped[owner]) grouped[owner] = {};
-            
+
             const subKey = "VENDA ESTOQUE";
             if (!grouped[owner][subKey]) {
                 grouped[owner][subKey] = {
@@ -842,7 +871,7 @@ function processData(fuel, maint, vehicles, purchases, sales) {
                 if (selectedProps.length > 0 && !selectedProps.includes(owner)) return;
 
                 if (!grouped[owner]) grouped[owner] = {};
-                
+
                 const subKey = "VÍNCULO PESSOA";
                 if (!grouped[owner][subKey]) {
                     grouped[owner][subKey] = {
@@ -857,16 +886,16 @@ function processData(fuel, maint, vehicles, purchases, sales) {
                     };
                 }
                 const val = (parseFloat(it.quantidade) || 0) * (parseFloat(it.valor_unitario) || 0);
-                
+
                 grouped[owner][subKey].maint.push({
                     data: p.data_emissao,
                     quantidade: parseFloat(it.quantidade) || 1,
-                    servicos: `${it.produto}${it.marca ? ' ('+it.marca+')' : ''}`,
+                    servicos: `${it.produto}${it.marca ? ' (' + it.marca + ')' : ''}`,
                     tipo: it.tipo === 'servico' ? 'SERVIÇO (COMPRAS)' : 'PEÇA (COMPRAS)',
                     fornecedor: p.fornecedor_nome || 'Fornecedor não inf.',
                     valor: val
                 });
-                
+
                 grouped[owner][subKey].totalMaint += val;
                 grouped[owner][subKey].total += val;
             });
@@ -914,10 +943,10 @@ function processData(fuel, maint, vehicles, purchases, sales) {
             if (!vehicle && f.placa) {
                 vehicle = vehicles.find(v => v.placa === f.placa);
             }
-            
+
             const plate = vehicle?.placa || f.placa;
             const owner = vehicle?.proprietario || 'NÃO INFORMADO';
-            
+
             if (plate && grouped[owner] && grouped[owner][plate]) {
                 grouped[owner][plate].fuel.push(f);
                 grouped[owner][plate].totalFuel += (parseFloat(f.valor_total) || 0);
@@ -936,7 +965,7 @@ function processData(fuel, maint, vehicles, purchases, sales) {
             // Calcular mes de inicio da parcela
             const startPeriod = rule.periodo_inicio; // e.g. '2026-08'
             const [startYear, startMonth] = startPeriod.split('-').map(Number);
-            
+
             // Periodo atual do fechamento
             const currentPeriod = document.getElementById('filter_period')?.value || '';
             let currentYear, currentMonth;
@@ -960,11 +989,14 @@ function processData(fuel, maint, vehicles, purchases, sales) {
 
             // Diferença em meses entre o primeiro mes da parcela e o fechamento selecionado
             const diffMonths = (currentYear - firstInstallmentYear) * 12 + (currentMonth - firstInstallmentMonth);
-            
+            const valParc = parseFloat(rule.valor_parcela) || (valorOriginal / rule.total_parcelas);
+            const valTotalParcelado = parseFloat(rule.valor_total) || valorOriginal;
+            const firstMonthStr = String(firstInstallmentMonth).padStart(2, '0');
+            const parcRegraCompleta = `${rule.total_parcelas}x de R$ ${valParc.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (Total: R$ ${valTotalParcelado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`;
+
             if (diffMonths >= 0 && diffMonths < rule.total_parcelas) {
                 const numParcela = diffMonths + 1;
                 const parcelasRestantes = rule.total_parcelas - numParcela;
-                const valParc = parseFloat(rule.valor_parcela) || (valorOriginal / rule.total_parcelas);
                 const saldoAVencer = parcelasRestantes * valParc;
                 return {
                     valorVigente: valParc,
@@ -973,12 +1005,13 @@ function processData(fuel, maint, vehicles, purchases, sales) {
                     totalParcelas: rule.total_parcelas,
                     parcelasRestantes: parcelasRestantes,
                     saldoAVencer: saldoAVencer,
-                    parcelaInfo: `Parc. ${numParcela}/${rule.total_parcelas} (R$ ${valParc.toLocaleString('pt-BR', {minimumFractionDigits: 2})})`
+                    valorParcelaDefinida: valParc,
+                    valorTotalParcelamento: valTotalParcelado,
+                    parcelaInfo: `Parc. ${numParcela}/${rule.total_parcelas} (R$ ${valParc.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`,
+                    parcelaDetalheCompleto: `${numParcela}ª/${rule.total_parcelas}x • ${parcRegraCompleta}`
                 };
             } else if (diffMonths < 0) {
                 // Parcela com início em período futuro
-                const valParc = parseFloat(rule.valor_parcela) || (valorOriginal / rule.total_parcelas);
-                const firstMonthStr = String(firstInstallmentMonth).padStart(2, '0');
                 return {
                     valorVigente: 0,
                     isParcelado: true,
@@ -986,7 +1019,10 @@ function processData(fuel, maint, vehicles, purchases, sales) {
                     totalParcelas: rule.total_parcelas,
                     parcelasRestantes: rule.total_parcelas,
                     saldoAVencer: valorOriginal,
-                    parcelaInfo: `Parcelado (${rule.total_parcelas}x) - Inicia em ${firstMonthStr}/${firstInstallmentYear}`
+                    valorParcelaDefinida: valParc,
+                    valorTotalParcelamento: valTotalParcelado,
+                    parcelaInfo: `Parcelado (${rule.total_parcelas}x) - Inicia em ${firstMonthStr}/${firstInstallmentYear}`,
+                    parcelaDetalheCompleto: `${parcRegraCompleta}\nInicia em ${firstMonthStr}/${firstInstallmentYear}`
                 };
             } else {
                 // Parcelamento já finalizado em períodos anteriores
@@ -997,7 +1033,10 @@ function processData(fuel, maint, vehicles, purchases, sales) {
                     totalParcelas: rule.total_parcelas,
                     parcelasRestantes: 0,
                     saldoAVencer: 0,
-                    parcelaInfo: `Parcelamento finalizado (${rule.total_parcelas}x)`
+                    valorParcelaDefinida: valParc,
+                    valorTotalParcelamento: valTotalParcelado,
+                    parcelaInfo: `Parcelamento finalizado (${rule.total_parcelas}x)`,
+                    parcelaDetalheCompleto: `Finalizado • ${parcRegraCompleta}`
                 };
             }
         };
@@ -1027,9 +1066,12 @@ function processData(fuel, maint, vehicles, purchases, sales) {
                         totalParcelas: pRes.totalParcelas,
                         parcelasRestantes: pRes.parcelasRestantes,
                         saldoAVencer: pRes.saldoAVencer,
-                        parcelaInfo: pRes.parcelaInfo
+                        valorParcelaDefinida: pRes.valorParcelaDefinida,
+                        valorTotalParcelamento: pRes.valorTotalParcelamento,
+                        parcelaInfo: pRes.parcelaInfo,
+                        parcelaDetalheCompleto: pRes.parcelaDetalheCompleto
                     });
-                    
+
                     grouped[owner][plate].totalMaint += pRes.valorVigente;
                     grouped[owner][plate].total += pRes.valorVigente;
                 }
@@ -1041,7 +1083,7 @@ function processData(fuel, maint, vehicles, purchases, sales) {
             (p.compra_itens || []).forEach(it => {
                 if (it.vinculo_pessoa) return; // Skip person links under vehicle costs
                 if (!it.vinculo_veiculo_id) return;
-                
+
                 const vehicle = vehicles.find(v => v.id === it.vinculo_veiculo_id);
                 if (!vehicle) return;
 
@@ -1059,7 +1101,7 @@ function processData(fuel, maint, vehicles, purchases, sales) {
                             origem_tipo: 'COMPRA',
                             data: p.data_emissao,
                             quantidade: parseFloat(it.quantidade) || 1,
-                            servicos: `${it.produto}${it.marca ? ' ('+it.marca+')' : ''}`,
+                            servicos: `${it.produto}${it.marca ? ' (' + it.marca + ')' : ''}`,
                             tipo: it.tipo === 'servico' ? 'SERVIÇO (COMPRAS)' : 'PEÇA (COMPRAS)',
                             fornecedor: p.fornecedores?.nome || p.fornecedor_nome || 'Fornecedor não inf.',
                             valorOriginal: rawVal,
@@ -1069,9 +1111,12 @@ function processData(fuel, maint, vehicles, purchases, sales) {
                             totalParcelas: pRes.totalParcelas,
                             parcelasRestantes: pRes.parcelasRestantes,
                             saldoAVencer: pRes.saldoAVencer,
-                            parcelaInfo: pRes.parcelaInfo
+                            valorParcelaDefinida: pRes.valorParcelaDefinida,
+                            valorTotalParcelamento: pRes.valorTotalParcelamento,
+                            parcelaInfo: pRes.parcelaInfo,
+                            parcelaDetalheCompleto: pRes.parcelaDetalheCompleto
                         });
-                        
+
                         grouped[owner][plate].totalMaint += pRes.valorVigente;
                         grouped[owner][plate].total += pRes.valorVigente;
                     }
@@ -1098,7 +1143,7 @@ function processData(fuel, maint, vehicles, purchases, sales) {
                 if (grouped[owner] && grouped[owner][plate]) {
                     const pName = productMap[it.produto_id] || it.produto_nome || 'Produto';
                     const val = (parseFloat(it.quantidade) || 0) * (parseFloat(it.valor_unitario) || 0);
-                    
+
                     grouped[owner][plate].estoque.push({
                         data: s.data,
                         produto: pName,
@@ -1107,7 +1152,7 @@ function processData(fuel, maint, vehicles, purchases, sales) {
                         valor: val,
                         codigo: s.codigo
                     });
-                    
+
                     grouped[owner][plate].totalEstoque += val;
                     grouped[owner][plate].total += val;
                 }
@@ -1133,13 +1178,13 @@ function processData(fuel, maint, vehicles, purchases, sales) {
             Object.keys(grouped[owner]).forEach(plate => {
                 const item = grouped[owner][plate];
                 const dis = state.disabledGroups[plate] || {};
-                
+
                 let calcTotal = 0;
                 if (!dis.fuel) calcTotal += item.totalFuel;
                 if (!dis.maint) calcTotal += item.totalMaint;
                 if (!dis.estoque) calcTotal += (item.totalEstoque || 0);
                 if (!dis.custosAdicionais) calcTotal += (item.totalCustosAdicionais || 0);
-                
+
                 item.total = calcTotal;
             });
         });
@@ -1224,7 +1269,7 @@ function processSupplierData(purchases) {
         }
         p.centro_custo = centroCustoNome || '-';
         p.centro = p.centro_custo;
-        
+
         // Resolução inteligente da Placa / Vínculo (Veículo ou Pessoa)
         let vinculoInfo = p.placa || p.vinculo || '';
         if (p.compra_itens && p.compra_itens.length > 0) {
@@ -1269,7 +1314,7 @@ function processSupplierData(purchases) {
         grouped[supplier].purchases.push(p);
         grouped[supplier].total += totalNota;
     });
-    
+
     state.supplierClosingData = grouped;
 }
 
@@ -1407,23 +1452,23 @@ function selectPosto(key) {
                     </tr>
                 </thead>
                 <tbody>
-                    ${data.records.sort((a,b) => new Date(a.data) - new Date(b.data)).map(f => {
-                        const dateFormatted = new Date(f.data + 'T' + (f.horario || '12:00:00')).toLocaleDateString('pt-BR');
-                        const unit = (f.tipo_combustivel || '').toUpperCase().includes('GÁS') ? 'm³' : 'L';
-                        const valTotal = parseFloat(f.valor_total) || 0;
-                        const qty = parseFloat(f.litros) || 0;
-                        const unitPrice = qty > 0 ? (valTotal / qty) : 0;
-                        return `
+                    ${data.records.sort((a, b) => new Date(a.data) - new Date(b.data)).map(f => {
+        const dateFormatted = new Date(f.data + 'T' + (f.horario || '12:00:00')).toLocaleDateString('pt-BR');
+        const unit = (f.tipo_combustivel || '').toUpperCase().includes('GÁS') ? 'm³' : 'L';
+        const valTotal = parseFloat(f.valor_total) || 0;
+        const qty = parseFloat(f.litros) || 0;
+        const unitPrice = qty > 0 ? (valTotal / qty) : 0;
+        return `
                             <tr>
                                 <td data-label="Data / Hora">${dateFormatted} ${f.horario || ''}</td>
                                 <td data-label="Veículo" style="font-weight: 700;">${f.veiculos?.placa || '---'}</td>
                                 <td data-label="Tipo"><span class="status-pill pill-fuel">${f.tipo_combustivel || '---'}</span></td>
                                 <td data-label="Quantidade">${qty.toLocaleString('pt-BR')} ${unit}</td>
                                 <td data-label="Valor Unit." class="val-col">R$ ${unitPrice.toFixed(3)}</td>
-                                <td data-label="Total" class="val-col" style="font-weight: 800; color: var(--primary-light);">R$ ${valTotal.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td>
+                                <td data-label="Total" class="val-col" style="font-weight: 800; color: var(--primary-light);">R$ ${valTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
                             </tr>
                         `;
-                    }).join('')}
+    }).join('')}
                 </tbody>
             </table>
         </div>
@@ -1461,17 +1506,17 @@ function updateKPIs() {
     document.getElementById('kpi_total_geral').innerText = format(totalGeral);
     document.getElementById('kpi_total_fuel').innerText = format(totalFuel);
     document.getElementById('kpi_total_maint').innerText = format(totalMaint);
-    
+
     const kpiTotalEstoque = document.getElementById('kpi_total_estoque');
     if (kpiTotalEstoque) kpiTotalEstoque.innerText = format(totalEstoque);
 
     document.getElementById('kpi_avg_plate').innerText = format(plateCount > 0 ? totalGeral / plateCount : 0);
-    
+
     const selectedClasses = Array.from(document.querySelectorAll('#classificacaoDropdown input:checked')).map(cb => cb.value);
     const hasEstoque = selectedClasses.includes('SAIDA_ESTOQUE');
     const hasPessoa = selectedClasses.includes('VINCULO_PESSOA');
     const hasVehicles = selectedClasses.filter(c => c !== 'SAIDA_ESTOQUE' && c !== 'VINCULO_PESSOA').length > 0;
-    
+
     let label = 'Veículos';
     if ((hasEstoque || hasPessoa) && hasVehicles) {
         label = 'Veículos / Clientes / Pessoas';
@@ -1483,7 +1528,7 @@ function updateKPIs() {
         label = 'Pessoas';
     }
     document.getElementById('kpi_plate_count').innerText = `${plateCount} ${label}`;
-    
+
     document.getElementById('kpi_fuel_count').innerText = `${fuelCount} Registros`;
     document.getElementById('kpi_maint_count').innerText = `${maintCount} Ordens`;
 
@@ -1496,94 +1541,119 @@ function updateSupplierKPIs() {
     let totalNotas = 0;
     let maxVolume = 0;
     let maxSupplier = '-';
-    
+
     // Get selected suppliers from filter
     const selectedForns = Array.from(document.querySelectorAll('#fornDropdown input:checked')).map(cb => cb.value);
     let suppliers = Object.keys(state.supplierClosingData);
-    
+
     if (selectedForns.length > 0) {
         suppliers = suppliers.filter(s => selectedForns.includes(s));
     }
-    
+
     suppliers.forEach(sName => {
         const data = state.supplierClosingData[sName];
         totalFaturado += data.total;
         totalNotas += data.purchases.length;
-        
+
         if (data.total > maxVolume) {
             maxVolume = data.total;
             maxSupplier = sName;
         }
     });
-    
+
     const format = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-    
+
     const kpiTotal = document.getElementById('kpi_forn_total');
     if (kpiTotal) kpiTotal.innerText = format(totalFaturado);
-    
+
     const kpiCount = document.getElementById('kpi_forn_count');
     if (kpiCount) kpiCount.innerText = `${suppliers.length} Fornecedores`;
-    
+
     const kpiNotas = document.getElementById('kpi_forn_notas_total');
     if (kpiNotas) kpiNotas.innerText = totalNotas;
-    
+
     const kpiMax = document.getElementById('kpi_forn_max');
     if (kpiMax) kpiMax.innerText = format(maxVolume);
-    
+
     const kpiMaxLabel = document.getElementById('kpi_forn_max_label');
     if (kpiMaxLabel) kpiMaxLabel.innerText = maxSupplier;
 }
+
+window.clearFechamentoPlateFilter = function() {
+    state.urlFilterPlate = null;
+    renderSummary();
+};
 
 function renderSummary() {
     const list = document.getElementById('summaryList');
     if (!list) return;
 
+    const filterPlateUpper = state.urlFilterPlate ? String(state.urlFilterPlate).trim().toUpperCase() : '';
+    const filterBannerHtml = filterPlateUpper ? `
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.75rem; margin-bottom: 0.75rem; border-radius: 10px; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.32); font-size: 0.76rem; font-weight: 800; color: #059669;">
+            <span>Filtrado: ${filterPlateUpper}</span>
+            <button type="button" onclick="clearFechamentoPlateFilter()" style="background: rgba(255,255,255,0.85); border: 1px solid rgba(16,185,129,0.35); color: #065f46; border-radius: 6px; padding: 2px 8px; font-size: 0.7rem; font-weight: 800; cursor: pointer;">
+                &times; Mostrar todas
+            </button>
+        </div>
+    ` : '';
+
     if (Object.keys(state.closingData).length === 0) {
-        list.innerHTML = '<div class="empty-state"><p>Nenhum dado encontrado para este período/filtro.</p></div>';
+        list.innerHTML = filterBannerHtml + `<div class="empty-state"><p>${filterPlateUpper ? `Nenhum registro encontrado para <strong>${filterPlateUpper}</strong> neste período.` : 'Nenhum dado encontrado para este período/filtro.'}</p></div>`;
         return;
     }
 
     const selectedClasses = Array.from(document.querySelectorAll('#classificacaoDropdown input:checked')).map(cb => cb.value);
     const isSaidaEstoqueOnly = selectedClasses.length === 1 && selectedClasses[0] === 'SAIDA_ESTOQUE';
     const isPessoaOnly = selectedClasses.length === 1 && selectedClasses[0] === 'VINCULO_PESSOA';
-    
-    let html = '';
+
+    let html = filterBannerHtml;
     if (isSaidaEstoqueOnly) {
-        html = '<div class="summary-header"><h2>Resumo por Cliente</h2></div>';
+        html += '<div class="summary-header"><h2>Resumo por Cliente</h2></div>';
     } else if (isPessoaOnly) {
-        html = '<div class="summary-header"><h2>Resumo por Pessoa</h2></div>';
+        html += '<div class="summary-header"><h2>Resumo por Pessoa</h2></div>';
     } else if (selectedClasses.includes('SAIDA_ESTOQUE') || selectedClasses.includes('VINCULO_PESSOA')) {
-        html = '<div class="summary-header"><h2>Resumo por Proprietário / Outros</h2></div>';
+        html += '<div class="summary-header"><h2>Resumo por Proprietário / Outros</h2></div>';
     } else {
-        html = '<div class="summary-header"><h2>Resumo por Proprietário</h2></div>';
+        html += '<div class="summary-header"><h2>Resumo por Proprietário</h2></div>';
     }
 
-    // Sort owners alphabetically
-    const owners = Object.keys(state.closingData).sort();
+    // Sort owners alphabetically (aplicando filtro por placa se veio da Frota)
+    const owners = Object.keys(state.closingData).sort().filter(owner => {
+        if (!filterPlateUpper) return true;
+        const plates = state.closingData[owner] || {};
+        return Object.keys(plates).some(p => p.toUpperCase() === filterPlateUpper);
+    });
+
+    if (filterPlateUpper && owners.length === 0) {
+        list.innerHTML = filterBannerHtml + `<div class="empty-state"><p>Nenhum custo encontrado para a placa <strong>${filterPlateUpper}</strong> neste período.</p></div>`;
+        return;
+    }
 
     owners.forEach(owner => {
         const plates = state.closingData[owner];
-        const ownerTotal = Object.values(plates).reduce((acc, p) => acc + p.total, 0);
+        const visiblePlates = Object.keys(plates).sort().filter(p => !filterPlateUpper || p.toUpperCase() === filterPlateUpper);
+        const ownerTotal = visiblePlates.reduce((acc, p) => acc + plates[p].total, 0);
 
         html += `
             <div class="owner-group">
                 <div class="owner-header" onclick="toggleOwnerGroup(this)">
                     <div class="owner-info">
                         <span class="owner-name">${owner}</span>
-                        <span style="font-size: 0.7rem; color: var(--text-muted);">${plates["VENDA ESTOQUE"] ? 'Venda Estoque' : (plates["VÍNCULO PESSOA"] ? 'Vínculo Pessoa' : `${Object.keys(plates).length} veículo(s)`)}</span>
+                        <span style="font-size: 0.7rem; color: var(--text-muted);">${plates["VENDA ESTOQUE"] ? 'Venda Estoque' : (plates["VÍNCULO PESSOA"] ? 'Vínculo Pessoa' : `${visiblePlates.length} veículo(s)`)}</span>
                     </div>
                     <span class="owner-total">${ownerTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>
                 </div>
                 <div class="plate-list">
-                    ${Object.keys(plates).sort().map(plate => {
-                        const data = plates[plate];
-                        return `
+                    ${visiblePlates.map(plate => {
+            const data = plates[plate];
+            return `
                             <div class="plate-item ${state.selectedPlate === plate ? 'active' : ''}" onclick="selectPlate('${plate}', '${owner}')">
                                 <span class="plate-label">${plate}</span>
                                 <span class="plate-value">${data.total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>
                             </div>
                         `;
-                    }).join('')}
+        }).join('')}
                 </div>
             </div>
         `;
@@ -1651,10 +1721,10 @@ function selectPlate(plate, owner) {
                     </label>
                 </div>
                 <div class="hierarchical-list">
-                    ${data.fuel.length === 0 ? '<p style="text-align:center; color:var(--text-muted); padding: 1rem;">Nenhum abastecimento no período.</p>' : 
-                        Object.keys(fuelByDriver).sort().map(dName => {
-                            const group = fuelByDriver[dName];
-                            return `
+                    ${data.fuel.length === 0 ? '<p style="text-align:center; color:var(--text-muted); padding: 1rem;">Nenhum abastecimento no período.</p>' :
+                Object.keys(fuelByDriver).sort().map(dName => {
+                    const group = fuelByDriver[dName];
+                    return `
                                 <div class="driver-group" style="background: rgba(255,255,255,0.02); border: 1px solid var(--border-card); border-radius: 10px; margin-bottom: 0.5rem; overflow: hidden;">
                                     <div class="driver-header" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'none' ? 'block' : 'none'" 
                                          style="padding: 1rem; cursor: pointer; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-card);">
@@ -1677,13 +1747,13 @@ function selectPlate(plate, owner) {
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                ${group.records.sort((a,b) => new Date(a.data) - new Date(b.data)).map(f => `
+                                                ${group.records.sort((a, b) => new Date(a.data) - new Date(b.data)).map(f => `
                                                     <tr>
                                                         <td data-label="Data">${new Date(f.data + 'T12:00:00').toLocaleDateString('pt-BR')}</td>
                                                         <td data-label="Tipo"><span class="status-pill pill-fuel" style="font-size: 0.6rem;">${f.tipo_combustivel}</span></td>
                                                         <td data-label="Litros">${f.litros} L</td>
                                                         <td data-label="Valor Unit." class="val-col">R$ ${(f.valor_total / f.litros).toFixed(2)}</td>
-                                                        <td data-label="Total" class="val-col" style="font-weight: 700;">R$ ${parseFloat(f.valor_total).toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td>
+                                                        <td data-label="Total" class="val-col" style="font-weight: 700;">R$ ${parseFloat(f.valor_total).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
                                                     </tr>
                                                 `).join('')}
                                             </tbody>
@@ -1691,8 +1761,8 @@ function selectPlate(plate, owner) {
                                     </div>
                                 </div>
                             `;
-                        }).join('')
-                    }
+                }).join('')
+            }
                     ${data.fuel.length > 0 ? `
                         <div style="display: flex; justify-content: space-between; padding: 1rem; background: rgba(16, 185, 129, 0.1); border-radius: 10px; margin-top: 0.5rem;">
                             <span style="font-weight: 800; font-size: 0.9rem;">Total Abastecimento Placa ${fuelDisabled ? '(DESCONSIDERADO)' : ''}</span>
@@ -1729,15 +1799,15 @@ function selectPlate(plate, owner) {
                         </tr>
                     </thead>
                     <tbody>
-                        ${data.maint.length === 0 ? '<tr><td colspan="6" data-label="Aviso" style="text-align:center; color:var(--text-muted);">Nenhuma manutenção/compra no período.</td></tr>' : 
-                            data.maint.sort((a,b) => new Date(a.data) - new Date(b.data)).map(m => {
-                                const isParc = m.isParcelado;
-                                const parcBadge = isParc ? `<span class="status-pill" style="font-size: 0.65rem; background: rgba(99, 102, 241, 0.15); color: #818cf8; border: 1px solid rgba(99, 102, 241, 0.3); display: block; margin-top: 2px;">${m.parcelaInfo}</span>` : '';
-                                const origTipo = m.origem_tipo || 'MANUTENCAO';
-                                const origId = m.origem_id || '';
-                                const valTotalOriginal = m.valorOriginal || m.valor;
+                        ${data.maint.length === 0 ? '<tr><td colspan="6" data-label="Aviso" style="text-align:center; color:var(--text-muted);">Nenhuma manutenção/compra no período.</td></tr>' :
+                data.maint.sort((a, b) => new Date(a.data) - new Date(b.data)).map(m => {
+                    const isParc = m.isParcelado;
+                    const parcBadge = isParc ? `<span class="status-pill" style="font-size: 0.65rem; background: rgba(99, 102, 241, 0.15); color: #818cf8; border: 1px solid rgba(99, 102, 241, 0.3); display: block; margin-top: 2px;">${m.parcelaInfo}</span>` : '';
+                    const origTipo = m.origem_tipo || 'MANUTENCAO';
+                    const origId = m.origem_id || '';
+                    const valTotalOriginal = m.valorOriginal || m.valor;
 
-                                return `
+                    return `
                                     <tr>
                                         <td data-label="Data">${new Date(m.data + 'T12:00:00').toLocaleDateString('pt-BR')}</td>
                                         <td data-label="Qtd" style="text-align: center; font-weight: 700;">${m.quantidade || 1}</td>
@@ -1748,8 +1818,8 @@ function selectPlate(plate, owner) {
                                         </td>
                                         <td data-label="Fornecedor">${m.fornecedor}</td>
                                         <td data-label="Valor" class="val-col" style="font-weight: 700;">
-                                            R$ ${m.valor.toLocaleString('pt-BR', {minimumFractionDigits: 2})}
-                                            ${isParc ? `<div style="font-size: 0.65rem; color: var(--text-muted); text-decoration: line-through;">Total: R$ ${valTotalOriginal.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</div>` : ''}
+                                            R$ ${m.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                            ${isParc ? `<div style="font-size: 0.65rem; color: var(--text-muted); text-decoration: line-through;">Total: R$ ${valTotalOriginal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>` : ''}
                                         </td>
                                         <td data-label="Parcelamento" style="text-align: center;">
                                             <button onclick="openParcelamentoModal('${origTipo}', '${origId}', '${plate}', ${valTotalOriginal}, '${m.servicos.replace(/'/g, "\\'")}')" style="padding: 0.3rem 0.6rem; font-size: 0.75rem; background: rgba(99, 102, 241, 0.1); border: 1px solid rgba(99, 102, 241, 0.25); color: var(--primary-light); border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
@@ -1758,8 +1828,8 @@ function selectPlate(plate, owner) {
                                         </td>
                                     </tr>
                                   `;
-                            }).join('')
-                        }
+                }).join('')
+            }
                     </tbody>
                 </table>
                 ${data.maint.length > 0 ? `
@@ -1797,20 +1867,20 @@ function selectPlate(plate, owner) {
                     </tr>
                 </thead>
                 <tbody>
-                    ${listEstoque.length === 0 ? '<tr><td colspan="6" data-label="Aviso" style="text-align:center; color:var(--text-muted);">Nenhuma movimentação de estoque no período.</td></tr>' : 
-                        listEstoque.sort((a,b) => new Date(a.data) - new Date(b.data)).map(e => {
-                            return `
+                    ${listEstoque.length === 0 ? '<tr><td colspan="6" data-label="Aviso" style="text-align:center; color:var(--text-muted);">Nenhuma movimentação de estoque no período.</td></tr>' :
+            listEstoque.sort((a, b) => new Date(a.data) - new Date(b.data)).map(e => {
+                return `
                                 <tr>
                                     <td data-label="Data">${new Date(e.data).toLocaleDateString('pt-BR')}</td>
                                     <td data-label="Cód. Venda"><span class="status-pill pill-fuel" style="font-size: 0.65rem; background: rgba(99, 102, 241, 0.1); color: var(--primary-light); border-color: rgba(99, 102, 241, 0.2);">${e.codigo || 'S/C'}</span></td>
                                     <td data-label="Produto / SKU" style="font-weight: 700;">${e.produto}</td>
                                     <td data-label="Qtd" style="text-align: center; font-weight: 700;">${parseFloat(e.quantidade)}</td>
-                                    <td data-label="Valor Unit." class="val-col">R$ ${parseFloat(e.valor_unitario).toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td>
-                                    <td data-label="Total" class="val-col" style="font-weight: 800; color: var(--primary-light);">R$ ${parseFloat(e.valor).toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td>
+                                    <td data-label="Valor Unit." class="val-col">R$ ${parseFloat(e.valor_unitario).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
+                                    <td data-label="Total" class="val-col" style="font-weight: 800; color: var(--primary-light);">R$ ${parseFloat(e.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
                                 </tr>
                             `;
-                        }).join('')
-                    }
+            }).join('')
+        }
                 </tbody>
             </table>
             ${listEstoque.length > 0 ? `
@@ -1850,11 +1920,11 @@ function selectPlate(plate, owner) {
                         </tr>
                     </thead>
                     <tbody>
-                        ${listCustosAdd.length === 0 ? '<tr><td colspan="3" data-label="Aviso" style="text-align:center; color:var(--text-muted);">Nenhum custo adicional lançado para esta placa no período.</td></tr>' : 
-                            listCustosAdd.map(c => `
+                        ${listCustosAdd.length === 0 ? '<tr><td colspan="3" data-label="Aviso" style="text-align:center; color:var(--text-muted);">Nenhum custo adicional lançado para esta placa no período.</td></tr>' :
+                listCustosAdd.map(c => `
                                 <tr>
                                     <td data-label="Descrição" style="font-weight: 700;">${c.descricao}</td>
-                                    <td data-label="Valor" class="val-col" style="font-weight: 800; color: #ef4444;">R$ ${parseFloat(c.valor).toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td>
+                                    <td data-label="Valor" class="val-col" style="font-weight: 800; color: #ef4444;">R$ ${parseFloat(c.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
                                     <td data-label="Ações" style="text-align: center;">
                                         <button onclick="excluirCustoAdicional('${c.id}')" style="padding: 0.3rem 0.5rem; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 6px; color: #ef4444; cursor: pointer;">
                                             <i data-lucide="trash-2" style="width: 13px; height: 13px;"></i>
@@ -1862,7 +1932,7 @@ function selectPlate(plate, owner) {
                                     </td>
                                 </tr>
                             `).join('')
-                        }
+            }
                     </tbody>
                 </table>
                 ${listCustosAdd.length > 0 ? `
@@ -1889,17 +1959,17 @@ function renderSupplierSummary() {
     }
 
     let html = '<div class="summary-header"><h2>Fornecedores Faturados</h2></div>';
-    
+
     const selectedForns = Array.from(document.querySelectorAll('#fornDropdown input:checked')).map(cb => cb.value);
-    
+
     let suppliers = Object.keys(state.supplierClosingData);
-    
+
     // Applying filter
     if (selectedForns.length > 0) {
         suppliers = suppliers.filter(s => selectedForns.includes(s));
     }
 
-    suppliers.sort((a,b) => state.supplierClosingData[b].total - state.supplierClosingData[a].total);
+    suppliers.sort((a, b) => state.supplierClosingData[b].total - state.supplierClosingData[a].total);
 
     suppliers.forEach(sName => {
         const data = state.supplierClosingData[sName];
@@ -1969,7 +2039,7 @@ function selectSupplier(sName) {
                             <td data-label="Espécie">${p.especie || '-'}</td>
                             <td data-label="Placa">${p.placa_vinculo && p.placa_vinculo !== '-' ? `<span class="status-pill" style="font-size: 0.7rem; padding: 2px 6px; background: rgba(99, 102, 241, 0.12); color: var(--primary-light); border: 1px solid rgba(99, 102, 241, 0.25);">${p.placa_vinculo}</span>` : '-'}</td>
                             <td data-label="Descrição / Peça" style="max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${(p.descricao_pecas || '').replace(/"/g, '&quot;')}">${p.descricao_pecas || '-'}</td>
-                            <td data-label="Valor Total" class="val-col" style="font-weight: 800; color: var(--primary-light);">R$ ${parseFloat(p.valorTotal || p.valor_total).toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td>
+                            <td data-label="Valor Total" class="val-col" style="font-weight: 800; color: var(--primary-light);">R$ ${parseFloat(p.valorTotal || p.valor_total).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
                         </tr>
                         <tr id="items-${p.id}" style="display: none; background: rgba(0,0,0,0.15);">
                             <td colspan="6" style="padding: 1rem;">
@@ -1986,17 +2056,17 @@ function selectSupplier(sName) {
                                     </thead>
                                     <tbody>
                                         ${(p.compra_itens || []).map(it => {
-                                            const plate = it.vinculo_pessoa || state.vehicles.find(v => v.id === it.vinculo_veiculo_id)?.placa || '-';
-                                            return `
+        const plate = it.vinculo_pessoa || state.vehicles.find(v => v.id === it.vinculo_veiculo_id)?.placa || '-';
+        return `
                                                 <tr style="background: none; border-color: rgba(255,255,255,0.05);">
-                                                    <td style="border: none;">${it.produto} ${it.marca ? '['+it.marca+']' : ''}</td>
+                                                    <td style="border: none;">${it.produto} ${it.marca ? '[' + it.marca + ']' : ''}</td>
                                                     <td style="border: none; text-align: center;"><span class="status-pill" style="font-size: 0.6rem; padding: 2px 4px;">${plate}</span></td>
                                                     <td style="border: none;">${it.quantidade} ${it.unidade || ''}</td>
-                                                    <td style="border: none; text-align: right;">R$ ${parseFloat(it.valor_unitario).toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td>
-                                                    <td style="border: none; text-align: right; font-weight: 700;">R$ ${(it.quantidade * it.valor_unitario).toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td>
+                                                    <td style="border: none; text-align: right;">R$ ${parseFloat(it.valor_unitario).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
+                                                    <td style="border: none; text-align: right; font-weight: 700;">R$ ${(it.quantidade * it.valor_unitario).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
                                                 </tr>
                                             `;
-                                        }).join('')}
+    }).join('')}
                                     </tbody>
                                 </table>
                             </td>
@@ -2145,7 +2215,7 @@ window.updateAllDiscounts = (sName) => {
     const data = state.supplierClosingData[sName];
     const container = document.getElementById('discounts_container');
     const rows = container.querySelectorAll('.discount-row');
-    
+
     data.discounts = [];
     let totalDiscount = 0;
 
@@ -2153,7 +2223,7 @@ window.updateAllDiscounts = (sName) => {
         const desc = row.querySelector('.dsc-desc').value;
         const type = row.querySelector('.dsc-type').value;
         const val = parseFloat(row.querySelector('.dsc-value').value) || 0;
-        
+
         let amount = 0;
         if (type === 'PERC') {
             amount = data.total * (val / 100);
@@ -2164,14 +2234,14 @@ window.updateAllDiscounts = (sName) => {
         data.discounts.push({ desc, type, value: val, amount });
         totalDiscount += amount;
     });
-    
+
     data.totalDiscount = totalDiscount;
     const liquido = data.total - totalDiscount;
-    
+
     const liquidoEl = document.getElementById('liquido_total');
     if (liquidoEl) {
         liquidoEl.innerText = liquido.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-        
+
         // Update hint
         let hint = document.getElementById('discount_hint');
         if (totalDiscount > 0) {
@@ -2210,7 +2280,7 @@ function exportToPDF() {
     }
     const { jsPDF } = window.jspdf;
     const doc = jsPDF('p', 'mm', 'a4');
-    
+
     const margin = 15;
     let y = 20;
 
@@ -2218,16 +2288,16 @@ function exportToPDF() {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(16);
     doc.text(title, margin, y);
-    
+
     y += 8;
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
     doc.text(`Gerado em: ${new Date().toLocaleString('pt-BR')}`, margin, y);
-    
+
     const selectedClasses = Array.from(document.querySelectorAll('#classificacaoDropdown input:checked')).map(cb => cb.value);
     const filterClass = selectedClasses.length > 0 ? selectedClasses.join(', ') : 'TODAS';
     const selectedProps = Array.from(document.querySelectorAll('#propDropdown input:checked')).map(cb => cb.value);
-    
+
     y += 5;
     doc.text(`Filtro Classificação: ${filterClass}`, margin, y);
     if (selectedProps.length > 0) {
@@ -2337,12 +2407,15 @@ function exportToPDF() {
                 if (data.maint) {
                     data.maint.forEach(m => {
                         if (m.isParcelado && m.saldoAVencer > 0) {
+                            const qtdStr = m.quantidade && m.quantidade > 1 ? `${m.quantidade}x ` : '';
+                            const descCompleta = `${qtdStr}${m.servicos}`;
+                            const parcDetalhe = m.parcelaDetalheCompleto || m.parcelaInfo;
                             parcRows.push([
                                 plate,
                                 owner.toUpperCase(),
-                                m.servicos,
+                                descCompleta,
                                 m.fornecedor,
-                                m.parcelaInfo,
+                                parcDetalhe,
                                 m.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
                                 `${m.parcelasRestantes}x`,
                                 m.saldoAVencer.toLocaleString('pt-BR', { minimumFractionDigits: 2 })
@@ -2373,7 +2446,7 @@ function exportToPDF() {
         });
     }
 
-    doc.save(`FECHAMENTO_${state.periodLabel.replace(' ','_')}_${selectedClasses.join('_') || 'TODAS'}.pdf`);
+    doc.save(`FECHAMENTO_${state.periodLabel.replace(' ', '_')}_${selectedClasses.join('_') || 'TODAS'}.pdf`);
 }
 
 function exportSupplierConsolidatedPDF() {
@@ -2388,7 +2461,7 @@ function exportSupplierConsolidatedPDF() {
     doc.setFontSize(18);
     doc.setTextColor(30, 41, 59);
     doc.text(`CONSOLIDADO FORNECEDORES`, margin, y);
-    
+
     y += 7;
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
@@ -2398,7 +2471,7 @@ function exportSupplierConsolidatedPDF() {
     const selectedForns = Array.from(document.querySelectorAll('#fornDropdown input:checked')).map(cb => cb.value);
     let suppliersToExport = Object.keys(state.supplierClosingData);
     if (selectedForns.length > 0) suppliersToExport = suppliersToExport.filter(s => selectedForns.includes(s));
-    suppliersToExport.sort((a,b) => state.supplierClosingData[b].total - state.supplierClosingData[a].total);
+    suppliersToExport.sort((a, b) => state.supplierClosingData[b].total - state.supplierClosingData[a].total);
 
     // KPI Section in PDF (Mock UI Cards)
     y += 12;
@@ -2414,7 +2487,7 @@ function exportSupplierConsolidatedPDF() {
     });
 
     const cardWidth = (pageWidth - (margin * 2) - 10) / 3;
-    
+
     // Card 1: Total Bruto
     doc.setFillColor(30, 41, 59);
     doc.roundedRect(margin, y, cardWidth, 20, 2, 2, 'F');
@@ -2423,7 +2496,7 @@ function exportSupplierConsolidatedPDF() {
     doc.text('TOTAL BRUTO', margin + 5, y + 6);
     doc.setFontSize(11);
     doc.text(grandBruto.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), margin + 5, y + 13);
-    
+
     // Card 2: Notas
     doc.setFillColor(16, 185, 129); // Success Green
     doc.roundedRect(margin + cardWidth + 5, y, cardWidth, 20, 2, 2, 'F');
@@ -2446,11 +2519,11 @@ function exportSupplierConsolidatedPDF() {
 
     suppliersToExport.forEach((sName, index) => {
         const data = state.supplierClosingData[sName];
-        
+
         // Supplier Section Header
         y += 8;
         if (y > 270) { doc.addPage(); y = 20; }
-        
+
         doc.setFillColor(241, 245, 249);
         doc.rect(margin, y, pageWidth - (margin * 2), 7, 'F');
         doc.setFont('helvetica', 'bold');
@@ -2460,7 +2533,7 @@ function exportSupplierConsolidatedPDF() {
 
         // Table of Notes for this supplier
         const noteRows = getSortedPurchases(data.purchases).map(p => {
-             return [
+            return [
                 new Date(p.data_emissao + 'T12:00:00').toLocaleDateString('pt-BR'),
                 p.numeroNota || p.numero_nota || '-',
                 p.especie || '-',
@@ -2488,22 +2561,22 @@ function exportSupplierConsolidatedPDF() {
         if (y > 270) { doc.addPage(); y = 20; }
         doc.setFontSize(7.5);
         const liquid = data.total - (data.totalDiscount || 0);
-        doc.text(`Subtotal Bruto: R$ ${data.total.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`, pageWidth - margin, y, { align: 'right' });
-        
+        doc.text(`Subtotal Bruto: R$ ${data.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, pageWidth - margin, y, { align: 'right' });
+
         if (data.totalDiscount > 0) {
             (data.discounts || []).forEach(dsc => {
                 if (dsc.amount > 0) {
                     y += 3.5;
                     doc.setTextColor(239, 68, 68);
-                    doc.text(`${dsc.desc || 'Desconto'}: - R$ ${dsc.amount.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`, pageWidth - margin, y, { align: 'right' });
+                    doc.text(`${dsc.desc || 'Desconto'}: - R$ ${dsc.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, pageWidth - margin, y, { align: 'right' });
                 }
             });
             doc.setTextColor(30, 41, 59);
         }
-        
+
         y += 4.5;
         doc.setFont('helvetica', 'bold');
-        doc.text(`LÍQUIDO A PAGAR (${sName}): R$ ${liquid.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`, pageWidth - margin, y, { align: 'right' });
+        doc.text(`LÍQUIDO A PAGAR (${sName}): R$ ${liquid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, pageWidth - margin, y, { align: 'right' });
         y += 6;
     });
 
@@ -2514,7 +2587,7 @@ function exportSupplierConsolidatedPDF() {
     doc.setFont('helvetica', 'normal');
     doc.text('Documento gerado automaticamente pelo sistema de fechamento FrotaLink.', margin, finalY);
 
-    doc.save(`CONSOLIDADO_FORNECEDORES_${state.periodLabel.replace(' ','_')}.pdf`);
+    doc.save(`CONSOLIDADO_FORNECEDORES_${state.periodLabel.replace(' ', '_')}.pdf`);
 }
 
 function exportDetailedReportPDF() {
@@ -2558,20 +2631,20 @@ function generateDetailedReportPDF() {
 
     // ── Paleta de cores ──────────────────────────────────────────────
     const C = {
-        dark:    [15, 23, 42],
-        slate:   [71, 85, 105],
-        muted:   [100, 116, 139],
-        white:   [255, 255, 255],
+        dark: [15, 23, 42],
+        slate: [71, 85, 105],
+        muted: [100, 116, 139],
+        white: [255, 255, 255],
         primary: [79, 70, 229],
-        fuel:    [5, 150, 105],
-        maint:   [180, 110, 0],
-        extra:   [185, 28, 28],
+        fuel: [5, 150, 105],
+        maint: [180, 110, 0],
+        extra: [185, 28, 28],
         estoque: [67, 56, 202],
-        green:   [209, 250, 229],
-        amber:   [254, 243, 199],
-        red:     [254, 226, 226],
-        indigo:  [224, 231, 255],
-        gray:    [241, 245, 249],
+        green: [209, 250, 229],
+        amber: [254, 243, 199],
+        red: [254, 226, 226],
+        indigo: [224, 231, 255],
+        gray: [241, 245, 249],
     };
 
     // ── Helpers ──────────────────────────────────────────────────────
@@ -2752,9 +2825,10 @@ function generateDetailedReportPDF() {
                     // Limpa o sufixo redundante "(SERVIÇO (COMPRAS))" ou "(PEÇA (COMPRAS))"
                     let desc = m.servicos || '';
                     desc = desc.replace(/\s*\((SERVIÇO|PEÇA|SERVIÇO DE COMPRA|SERVICE)\s*(\(COMPRAS?\))?[)]/gi, '').trim();
+                    const qtdPrefix = m.quantidade && m.quantidade > 1 ? `${m.quantidade}x ` : '';
                     const tipoLabel = m.tipo ? ` [${m.tipo}]` : '';
-                    const parcInfo = m.isParcelado ? ` • ${m.parcelaInfo}` : '';
-                    const fullDesc = `${desc}${tipoLabel}${parcInfo}`;
+                    const parcInfo = m.isParcelado ? ` • ${m.parcelaDetalheCompleto || m.parcelaInfo}` : '';
+                    const fullDesc = `${qtdPrefix}${desc}${tipoLabel}${parcInfo}`;
                     const saldo = m.isParcelado && m.saldoAVencer > 0 ? m.saldoAVencer : 0;
                     totalAVencer += saldo;
                     return [
@@ -2865,10 +2939,10 @@ function generateDetailedReportPDF() {
             // ─── Sumário do veículo ──────────────────────────────────
             checkPage(22);
             const summaryItems = [];
-            if (data.totalFuel > 0 && !dis.fuel)          summaryItems.push(['⛽ Abastecimento', data.totalFuel.toLocaleString('pt-BR', { minimumFractionDigits: 2, style: 'currency', currency: 'BRL' })]);
-            if (data.totalMaint > 0 && !dis.maint)         summaryItems.push(['🔧 Manutenções / Compras', data.totalMaint.toLocaleString('pt-BR', { minimumFractionDigits: 2, style: 'currency', currency: 'BRL' })]);
-            if (data.totalEstoque > 0 && !dis.estoque)     summaryItems.push(['📦 Estoque', data.totalEstoque.toLocaleString('pt-BR', { minimumFractionDigits: 2, style: 'currency', currency: 'BRL' })]);
-            if ((data.totalCustosAdicionais||0) > 0 && !dis.custosAdicionais) summaryItems.push(['➕ Custos Adicionais', (data.totalCustosAdicionais||0).toLocaleString('pt-BR', { minimumFractionDigits: 2, style: 'currency', currency: 'BRL' })]);
+            if (data.totalFuel > 0 && !dis.fuel) summaryItems.push(['⛽ Abastecimento', data.totalFuel.toLocaleString('pt-BR', { minimumFractionDigits: 2, style: 'currency', currency: 'BRL' })]);
+            if (data.totalMaint > 0 && !dis.maint) summaryItems.push(['🔧 Manutenções / Compras', data.totalMaint.toLocaleString('pt-BR', { minimumFractionDigits: 2, style: 'currency', currency: 'BRL' })]);
+            if (data.totalEstoque > 0 && !dis.estoque) summaryItems.push(['📦 Estoque', data.totalEstoque.toLocaleString('pt-BR', { minimumFractionDigits: 2, style: 'currency', currency: 'BRL' })]);
+            if ((data.totalCustosAdicionais || 0) > 0 && !dis.custosAdicionais) summaryItems.push(['➕ Custos Adicionais', (data.totalCustosAdicionais || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, style: 'currency', currency: 'BRL' })]);
             summaryItems.push([
                 { content: `TOTAL VEÍCULO (${plate})`, styles: { fontStyle: 'bold', fillColor: C.dark, textColor: C.white } },
                 { content: `R$ ${data.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, styles: { fontStyle: 'bold', fillColor: C.dark, textColor: [167, 243, 208], halign: 'right' } }
@@ -2931,11 +3005,11 @@ function exportSupplierDetailedPDF() {
         doc.setFontSize(10);
         doc.setTextColor(255, 255, 255);
         doc.text(sName.toUpperCase(), margin + 5, y + 6.5);
-        
+
         const netTotal = data.total - (data.totalDiscount || 0);
         const totalStr = `NET TOTAL: R$ ${netTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
         doc.text(totalStr, pageWidth - margin - 5 - doc.getTextWidth(totalStr), y + 6.5);
-        
+
         y += 14;
         doc.setTextColor(30, 41, 59);
         doc.setFontSize(8);
@@ -2954,7 +3028,7 @@ function exportSupplierDetailedPDF() {
             const espStr = p.especie && p.especie !== '-' ? ` | ESPÉCIE: ${p.especie}` : '';
             const placaStr = p.placa_vinculo && p.placa_vinculo !== '-' ? ` | PLACA: ${p.placa_vinculo}` : '';
             const descStr = p.descricao_pecas && p.descricao_pecas !== '-' ? ` | ITENS: ${p.descricao_pecas}` : '';
-            doc.text(`NOTA #${p.numeroNota || p.numero_nota || '-'} | DATA: ${new Date(p.data_emissao + 'T12:00:00').toLocaleDateString('pt-BR')}${espStr}${placaStr}${descStr} | VALOR: R$ ${parseFloat(p.valorTotal || p.valor_total).toLocaleString('pt-BR', {minimumFractionDigits: 2})}`, margin, y);
+            doc.text(`NOTA #${p.numeroNota || p.numero_nota || '-'} | DATA: ${new Date(p.data_emissao + 'T12:00:00').toLocaleDateString('pt-BR')}${espStr}${placaStr}${descStr} | VALOR: R$ ${parseFloat(p.valorTotal || p.valor_total).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, margin, y);
             y += 2.5;
 
             const itemRows = (p.compra_itens || []).map(it => {
@@ -2996,7 +3070,7 @@ function exportSupplierDetailedPDF() {
         doc.setFontSize(8);
         doc.text(`Valor Bruto Acumulado:`, margin, y);
         doc.text(`R$ ${data.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, pageWidth - margin - 30, y, { align: 'right' });
-        
+
         if (data.totalDiscount > 0) {
             (data.discounts || []).forEach(dsc => {
                 if (dsc.amount > 0) {
@@ -3017,7 +3091,7 @@ function exportSupplierDetailedPDF() {
         doc.text(`R$ ${netTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, pageWidth - margin - 30, y, { align: 'right' });
     });
 
-    doc.save(`DETALHADO_FORNECEDORES_${state.periodLabel.replace(' ','_')}.pdf`);
+    doc.save(`DETALHADO_FORNECEDORES_${state.periodLabel.replace(' ', '_')}.pdf`);
 }
 
 function exportFuelConsolidatedPDF() {
@@ -3032,7 +3106,7 @@ function exportFuelConsolidatedPDF() {
     doc.setFontSize(18);
     doc.setTextColor(30, 41, 59);
     doc.text(`FECHAMENTO ABASTECE - POSTOS`, margin, y);
-    
+
     y += 7;
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
@@ -3055,7 +3129,7 @@ function exportFuelConsolidatedPDF() {
     });
 
     const cardWidth = (pageWidth - (margin * 2) - 10) / 3;
-    
+
     // Card 1: Total
     doc.setFillColor(30, 41, 59);
     doc.roundedRect(margin, y, cardWidth, 20, 2, 2, 'F');
@@ -3064,7 +3138,7 @@ function exportFuelConsolidatedPDF() {
     doc.text('TOTAL ABASTECIDO', margin + 5, y + 6);
     doc.setFontSize(11);
     doc.text(grandBruto.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), margin + 5, y + 13);
-    
+
     // Card 2: Litros
     doc.setFillColor(79, 70, 229);
     doc.roundedRect(margin + cardWidth + 5, y, cardWidth, 20, 2, 2, 'F');
@@ -3119,7 +3193,7 @@ function exportFuelConsolidatedPDF() {
         }
     });
 
-    doc.save(`CONSOLIDADO_ABASTECIMENTO_${state.periodLabel.replace(' ','_')}.pdf`);
+    doc.save(`CONSOLIDADO_ABASTECIMENTO_${state.periodLabel.replace(' ', '_')}.pdf`);
 }
 
 function exportFuelDetailedPDF() {
@@ -3163,17 +3237,17 @@ function exportFuelDetailedPDF() {
         doc.setFontSize(10);
         doc.setTextColor(255, 255, 255);
         doc.text(`${data.posto.toUpperCase()} (${data.categoria.toUpperCase()})`, margin + 5, y + 6.5);
-        
+
         const totalStr = `TOTAL: R$ ${data.totalVal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
         doc.text(totalStr, pageWidth - margin - 5 - doc.getTextWidth(totalStr), y + 6.5);
-        
+
         y += 14;
         doc.setTextColor(30, 41, 59);
         doc.setFontSize(8);
         doc.text(`RELATÓRIO DETALHADO DE ABASTECIMENTOS - ${state.periodLabel} | Gerado em ${new Date().toLocaleDateString('pt-BR')}`, margin, y);
         y += 6;
 
-        const recordsRows = data.records.sort((a,b) => new Date(a.data) - new Date(b.data)).map(f => {
+        const recordsRows = data.records.sort((a, b) => new Date(a.data) - new Date(b.data)).map(f => {
             const valTotal = parseFloat(f.valor_total) || 0;
             const qty = parseFloat(f.litros) || 0;
             const unit = (f.tipo_combustivel || '').toUpperCase().includes('GÁS') ? 'm³' : 'L';
@@ -3201,7 +3275,7 @@ function exportFuelDetailedPDF() {
         });
 
         y = doc.lastAutoTable.finalY + 8;
-        
+
         if (y > 250) { doc.addPage(); y = 15; }
         doc.setFontSize(9);
         doc.setFont('helvetica', 'bold');
@@ -3217,7 +3291,7 @@ function exportFuelDetailedPDF() {
         doc.text(`VALOR TOTAL ACUMULADO: R$ ${data.totalVal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, margin, y);
     });
 
-    doc.save(`DETALHADO_ABASTECIMENTO_POSTOS_${state.periodLabel.replace(' ','_')}.pdf`);
+    doc.save(`DETALHADO_ABASTECIMENTO_POSTOS_${state.periodLabel.replace(' ', '_')}.pdf`);
 }
 
 function exportDetailedReportExcel() {
@@ -3229,10 +3303,10 @@ function exportDetailedReportExcel() {
         exportFuelDetailedExcel();
         return;
     }
-    
+
     // Caso de Custo Veicular
     const wb = XLSX.utils.book_new();
-    
+
     const fuelData = [];
     const maintData = [];
     const estoqueData = [];
@@ -3242,19 +3316,19 @@ function exportDetailedReportExcel() {
         const lbl = cb.nextElementSibling;
         return lbl ? lbl.textContent.trim().toUpperCase() : cb.value.toUpperCase();
     });
-    
+
     let ownersToExport = Object.keys(state.closingData);
     if (selectedProps.length > 0) {
         ownersToExport = ownersToExport.filter(owner => selectedProps.includes(owner.toUpperCase()));
     }
-    
+
     ownersToExport.sort().forEach(owner => {
         const plates = state.closingData[owner];
         Object.keys(plates).sort().forEach(plate => {
             const data = plates[plate];
-            
+
             if (data.fuel && data.fuel.length > 0) {
-                data.fuel.sort((a,b) => new Date(a.data) - new Date(b.data)).forEach(f => {
+                data.fuel.sort((a, b) => new Date(a.data) - new Date(b.data)).forEach(f => {
                     const total = parseFloat(f.valor_total) || 0;
                     const qty = parseFloat(f.litros) || 0;
                     fuelData.push({
@@ -3269,9 +3343,9 @@ function exportDetailedReportExcel() {
                     });
                 });
             }
-            
+
             if (data.maint && data.maint.length > 0) {
-                data.maint.sort((a,b) => new Date(a.data) - new Date(b.data)).forEach(m => {
+                data.maint.sort((a, b) => new Date(a.data) - new Date(b.data)).forEach(m => {
                     maintData.push({
                         'DATA': new Date(m.data + 'T12:00:00').toLocaleDateString('pt-BR'),
                         'PLACA': plate,
@@ -3282,9 +3356,9 @@ function exportDetailedReportExcel() {
                     });
                 });
             }
-            
+
             if (data.estoque && data.estoque.length > 0) {
-                data.estoque.sort((a,b) => new Date(a.data) - new Date(b.data)).forEach(e => {
+                data.estoque.sort((a, b) => new Date(a.data) - new Date(b.data)).forEach(e => {
                     estoqueData.push({
                         'DATA': new Date(e.data).toLocaleDateString('pt-BR'),
                         'PLACA': plate,
@@ -3299,7 +3373,7 @@ function exportDetailedReportExcel() {
             }
         });
     });
-    
+
     if (fuelData.length > 0) {
         const ws = XLSX.utils.json_to_sheet(fuelData);
         XLSX.utils.book_append_sheet(wb, ws, "Abastecimentos");
@@ -3312,13 +3386,13 @@ function exportDetailedReportExcel() {
         const ws = XLSX.utils.json_to_sheet(estoqueData);
         XLSX.utils.book_append_sheet(wb, ws, "Saídas Estoque");
     }
-    
+
     if (wb.SheetNames.length === 0) {
         alert("Nenhum dado encontrado para exportar!");
         return;
     }
-    
-    XLSX.writeFile(wb, `RELATORIO_DETALHADO_VEICULOS_${state.periodLabel.replace(' ','_')}.xlsx`);
+
+    XLSX.writeFile(wb, `RELATORIO_DETALHADO_VEICULOS_${state.periodLabel.replace(' ', '_')}.xlsx`);
 }
 
 function exportSupplierDetailedExcel() {
@@ -3326,9 +3400,9 @@ function exportSupplierDetailedExcel() {
     let suppliersToExport = Object.keys(state.supplierClosingData);
     if (selectedForns.length > 0) suppliersToExport = suppliersToExport.filter(s => selectedForns.includes(s));
     suppliersToExport.sort();
-    
+
     const excelRows = [];
-    
+
     suppliersToExport.forEach(sName => {
         const data = state.supplierClosingData[sName];
         data.purchases.forEach(p => {
@@ -3349,16 +3423,16 @@ function exportSupplierDetailedExcel() {
             });
         });
     });
-    
+
     if (excelRows.length === 0) {
         alert("Nenhum registro para exportar!");
         return;
     }
-    
+
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.json_to_sheet(excelRows);
     XLSX.utils.book_append_sheet(wb, ws, "Fornecedores Detalhado");
-    XLSX.writeFile(wb, `DETALHADO_FORNECEDORES_${state.periodLabel.replace(' ','_')}.xlsx`);
+    XLSX.writeFile(wb, `DETALHADO_FORNECEDORES_${state.periodLabel.replace(' ', '_')}.xlsx`);
 }
 
 function exportFuelDetailedExcel() {
@@ -3382,7 +3456,7 @@ function exportFuelDetailedExcel() {
     keys.sort();
 
     const excelRows = [];
-    
+
     keys.forEach(key => {
         const data = state.fuelClosingData[key];
         data.records.forEach(f => {
@@ -3402,16 +3476,16 @@ function exportFuelDetailedExcel() {
             });
         });
     });
-    
+
     if (excelRows.length === 0) {
         alert("Nenhum abastecimento encontrado para exportar!");
         return;
     }
-    
+
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.json_to_sheet(excelRows);
     XLSX.utils.book_append_sheet(wb, ws, "Postos Detalhado");
-    XLSX.writeFile(wb, `DETALHADO_ABASTECIMENTO_POSTOS_${state.periodLabel.replace(' ','_')}.xlsx`);
+    XLSX.writeFile(wb, `DETALHADO_ABASTECIMENTO_POSTOS_${state.periodLabel.replace(' ', '_')}.xlsx`);
 }
 
 // --- Funções Auxiliares: Custo Adicional e Parcelamento ---
@@ -3423,7 +3497,7 @@ window.openCustoAdicionalModal = (placa) => {
     document.getElementById('lblCustoAdicionalPlaca').innerText = placa;
     document.getElementById('custo_add_descricao').value = '';
     document.getElementById('custo_add_valor').value = '';
-    
+
     const modal = document.getElementById('modalCustoAdicional');
     if (modal) modal.style.display = 'flex';
 };
@@ -3437,7 +3511,7 @@ window.salvarCustoAdicional = async (e) => {
     e.preventDefault();
     const desc = document.getElementById('custo_add_descricao').value.trim();
     const val = parseFloat(document.getElementById('custo_add_valor').value);
-    
+
     if (!desc || isNaN(val) || val <= 0) {
         alert('Por favor, preencha uma descrição e um valor válido.');
         return;
@@ -3486,7 +3560,7 @@ window.salvarCustoAdicional = async (e) => {
 
 window.excluirCustoAdicional = async (id) => {
     if (!confirm('Deseja realmente remover este custo adicional?')) return;
-    
+
     showLoading(true, 'Removendo custo adicional...');
     try {
         const { error } = await supabaseClient
@@ -3519,7 +3593,7 @@ window.openParcelamentoModal = (origemTipo, origemId, placa, valorTotal, itemNom
     document.getElementById('parc_valor_total').value = valorTotal;
 
     document.getElementById('lblParcelaItem').innerText = itemNome;
-    document.getElementById('lblParcelaValorTotal').innerText = `R$ ${valorTotal.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+    document.getElementById('lblParcelaValorTotal').innerText = `R$ ${valorTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
 
     const key = `${origemTipo}_${origemId}`;
     const rule = state.parcelamentosMap[key];
@@ -3551,7 +3625,7 @@ window.calcularValorParcelaSimulacao = () => {
     const numParc = parseInt(document.getElementById('parc_total_parcelas').value) || 1;
     const valParc = totalVal / numParc;
 
-    document.getElementById('lblSimulacaoParcela').innerText = `R$ ${valParc.toLocaleString('pt-BR', {minimumFractionDigits: 2})} /mês (${numParc}x)`;
+    document.getElementById('lblSimulacaoParcela').innerText = `R$ ${valParc.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} /mês (${numParc}x)`;
 };
 
 window.salvarParcelamento = async (e) => {
@@ -3656,13 +3730,13 @@ window.togglePlateGroup = (plate, owner, groupType, isDisabled) => {
         Object.keys(state.closingData[o]).forEach(p => {
             const item = state.closingData[o][p];
             const dis = state.disabledGroups[p] || {};
-            
+
             let calcTotal = 0;
             if (!dis.fuel) calcTotal += item.totalFuel;
             if (!dis.maint) calcTotal += item.totalMaint;
             if (!dis.estoque) calcTotal += (item.totalEstoque || 0);
             if (!dis.custosAdicionais) calcTotal += (item.totalCustosAdicionais || 0);
-            
+
             item.total = calcTotal;
         });
     });

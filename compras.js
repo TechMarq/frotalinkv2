@@ -249,10 +249,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         });
 
-        // Verificar parâmetros de URL (ex: redirecionamento a partir do Estoque)
+        // Verificar parâmetros de URL (ex: redirecionamento a partir do Estoque ou Frota)
         const urlParams = new URLSearchParams(window.location.search);
         const editIdParam = urlParams.get('editId');
         const viewIdParam = urlParams.get('viewId');
+        const placaParam = (urlParams.get('placa') || '').trim().toUpperCase();
         if (editIdParam) {
             setTimeout(() => {
                 if (typeof openCompraModal === 'function') openCompraModal(editIdParam);
@@ -261,6 +262,26 @@ document.addEventListener('DOMContentLoaded', async () => {
             setTimeout(() => {
                 if (typeof openViewModal === 'function') openViewModal(viewIdParam);
             }, 300);
+        } else if (placaParam) {
+            const matchedVeh = (vehicles || []).find(v => (v.placa || '').trim().toUpperCase() === placaParam);
+            const filterPlacaEl = document.getElementById('filterPlaca');
+            const hasOptionInSelect = Boolean(
+                matchedVeh && filterPlacaEl && Array.from(filterPlacaEl.options).some(opt => String(opt.value) === String(matchedVeh.id))
+            );
+            if (hasOptionInSelect) {
+                filterPlacaEl.value = String(matchedVeh.id);
+                if (typeof handleIntelligentFilter === 'function') {
+                    handleIntelligentFilter('filterPlaca');
+                } else if (typeof renderCompras === 'function') {
+                    renderCompras();
+                }
+            } else {
+                const searchEl = document.getElementById('compraSearch');
+                const clearBtn = document.getElementById('clearSearchBtn');
+                if (searchEl) searchEl.value = placaParam;
+                if (clearBtn) clearBtn.style.display = 'block';
+                if (typeof renderCompras === 'function') renderCompras();
+            }
         }
     } catch (initErr) {
         console.error("❌ Erro durante a inicialização do módulo de compras:", initErr);

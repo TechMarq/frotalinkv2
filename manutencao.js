@@ -19,8 +19,8 @@ const state = {
     showRowColors: false, // 🎨 Controle de visualização de cores nas linhas
     statusFilters: ['TODOS'],
     showConcluidos: true, // 👁️ Controle de exibição de manutenções concluídas
-    sortField: 'data',
-    sortOrder: 'desc',
+    sortField: 'km_faltante',
+    sortOrder: 'asc',
     currentPage: 1,
     pageSize: 100,
     selectedMaintOsIds: [],
@@ -385,6 +385,14 @@ async function loadInitialData() {
         renderMaintTable();
         calculateMaintStats();
         renderMaintAlerts();
+
+        if (!window._appliedUrlPlacaFilter) {
+            const urlPlaca = new URLSearchParams(window.location.search).get('placa');
+            if (urlPlaca && urlPlaca.trim()) {
+                window._appliedUrlPlacaFilter = true;
+                filterByPlate(urlPlaca.trim().toUpperCase());
+            }
+        }
     } catch (err) {
         console.error('Erro crítico ao carregar dados:', err);
         showToast('Erro ao carregar dados: ' + err.message, 'error');

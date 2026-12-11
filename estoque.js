@@ -32,6 +32,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     await loadInventoryPage(1); // Primeira página da tabela (server-side)
     await loadSetup();          // Carregar categorias e unidades para os selects
     setupEventListeners();
+
+    // Suporte a redirecionamento filtrado por veículo/saída a partir do módulo Frota
+    const urlParams = new URLSearchParams(window.location.search);
+    const tabParam = (urlParams.get('tab') || '').trim().toLowerCase();
+    const tipoParam = (urlParams.get('tipo') || '').trim().toUpperCase();
+    const placaParam = (urlParams.get('placa') || '').trim().toUpperCase();
+
+    if (tabParam === 'history' || placaParam) {
+        const filterTypeEl = document.getElementById('filter_type');
+        const searchHistEl = document.getElementById('search_history');
+        if (filterTypeEl && tipoParam) filterTypeEl.value = tipoParam;
+        if (searchHistEl && placaParam) searchHistEl.value = placaParam;
+        switchTab('history');
+    }
 });
 
 function initSupabase() {

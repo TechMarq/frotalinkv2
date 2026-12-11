@@ -1048,6 +1048,23 @@ function focusUnlinkedDriver(id) {
 //  DETALHAMENTO (POP-UPS)
 // ============================================================
 
+window.navigateToVehicleModule = function(modulo, placa) {
+    const cleanPlaca = String(placa || '').trim().toUpperCase();
+    if (!cleanPlaca) return;
+    const enc = encodeURIComponent(cleanPlaca);
+    const routes = {
+        abastecimento: `abastecimento.html?placa=${enc}`,
+        manutencao: `manutencao.html?placa=${enc}`,
+        compras: `compras.html?placa=${enc}`,
+        estoque: `estoque.html?tab=history&tipo=SAIDA&placa=${enc}`,
+        fechamento: `fechamento.html?placa=${enc}`
+    };
+    const targetUrl = routes[modulo];
+    if (targetUrl) {
+        window.location.href = targetUrl;
+    }
+};
+
 function openVehicleDetail(id) {
     const v = vehicles.find(item => item.id === id);
     if (!v) return;
@@ -1069,7 +1086,51 @@ function openVehicleDetail(id) {
         }
     }
 
+    const safePlacaArg = escapeMaintHtml(String(v.placa || '').trim().toUpperCase());
+
     content.innerHTML = `
+        <!-- Atalhos Rápidos para Módulos Filtrados pela Placa -->
+        ${safePlacaArg ? `
+        <div class="vehicle-quick-modules">
+            <div class="vehicle-quick-modules-title">
+                <i data-lucide="external-link" style="width: 13px; height: 13px; color: #2d9e6b;"></i>
+                Acessar registros de ${safePlacaArg} nos módulos
+            </div>
+            <div class="vehicle-quick-modules-grid">
+                <button type="button" class="vqm-btn" onclick="navigateToVehicleModule('abastecimento', '${safePlacaArg}')"
+                    style="--vqm-color: #c2410c; --vqm-border: rgba(234, 88, 12, 0.28); --vqm-hover-bg: #fff7ed;"
+                    title="Abrir Abastecimento filtrado por ${safePlacaArg}">
+                    <i data-lucide="fuel"></i>
+                    <span class="vqm-label-full">Abastecimento</span><span class="vqm-label-short">Abast.</span>
+                </button>
+                <button type="button" class="vqm-btn" onclick="navigateToVehicleModule('manutencao', '${safePlacaArg}')"
+                    style="--vqm-color: #1d4ed8; --vqm-border: rgba(37, 99, 235, 0.28); --vqm-hover-bg: #eff6ff;"
+                    title="Abrir Manutenção filtrada por ${safePlacaArg}">
+                    <i data-lucide="wrench"></i>
+                    <span class="vqm-label-full">Manutenção</span><span class="vqm-label-short">Manut.</span>
+                </button>
+                <button type="button" class="vqm-btn" onclick="navigateToVehicleModule('compras', '${safePlacaArg}')"
+                    style="--vqm-color: #6d28d9; --vqm-border: rgba(109, 40, 217, 0.28); --vqm-hover-bg: #f5f3ff;"
+                    title="Abrir Compras filtradas por ${safePlacaArg}">
+                    <i data-lucide="shopping-cart"></i>
+                    <span class="vqm-label-full">Compras</span><span class="vqm-label-short">Compras</span>
+                </button>
+                <button type="button" class="vqm-btn" onclick="navigateToVehicleModule('estoque', '${safePlacaArg}')"
+                    style="--vqm-color: #b91c1c; --vqm-border: rgba(220, 38, 38, 0.28); --vqm-hover-bg: #fef2f2;"
+                    title="Abrir Saídas de Estoque filtradas por ${safePlacaArg}">
+                    <i data-lucide="package-minus"></i>
+                    <span class="vqm-label-full">Saídas Estoque</span><span class="vqm-label-short">Estoque</span>
+                </button>
+                <button type="button" class="vqm-btn" onclick="navigateToVehicleModule('fechamento', '${safePlacaArg}')"
+                    style="--vqm-color: #15803d; --vqm-border: rgba(21, 128, 61, 0.28); --vqm-hover-bg: #f0fdf4;"
+                    title="Abrir Fechamento filtrado por ${safePlacaArg}">
+                    <i data-lucide="calculator"></i>
+                    <span class="vqm-label-full">Fechamento</span><span class="vqm-label-short">Fech.</span>
+                </button>
+            </div>
+        </div>
+        ` : ''}
+
         <!-- Identificação Geral -->
         <div class="detail-item full-width"><strong>Marca / Modelo</strong>${v.marca || ''} ${v.modelo || '-'}</div>
         <div class="detail-item"><strong>Placa</strong><span style="font-family:'JetBrains Mono',monospace; color:#2d9e6b; font-weight:800;">${v.placa}</span></div>
@@ -2707,42 +2768,48 @@ function parseLocalIsoDate(dateStr) {
 function getMaintPrazoInfo(prazoStr) {
     const prazoDate = parseLocalIsoDate(prazoStr);
     if (!prazoDate) return null;
+    const WEEKDAYS_SHORT = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+    const weekday = WEEKDAYS_SHORT[prazoDate.getDay()];
     const now = new Date();
     const todayLocal = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const diffDays = Math.round((prazoDate.getTime() - todayLocal.getTime()) / 86400000);
     const dateLabel = formatDate(prazoStr);
+    const dateWithWeekday = `${dateLabel} (${weekday})`;
 
     if (diffDays < 0) {
         const daysPast = Math.abs(diffDays);
         return {
             status: 'expired',
             diffDays,
+            weekday,
             className: 'maint-prazo-expired',
             icon: 'alert-triangle',
-            label: `Vencido há ${daysPast}d · ${dateLabel}`,
-            shortLabel: `Vencido · ${dateLabel}`,
-            title: `Prazo vencido há ${daysPast} ${daysPast === 1 ? 'dia' : 'dias'} (${dateLabel})`
+            label: `Vencido há ${daysPast}d · ${dateWithWeekday}`,
+            shortLabel: `Vencido · ${dateWithWeekday}`,
+            title: `Prazo vencido há ${daysPast} ${daysPast === 1 ? 'dia' : 'dias'} (${dateWithWeekday})`
         };
     }
     if (diffDays === 0) {
         return {
             status: 'today',
             diffDays: 0,
+            weekday,
             className: 'maint-prazo-today',
             icon: 'clock',
-            label: `Vence hoje · ${dateLabel}`,
-            shortLabel: `Hoje · ${dateLabel}`,
-            title: `Prazo vence hoje (${dateLabel})`
+            label: `Vence hoje · ${dateWithWeekday}`,
+            shortLabel: `Hoje · ${dateWithWeekday}`,
+            title: `Prazo vence hoje (${dateWithWeekday})`
         };
     }
     return {
         status: 'ok',
         diffDays,
+        weekday,
         className: 'maint-prazo-ok',
         icon: 'calendar-clock',
-        label: `Prazo: ${dateLabel}`,
-        shortLabel: `Prazo: ${dateLabel}`,
-        title: `No prazo — ${diffDays === 1 ? 'falta 1 dia' : `faltam ${diffDays} dias`} (${dateLabel})`
+        label: `Prazo: ${dateWithWeekday}`,
+        shortLabel: `Prazo: ${dateWithWeekday}`,
+        title: `No prazo — ${diffDays === 1 ? 'falta 1 dia' : `faltam ${diffDays} dias`} (${dateWithWeekday})`
     };
 }
 
@@ -3857,7 +3924,7 @@ function renderFullVehicles() {
 
         const cells = activeCols.map(col => {
             switch (col.key) {
-                case 'placa': return `<td class="col-placa"><span class="plate">${v.placa}</span></td>`;
+                case 'placa': return `<td class="col-placa"><span class="plate" onclick="event.stopPropagation(); openVehicleDetail('${v.id}')" style="cursor: pointer; transition: transform 0.2s; display: inline-block;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'" title="Clique para ver detalhes e atalhos dos módulos">${v.placa}</span></td>`;
                 case 'marca_modelo': return `<td class="col-marca_modelo">${v.marca || ''} ${v.modelo}</td>`;
                 case 'proprietario': return `<td class="col-proprietario">${v.proprietario || '-'}</td>`;
                 case 'venc_seguro': {
@@ -6190,11 +6257,13 @@ function buildStatusReportText(opts = {}) {
             if (includePrazo && latestLog?.prazo) {
                 const prazoInfo = getMaintPrazoInfo(latestLog.prazo);
                 if (prazoInfo) {
-                    const prazoData = formatDate(latestLog.prazo);
+                    const prazoData = prazoInfo.weekday
+                        ? `${formatDate(latestLog.prazo)} (${prazoInfo.weekday})`
+                        : formatDate(latestLog.prazo);
                     if (prazoInfo.status === 'expired') {
-                        lines.push(`🚨 _Prazo: ${prazoData} (VENCIDO há ${Math.abs(prazoInfo.diffDays)}d)_`);
+                        lines.push(`🚨 _Prazo: ${prazoData} — VENCIDO há ${Math.abs(prazoInfo.diffDays)}d_`);
                     } else if (prazoInfo.status === 'today') {
-                        lines.push(`⏰ _Prazo: ${prazoData} (VENCE HOJE)_`);
+                        lines.push(`⏰ _Prazo: ${prazoData} — VENCE HOJE_`);
                     } else {
                         lines.push(`⏳ _Prazo: ${prazoData}_`);
                     }

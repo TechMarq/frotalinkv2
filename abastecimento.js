@@ -1858,6 +1858,13 @@ async function loadInitialData(options = {}) {
         }
 
         renderFuelTable();
+        if (!window._appliedUrlPlacaFilter) {
+            const urlPlaca = new URLSearchParams(window.location.search).get('placa');
+            if (urlPlaca && urlPlaca.trim()) {
+                window._appliedUrlPlacaFilter = true;
+                window.filterByPlate(urlPlaca.trim().toUpperCase());
+            }
+        }
         return { recordVisibleInCurrentView: true };
         // renderSetupTables() removido do init — só carrega quando o usuário clicar na aba Setup (lazy loading)
 
