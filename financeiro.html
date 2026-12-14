@@ -2652,11 +2652,17 @@
                             <i data-lucide="trash-2" style="width:18px;"></i> EXCLUIR REGISTRO
                         </button>
                     </div>
-                    <div style="display: flex; gap: 1.5rem;">
+                    <div style="display: flex; gap: 0.9rem; align-items: center; flex-wrap: wrap;">
                         <button type="button" class="btn-secondary" onclick="closeModal('entryModal')"
                             style="background: none; border: none; color: var(--text-muted); font-weight: 700; cursor: pointer;">CANCELAR
                             (ESC)</button>
-                        <button type="submit" class="btn-primary"
+                        <button type="button" id="btnSaveAndContinueEntry" class="btn-secondary-continue"
+                            onclick="submitEntryForm(true)"
+                            style="background: rgba(92, 96, 245, 0.12); color: #5c60f5; border: 1.5px solid rgba(92, 96, 245, 0.45); padding: 0.78rem 1.35rem; border-radius: 10px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 0.45rem; transition: all 0.2s;"
+                            title="Salvar este lançamento e permanecer no modal para lançar a próxima nota (Ctrl+Shift+Enter)">
+                            <i data-lucide="plus-circle" style="width:16px; height:16px;"></i> SALVAR E CONTINUAR (Ctrl+Shift+Enter)
+                        </button>
+                        <button type="submit" id="btnSaveEntry" class="btn-primary"
                             style="background:#5c60f5; color:white; padding: 0.8rem 2rem; border-radius: 10px; border:none; font-weight:800; cursor:pointer;">SALVAR
                             LANÇAMENTO (Ctrl+Enter)</button>
                     </div>
@@ -2853,8 +2859,14 @@
                     <button type="button" class="btn-secondary" onclick="closeModal('receberModal')"
                         style="background: none; border: none; color: var(--text-muted); font-weight: 700; cursor: pointer;">CANCELAR
                         (ESC)</button>
-                    <div style="display: flex; gap: 1.5rem;">
-                        <button type="submit" class="btn-primary"
+                    <div style="display: flex; gap: 0.9rem; align-items: center; flex-wrap: wrap;">
+                        <button type="button" id="btnSaveAndContinueReceber" class="btn-secondary-continue"
+                            onclick="submitReceberForm(true)"
+                            style="background: rgba(16, 185, 129, 0.12); color: #059669; border: 1.5px solid rgba(16, 185, 129, 0.45); padding: 0.78rem 1.35rem; border-radius: 10px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 0.45rem; transition: all 0.2s;"
+                            title="Salvar este recebimento e permanecer no modal para lançar a próxima nota (Ctrl+Shift+Enter)">
+                            <i data-lucide="plus-circle" style="width:16px; height:16px;"></i> SALVAR E CONTINUAR (Ctrl+Shift+Enter)
+                        </button>
+                        <button type="submit" id="btnSaveReceber" class="btn-primary"
                             style="background: #10b981; color: white; padding: 0.8rem 2rem; border-radius: 10px; border: none; font-weight: 800; cursor: pointer; transition: all 0.2s; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);">SALVAR
                             RECEBIMENTO (Ctrl+Enter)</button>
                     </div>
@@ -3741,7 +3753,7 @@
         </div>
     </div>
 
-    <script src="financeiro.js?v=20261207_atalho_f4_novo_item"></script>
+    <script src="financeiro.js?v=20261214_salvar_e_continuar"></script>
     <script src="orb_menu.js?v=20260910_02"></script>
 </body>
 

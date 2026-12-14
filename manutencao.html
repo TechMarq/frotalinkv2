@@ -2595,6 +2595,61 @@
             font-weight: 800;
             white-space: nowrap;
         }
+        .maint-sched-info {
+            background: rgba(124, 58, 237, 0.08);
+            border: 1px solid rgba(124, 58, 237, 0.22);
+            border-radius: 7px;
+            padding: 4px 7px;
+            margin-top: 5px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            max-width: 175px;
+            cursor: pointer;
+            transition: all 0.16s ease;
+        }
+        .maint-sched-info:hover {
+            background: rgba(124, 58, 237, 0.15);
+            border-color: rgba(124, 58, 237, 0.42);
+        }
+        .maint-sched-date {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            font-size: 0.64rem;
+            font-weight: 800;
+            color: #6d28d9;
+            white-space: nowrap;
+            line-height: 1.2;
+        }
+        .maint-sched-oficina {
+            display: inline-flex;
+            align-items: flex-start;
+            justify-content: center;
+            gap: 3px;
+            font-size: 0.61rem;
+            font-weight: 700;
+            color: #5b21b6;
+            line-height: 1.15;
+            text-align: center;
+            word-break: break-word;
+            max-width: 100%;
+        }
+        .maint-sched-oficina svg,
+        .maint-sched-oficina i {
+            margin-top: 1px;
+            flex-shrink: 0;
+        }
+        .maint-sched-info--mobile {
+            align-items: flex-end;
+            max-width: 195px;
+            padding: 3px 6px;
+        }
+        .maint-sched-info--mobile .maint-sched-oficina {
+            justify-content: flex-end;
+            text-align: right;
+        }
         /* Card do Condutor */
         .driver-card-preview {
             background: #ffffff;
@@ -2943,7 +2998,16 @@
                     <span>registro(s) selecionado(s) para O.S.</span>
                     <span id="maintOsSelPlacaBadge" class="maint-os-sel-placa" style="display: none;">---</span>
                 </div>
-                <div class="maint-os-sel-actions">
+                <div class="maint-os-sel-actions" style="flex-wrap: wrap;">
+                    <div id="maintAttachOsWrapper" style="display: none; align-items: center; gap: 0.45rem; flex-wrap: wrap; padding: 0.25rem 0.4rem; background: rgba(37, 99, 235, 0.08); border: 1px solid rgba(37, 99, 235, 0.25); border-radius: 12px;">
+                        <select id="maintExistingOsSelect" title="Escolha a O.S. em aberto desta placa"
+                            style="height: 36px; padding: 0 0.7rem; border-radius: 9px; border: 1px solid rgba(37, 99, 235, 0.3); background: #ffffff; color: #1e293b; font-size: 0.76rem; font-weight: 700; max-width: 280px;">
+                        </select>
+                        <button type="button" class="btn-secondary" onclick="attachMaintSelectionToExistingOS()"
+                            style="padding: 0.45rem 0.9rem; font-size: 0.78rem; border-radius: 9px; background: #2563eb; border-color: #2563eb; color: #ffffff; font-weight: 800; display: inline-flex; align-items: center; gap: 0.38rem;">
+                            <i data-lucide="plus-circle" style="width: 15px; height: 15px;"></i> Incluir em O.S. Aberta
+                        </button>
+                    </div>
                     <button type="button" class="btn-secondary" onclick="clearMaintOsSelection()" style="padding: 0.48rem 0.9rem; font-size: 0.78rem; border-radius: 10px;">
                         Limpar Seleção
                     </button>
@@ -3827,6 +3891,31 @@
         </div>
     </div>
 
+    <!-- Modal: Detalhes da Ordem de Serviço (O.S.) -->
+    <div id="modalOSDetail" class="modal" onclick="if(event.target === this) closeOSDetailModal()">
+        <div class="modal-content" style="max-width: 820px; width: 95vw; max-height: 92vh; display: flex; flex-direction: column; overflow: hidden;">
+            <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; border-bottom: 1px solid var(--border-card); padding-bottom: 0.85rem;">
+                <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+                    <h2 style="margin: 0; font-size: 1.25rem; font-weight: 800; display: flex; align-items: center; gap: 0.45rem;">
+                        <i data-lucide="clipboard-list" style="width: 20px; color: #1a7a50;"></i>
+                        Detalhes da Ordem de Serviço
+                    </h2>
+                    <span id="osDetailNumero" style="font-family: 'JetBrains Mono', monospace; font-weight: 800; font-size: 0.84rem; padding: 3px 9px; border-radius: 7px; background: rgba(26, 122, 80, 0.12); color: #1a7a50; border: 1px solid rgba(26, 122, 80, 0.28);">OS-0000</span>
+                    <span id="osDetailStatusBadge" style="font-size: 0.72rem; font-weight: 800; padding: 3px 10px; border-radius: 999px;">ABERTA</span>
+                </div>
+                <button type="button" class="close-btn" onclick="closeOSDetailModal()" style="background: none; border: none; font-size: 1.5rem; color: var(--text-muted); cursor: pointer;">&times;</button>
+            </div>
+
+            <div id="osDetailBody" style="flex: 1; overflow-y: auto; padding: 1.1rem 0.25rem 0.5rem 0;">
+                <!-- Preenchido via JS -->
+            </div>
+
+            <div id="osDetailFooter" class="modal-footer" style="margin-top: 0.9rem; padding-top: 0.9rem; border-top: 1px solid var(--border-card); display: flex; justify-content: space-between; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+                <!-- Preenchido via JS -->
+            </div>
+        </div>
+    </div>
+
     <!-- Modal: Card Unificado de Manutenção para o Condutor -->
     <div id="modalDriverCard" class="modal">
         <div class="modal-content" style="max-width: 720px; width: 95vw; max-height: 92vh; overflow-y: auto;">
@@ -3896,8 +3985,8 @@
         </button>
     </nav>
 
-    <script src="manutencao.js?v=20261211_sort_km_faltante"></script>
-    <script src="manutencao_planos_os.js?v=20261209_card_canvas_fix"></script>
+    <script src="manutencao.js?v=20261214_fix_duplicidade_manual"></script>
+    <script src="manutencao_planos_os.js?v=20261214_os_faturada_e_detalhes"></script>
     <script src="orb_menu.js"></script>
     <script>
         if (typeof lucide !== 'undefined') lucide.createIcons();

@@ -1993,7 +1993,17 @@ window.openViewModal = async (id) => {
                         pessoa: it.vinculo_pessoa,
                         centroCustoId: it.centro_custo_id,
                         categoriaId: it.categoria_id,
-                        produtoId: it.produto_id
+                        produtoId: it.produto_id,
+                        servicoId: it.servico_id,
+                        maintControl: it.maint_control,
+                        maintTipoId: it.maint_tipo_id,
+                        maintAcaoId: it.maint_acao_id,
+                        maintKm: it.maint_km,
+                        maintControle: it.maint_controle,
+                        maintIntervaloKm: it.maint_intervalo_km,
+                        maintIntervaloMeses: it.maint_intervalo_meses,
+                        maintGarantia: it.maint_garantia,
+                        maintMesesGarantia: it.maint_meses_garantia
                     })),
                     adicionais: addsRes.data || [],
                     parcelasData: (parcsRes.data || []).sort((a, b) => (a.numero_parcela || 0) - (b.numero_parcela || 0)).map(p => ({
@@ -2069,6 +2079,85 @@ window.openViewModal = async (id) => {
     const elPlano = document.getElementById('viewPlanoContas');
     if (elPlano) elPlano.innerText = planoContasFormatted;
 
+    // Resolver Ordem de Serviço (O.S.) vinculada à Nota
+    const escapeViewOsHtml = (str) => String(str == null ? '' : str)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const normalizeOsItemText = (str) => String(str || '')
+        .replace(/\[ID:[^\]]+\]\s*/gi, '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toUpperCase();
+
+    let linkedOsObj = null;
+    if (c.manutencao_os_id) {
+        linkedOsObj = (openMaintOSList || []).find(o => String(o.id) === String(c.manutencao_os_id)) || null;
+    }
+    const osClient = window.authClient || supabaseClient;
+    if (!linkedOsObj && osClient && c.manutencao_os_id) {
+        try {
+            const { data: osData } = await osClient
+                .from('manutencao_ordens_servico')
+                .select('*, manutencao_os_itens(*)')
+                .eq('id', c.manutencao_os_id)
+                .maybeSingle();
+            if (osData) linkedOsObj = osData;
+        } catch (osFetchErr) {
+            console.warn('[Compras -> ViewModal] Erro ao buscar O.S. vinculada:', osFetchErr);
+        }
+    }
+    if (!linkedOsObj && osClient && c.id) {
+        try {
+            const { data: osByCompra } = await osClient
+                .from('manutencao_ordens_servico')
+                .select('*, manutencao_os_itens(*)')
+                .eq('compra_id', String(c.id))
+                .maybeSingle();
+            if (osByCompra) linkedOsObj = osByCompra;
+        } catch (osFallbackErr) {
+            console.warn('[Compras -> ViewModal] Erro no fallback por compra_id:', osFallbackErr);
+        }
+    }
+
+    const linkedOsNum = linkedOsObj?.numero_os || c.manutencao_os_numero || '';
+    const linkedOsItens = linkedOsObj?.manutencao_os_itens || linkedOsObj?.itens || [];
+    const elViewOsBadge = document.getElementById('viewOsBadge');
+    const elViewOsBlock = document.getElementById('viewOsInfoBlock');
+    const elViewOsContent = document.getElementById('viewOsInfoContent');
+
+    if (linkedOsNum) {
+        if (elViewOsBadge) {
+            elViewOsBadge.style.display = 'inline-flex';
+            elViewOsBadge.innerHTML = `<i data-lucide="clipboard-list" style="width:13px; height:13px;"></i> ${escapeViewOsHtml(linkedOsNum)}`;
+        }
+        if (elViewOsBlock && elViewOsContent) {
+            const osVeh = linkedOsObj?.veiculo_id ? (vehicles || []).find(v => String(v.id) === String(linkedOsObj.veiculo_id)) : null;
+            const osStatus = linkedOsObj?.status || 'FATURADA';
+            const osStatusLabel = osStatus === 'FATURADA' ? 'FATURADA' : (osStatus === 'EM_EXECUCAO' ? 'EM EXECUÇÃO' : (osStatus === 'CANCELADA' ? 'CANCELADA' : 'ABERTA'));
+            const osEmissao = linkedOsObj?.data_emissao ? formatDateBR(linkedOsObj.data_emissao) : '';
+            const osAgend = linkedOsObj?.data_agendamento ? formatDateBR(linkedOsObj.data_agendamento) : '';
+            const osForn = linkedOsObj?.oficina_id ? (config.fornecedores || []).find(f => String(f.id) === String(linkedOsObj.oficina_id)) : null;
+            elViewOsContent.innerHTML = `
+                <span style="background:#4f46e5; color:#ffffff; padding:2px 9px; border-radius:6px; font-family:'JetBrains Mono', monospace; font-weight:800; font-size:0.78rem;">${escapeViewOsHtml(linkedOsNum)}</span>
+                <span style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; padding:2px 8px; border-radius:999px; font-size:0.7rem; font-weight:800;">${escapeViewOsHtml(osStatusLabel)}</span>
+                ${osVeh ? `<span style="background:#ffffff; color:#0f172a; border:1px solid #c7d2fe; padding:2px 8px; border-radius:6px; font-size:0.76rem; font-weight:800;">🚗 ${escapeViewOsHtml(osVeh.placa)}${osVeh.modelo ? ' • ' + escapeViewOsHtml(osVeh.modelo) : ''}</span>` : ''}
+                ${osForn ? `<span style="font-size:0.78rem; color:#312e81;">Oficina: <strong>${escapeViewOsHtml(osForn.nome)}</strong></span>` : ''}
+                ${osEmissao ? `<span style="font-size:0.78rem; color:#4338ca;">Emissão: <strong>${escapeViewOsHtml(osEmissao)}</strong></span>` : ''}
+                ${osAgend ? `<span style="font-size:0.78rem; color:#6d28d9;">Agend.: <strong>${escapeViewOsHtml(osAgend)}</strong></span>` : ''}
+                ${linkedOsItens.length > 0 ? `<span style="font-size:0.76rem; color:#4338ca;">(${linkedOsItens.length} serviço(s) na O.S.)</span>` : ''}
+            `;
+            elViewOsBlock.style.display = 'block';
+        }
+    } else {
+        if (elViewOsBadge) {
+            elViewOsBadge.style.display = 'none';
+            elViewOsBadge.innerHTML = '';
+        }
+        if (elViewOsBlock) elViewOsBlock.style.display = 'none';
+    }
+
     // Usuário que registrou e Data do Registro
     const usuarioNome = c.usuario_registro || c.responsavel || c.created_by_name || c.usuario || 'SISTEMA / REGISTRO ANTERIOR';
     const regDateRaw = c.created_at || c.data_registro;
@@ -2129,6 +2218,25 @@ window.openViewModal = async (id) => {
 
         // Maintenance Linkage Details
         const hasMaint = it.maintControl || it.maint_control;
+        const itemSrvId = it.servicoId || it.servico_id || '';
+        const itemNormDesc = normalizeOsItemText(it.produto);
+        let isLinkedToOs = false;
+        if (linkedOsNum) {
+            if (linkedOsItens.length > 0) {
+                isLinkedToOs = linkedOsItens.some(osIt => {
+                    if (itemSrvId && osIt.servico_id && String(itemSrvId) === String(osIt.servico_id)) return true;
+                    const osNormDesc = normalizeOsItemText(osIt.descricao);
+                    if (!itemNormDesc || !osNormDesc) return false;
+                    return itemNormDesc === osNormDesc ||
+                        (itemNormDesc.length >= 4 && osNormDesc.length >= 4 && (itemNormDesc.includes(osNormDesc) || osNormDesc.includes(itemNormDesc)));
+                });
+            } else {
+                isLinkedToOs = Boolean(hasMaint);
+            }
+        }
+        const osItemBadge = isLinkedToOs
+            ? `<span style="color: #4338ca; background: #eef2ff; border: 1px solid #c7d2fe; font-size: 0.7rem; font-weight: 800; padding: 2px 8px; border-radius: 4px; display: inline-flex; align-items: center; gap: 4px;" title="Item vinculado à Ordem de Serviço ${escapeViewOsHtml(linkedOsNum)}">📋 ${escapeViewOsHtml(linkedOsNum)}</span>`
+            : '';
         const tId = it.maintTipoId || it.maint_tipo_id;
         const aId = it.maintAcaoId || it.maint_acao_id;
         
@@ -2170,6 +2278,7 @@ window.openViewModal = async (id) => {
                                 <span style="font-size: 0.72rem; color: #475569; font-weight: 700; background: #f1f5f9; padding: 2px 8px; border-radius: 4px; border: 1px solid #e2e8f0;">Unit: R$ ${unit.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</span>
                                 <span style="color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0; font-size: 0.7rem; font-weight: 800; padding: 2px 8px; border-radius: 4px;">${ccName}</span>
                                 ${linkInfo}
+                                ${osItemBadge}
                                 ${stockAction}
                             </div>
                         </div>
@@ -2183,8 +2292,11 @@ window.openViewModal = async (id) => {
                 <!-- Sub-Card de Manutenção Vinculada (se houver) -->
                 ${hasMaint ? `
                     <div style="margin-top: 0.8rem; padding: 0.75rem 1rem; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px;">
-                        <div style="display:flex; align-items:center; gap:6px; font-weight:800; font-size:0.75rem; color:#047857; margin-bottom: 0.5rem; text-transform: uppercase;">
-                            <i data-lucide="wrench" style="width:14px; height:14px; color:#047857;"></i> Manutenção Vinculada
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom: 0.5rem;">
+                            <div style="display:flex; align-items:center; gap:6px; font-weight:800; font-size:0.75rem; color:#047857; text-transform: uppercase;">
+                                <i data-lucide="wrench" style="width:14px; height:14px; color:#047857;"></i> Manutenção Vinculada
+                            </div>
+                            ${isLinkedToOs ? `<span style="font-size:0.7rem; font-weight:800; color:#4338ca; background:#eef2ff; border:1px solid #c7d2fe; padding:2px 8px; border-radius:999px;">Vinculado à ${escapeViewOsHtml(linkedOsNum)}</span>` : ''}
                         </div>
                         <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
                             ${tipoDesc ? `<span style="font-size:0.72rem; background:#ffffff; border:1px solid #a7f3d0; padding:3px 10px; border-radius:6px; color:#0f172a; font-weight:700;"><span style="color:#64748b; font-weight:600;">Tipo:</span> ${tipoDesc}</span>` : ''}
@@ -4037,8 +4149,10 @@ async function handleSaveCompra(e) {
         // 2b. Validação e vínculo de O.S. (Fornecedor + Placa)
         let linkedOsId = document.getElementById('compraOsId')?.value || '';
         let linkedOsNumero = document.getElementById('compraOsNumero')?.value || '';
+        let linkedOsObjForSync = null;
         if (linkedOsId) {
             const osObj = openMaintOSList.find(o => String(o.id) === String(linkedOsId)) || currentLinkedOSObj;
+            linkedOsObjForSync = osObj || null;
             if (osObj) {
                 if (String(osObj.oficina_id) !== String(fornecedorId)) {
                     alert(`⚠️ Operação Bloqueada: A ${osObj.numero_os || 'O.S.'} pertence a outro Fornecedor/Oficina diferente do selecionado na nota.`);
@@ -4063,6 +4177,7 @@ async function handleSaveCompra(e) {
                 if (okLink) {
                     linkedOsId = autoMatchedOs.id;
                     linkedOsNumero = autoMatchedOs.numero_os || '';
+                    linkedOsObjForSync = autoMatchedOs;
                 }
             }
         }
@@ -4791,23 +4906,44 @@ async function handleSaveCompra(e) {
 
             // --- INTEGRAÇÃO BAIXA DE O.S. DE MANUTENÇÃO ---
             try {
+                const savedCompraId = String(compraData.id);
                 if (prevEditedCompraOsId && String(prevEditedCompraOsId) !== String(linkedOsId || '')) {
-                    await client.from('manutencao_ordens_servico').update({
+                    const { error: revertOsErr } = await client.from('manutencao_ordens_servico').update({
                         status: 'ABERTA',
                         compra_id: null,
                         numero_nota: null,
                         faturada_em: null,
                         updated_at: new Date().toISOString()
                     }).eq('id', prevEditedCompraOsId);
+                    if (revertOsErr) console.error('[Compras -> O.S.] Erro ao reabrir O.S. desvinculada:', revertOsErr);
                 }
                 if (linkedOsId) {
-                    await client.from('manutencao_ordens_servico').update({
+                    const { error: fatOsErr } = await client.from('manutencao_ordens_servico').update({
                         status: 'FATURADA',
-                        compra_id: dbCompra.id,
-                        numero_nota: compraData.numeroNota || dbCompra.id,
+                        compra_id: savedCompraId,
+                        numero_nota: compraData.numeroNota || savedCompraId,
                         faturada_em: new Date().toISOString(),
                         updated_at: new Date().toISOString()
                     }).eq('id', linkedOsId);
+                    if (fatOsErr) {
+                        console.error('[Compras -> O.S.] Erro ao faturar O.S.:', fatOsErr);
+                    } else {
+                        const origemIds = Array.from(new Set([
+                            ...(Array.isArray(linkedOsObjForSync?.origem_manutencao_ids) ? linkedOsObjForSync.origem_manutencao_ids : []),
+                            ...((linkedOsObjForSync?.manutencao_os_itens || linkedOsObjForSync?.itens || []).map(x => x.manutencao_origem_id).filter(Boolean))
+                        ].map(String)));
+                        if (origemIds.length > 0) {
+                            const { error: concOrigErr } = await client.from('manutencoes')
+                                .update({
+                                    status: 'CONCLUIDO',
+                                    autorizacao_motivo: `Concluído automaticamente pelo faturamento da ${linkedOsNumero || 'O.S.'} (Nota #${compraData.numeroNota || savedCompraId})`,
+                                    autorizado_em: new Date().toISOString()
+                                })
+                                .in('id', origemIds)
+                                .eq('status', 'AGENDADO');
+                            if (concOrigErr) console.warn('[Compras -> O.S.] Aviso ao concluir manutenções agendadas da O.S.:', concOrigErr);
+                        }
+                    }
                 }
             } catch (osSyncErr) {
                 console.warn('[Compras -> O.S.] Aviso ao atualizar status da O.S.:', osSyncErr);
@@ -6520,6 +6656,23 @@ window.deleteCompra = async (id) => {
             if (supabaseClient) {
                 try {
                     const sId = String(id);
+                    // Reabrir O.S. vinculada antes de excluir a nota (compra_id usa ON DELETE SET NULL)
+                    try {
+                        const revertPayload = {
+                            status: 'ABERTA',
+                            compra_id: null,
+                            numero_nota: null,
+                            faturada_em: null,
+                            updated_at: new Date().toISOString()
+                        };
+                        if (compra.manutencao_os_id) {
+                            await supabaseClient.from('manutencao_ordens_servico').update(revertPayload).eq('id', compra.manutencao_os_id);
+                        } else {
+                            await supabaseClient.from('manutencao_ordens_servico').update(revertPayload).eq('compra_id', sId);
+                        }
+                    } catch (revOsErr) {
+                        console.warn('[Compras -> O.S.] Aviso ao reabrir O.S. na exclusão da nota:', revOsErr);
+                    }
                     // Cascading delete is set in SQL for items, additions and installments
                     await supabaseClient.from('compras').delete().eq('id', sId);
                     

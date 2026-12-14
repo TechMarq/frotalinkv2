@@ -2788,6 +2788,90 @@ function renderFluxoDrilldownTable() {
 
 
 // --- CRUD Operations ---
+function setEntrySubmitButtonsBlockState(blockKey, isBlocked, titleText = '') {
+    let btns = Array.from(document.querySelectorAll('#btnSaveEntry, #btnSaveAndContinueEntry'));
+    if (btns.length === 0) {
+        const fallbackBtn = document.querySelector('#entryForm button[type="submit"]');
+        if (fallbackBtn) btns = [fallbackBtn];
+    }
+    btns.forEach(btn => {
+        if (!btn) return;
+        if (blockKey === 'ALL' && !isBlocked) {
+            delete btn.dataset.blockedFavorecido;
+            delete btn.dataset.blockedDuplicate;
+            btn.style.opacity = '';
+            btn.style.cursor = 'pointer';
+            btn.title = '';
+            return;
+        }
+        if (isBlocked) {
+            btn.dataset[blockKey] = 'true';
+            btn.style.opacity = '0.5';
+            btn.style.cursor = 'not-allowed';
+            if (titleText) btn.title = titleText;
+        } else {
+            delete btn.dataset[blockKey];
+            if (!btn.dataset.blockedFavorecido && !btn.dataset.blockedDuplicate) {
+                btn.style.opacity = '';
+                btn.style.cursor = 'pointer';
+                btn.title = '';
+            }
+        }
+    });
+}
+
+function setFormSavingState(btnIds, isSaving) {
+    (btnIds || []).forEach(btnId => {
+        const btn = document.getElementById(btnId);
+        if (!btn) return;
+        btn.disabled = Boolean(isSaving);
+        btn.style.pointerEvents = isSaving ? 'none' : '';
+        if (isSaving) {
+            btn.style.opacity = '0.65';
+        } else if (!btn.dataset.blockedFavorecido && !btn.dataset.blockedDuplicate) {
+            btn.style.opacity = '';
+        }
+    });
+}
+
+window.submitEntryForm = function(continueAfterSave = false) {
+    const form = document.getElementById('entryForm');
+    if (!form) return;
+    if (form.dataset.isSaving === '1') return;
+
+    const hasId = Boolean((document.getElementById('entryId')?.value || '').trim());
+    if (continueAfterSave && !hasId) {
+        form.dataset.continueAfterSave = '1';
+    } else {
+        delete form.dataset.continueAfterSave;
+    }
+
+    if (typeof form.requestSubmit === 'function') {
+        form.requestSubmit();
+    } else {
+        form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    }
+};
+
+window.submitReceberForm = function(continueAfterSave = false) {
+    const form = document.getElementById('receberForm');
+    if (!form) return;
+    if (form.dataset.isSaving === '1') return;
+
+    const hasId = Boolean((document.getElementById('receberId')?.value || '').trim());
+    if (continueAfterSave && !hasId) {
+        form.dataset.continueAfterSave = '1';
+    } else {
+        delete form.dataset.continueAfterSave;
+    }
+
+    if (typeof form.requestSubmit === 'function') {
+        form.requestSubmit();
+    } else {
+        form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    }
+};
+
 async function openEntryModal(tipo, id = null) {
     if (typeof window.showLoader === 'function') window.showLoader();
     setTimeout(() => {
@@ -2848,14 +2932,7 @@ async function openEntryModal(tipo, id = null) {
     if (favMsg) favMsg.style.display = 'none';
     const dupAlert = document.getElementById('entryDuplicateNfAlert');
     if (dupAlert) dupAlert.style.display = 'none';
-    const btnSubmit = document.querySelector('#entryForm button[type="submit"]');
-    if (btnSubmit) {
-        delete btnSubmit.dataset.blockedFavorecido;
-        delete btnSubmit.dataset.blockedDuplicate;
-        btnSubmit.style.opacity = '';
-        btnSubmit.style.cursor = 'pointer';
-        btnSubmit.title = '';
-    }
+    setEntrySubmitButtonsBlockState('ALL', false);
     const elSearchInput = document.getElementById('entryEntidadeSearch');
     if (elSearchInput) {
         elSearchInput.style.borderColor = '';
@@ -3081,12 +3158,21 @@ async function openEntryModal(tipo, id = null) {
         addFinItemRow(); // Inicia com uma linha vazia
     }
 
-    // Mostrar botão excluir apenas se for edição
+    // Mostrar botão excluir apenas se for edição e "Salvar e Continuar" apenas em novo lançamento
     const deleteBtn = document.getElementById('btnDeleteEntry');
     if (deleteBtn) {
         deleteBtn.style.display = id ? 'flex' : 'none';
-        if (window.lucide) lucide.createIcons();
     }
+    const continueEntryBtn = document.getElementById('btnSaveAndContinueEntry');
+    if (continueEntryBtn) {
+        continueEntryBtn.style.display = id ? 'none' : 'inline-flex';
+    }
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+    }
+
+    const scrollBody = modal.querySelector('.modal-body-scroll');
+    if (scrollBody) scrollBody.scrollTop = 0;
 
     modal.classList.add('active');
     calculateFinTotal(false);
@@ -3583,8 +3669,14 @@ async function openReceberModal(id = null) {
     if (document.getElementById('receberCNPJ')) document.getElementById('receberCNPJ').value = '—';
 
     state.importedXmlCnpj = "";
+    const xmlInput = document.getElementById('receberXmlImport');
+    if (xmlInput) xmlInput.value = '';
     const warningDiv = document.getElementById('receberClienteWarning');
     if (warningDiv) warningDiv.style.display = 'none';
+    const elRecEnt = document.getElementById('receberEntidade');
+    if (elRecEnt) elRecEnt.style.borderColor = '';
+    const elRecCat = document.getElementById('receberCategoriaSearch');
+    if (elRecCat) elRecCat.style.borderColor = '';
 
     if (id) {
         const item = state.lancamentos.find(l => l.id === id);
@@ -3622,11 +3714,27 @@ async function openReceberModal(id = null) {
         if (document.getElementById('receberCategoriaId')) document.getElementById('receberCategoriaId').value = '';
         if (document.getElementById('receberCategoriaSearch')) document.getElementById('receberCategoriaSearch').value = '';
 
+        calculateReceberTaxes();
         calculateReceberForecast();
     }
 
+    const continueReceberBtn = document.getElementById('btnSaveAndContinueReceber');
+    if (continueReceberBtn) {
+        continueReceberBtn.style.display = id ? 'none' : 'inline-flex';
+    }
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+    }
+
     updateReceberClientCnpjInfo();
+    const recModalBox = modal.querySelector('.modal-v2');
+    if (recModalBox) recModalBox.scrollTop = 0;
     modal.classList.add('active');
+
+    setTimeout(() => {
+        const focusField = document.getElementById('receberData');
+        if (focusField) focusField.focus();
+    }, 100);
 }
 
 function handleReceberXMLUpload(input) {
@@ -3911,15 +4019,7 @@ window.validateFavorecidoRealtime = function(showInlineError = true) {
         if (msgEl) msgEl.style.display = 'none';
         elSearch.style.borderColor = '';
         elSearch.style.boxShadow = '';
-        const btnSubmit = document.querySelector('#entryForm button[type="submit"]');
-        if (btnSubmit) {
-            delete btnSubmit.dataset.blockedFavorecido;
-            if (!btnSubmit.dataset.blockedDuplicate) {
-                btnSubmit.style.opacity = '';
-                btnSubmit.style.cursor = 'pointer';
-                btnSubmit.title = '';
-            }
-        }
+        setEntrySubmitButtonsBlockState('blockedFavorecido', false);
         return false;
     }
 
@@ -3938,7 +4038,6 @@ window.validateFavorecidoRealtime = function(showInlineError = true) {
     const matchedCliente = (state.clientes || []).find(c => (c.nome || c.razao_social || c.cliente_nome || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim() === valNorm);
 
     const isCadastrado = Boolean(matchedFornecedor || matchedMotorista || matchedFuncionario || matchedPrestador || matchedCliente);
-    const btnSubmit = document.querySelector('#entryForm button[type="submit"]');
 
     if (!isCadastrado) {
         elSearch.style.borderColor = '#ef4444';
@@ -3956,12 +4055,7 @@ window.validateFavorecidoRealtime = function(showInlineError = true) {
             msgEl.style.display = 'block';
             if (typeof lucide !== 'undefined') lucide.createIcons({ root: msgEl });
         }
-        if (btnSubmit) {
-            btnSubmit.dataset.blockedFavorecido = 'true';
-            btnSubmit.style.opacity = '0.5';
-            btnSubmit.style.cursor = 'not-allowed';
-            btnSubmit.title = 'Preencha um favorecido cadastrado para salvar';
-        }
+        setEntrySubmitButtonsBlockState('blockedFavorecido', true, 'Preencha um favorecido cadastrado para salvar');
         return false;
     } else {
         elSearch.style.borderColor = '#10b981';
@@ -3977,14 +4071,7 @@ window.validateFavorecidoRealtime = function(showInlineError = true) {
             msgEl.style.display = 'block';
             if (typeof lucide !== 'undefined') lucide.createIcons({ root: msgEl });
         }
-        if (btnSubmit) {
-            delete btnSubmit.dataset.blockedFavorecido;
-            if (!btnSubmit.dataset.blockedDuplicate) {
-                btnSubmit.style.opacity = '';
-                btnSubmit.style.cursor = 'pointer';
-                btnSubmit.title = '';
-            }
-        }
+        setEntrySubmitButtonsBlockState('blockedFavorecido', false);
         return true;
     }
 };
@@ -4007,7 +4094,6 @@ window.checkPagarDuplicateRealtime = async function() {
     const alertBox = document.getElementById('entryDuplicateNfAlert');
     const alertText = document.getElementById('entryDuplicateNfText');
     const btnVer = document.getElementById('btnVerNotaDuplicada');
-    const btnSubmit = document.querySelector('#entryForm button[type="submit"]');
     const currentId = document.getElementById('entryId')?.value || null;
     const tipo = document.getElementById('entryTipo')?.value || 'PAGAR';
 
@@ -4022,14 +4108,7 @@ window.checkPagarDuplicateRealtime = async function() {
 
     if (!cleanNf || !favorecidoNome) {
         if (alertBox) alertBox.style.display = 'none';
-        if (btnSubmit) {
-            delete btnSubmit.dataset.blockedDuplicate;
-            if (!btnSubmit.dataset.blockedFavorecido) {
-                btnSubmit.style.opacity = '';
-                btnSubmit.style.cursor = 'pointer';
-                btnSubmit.title = '';
-            }
-        }
+        setEntrySubmitButtonsBlockState('blockedDuplicate', false);
         return null;
     }
 
@@ -4092,12 +4171,7 @@ window.checkPagarDuplicateRealtime = async function() {
             if (typeof lucide !== 'undefined') lucide.createIcons({ root: alertBox });
         }
 
-        if (btnSubmit) {
-            btnSubmit.dataset.blockedDuplicate = 'true';
-            btnSubmit.style.opacity = '0.5';
-            btnSubmit.style.cursor = 'not-allowed';
-            btnSubmit.title = 'Lançamento bloqueado: Nota Fiscal já cadastrada para este fornecedor';
-        }
+        setEntrySubmitButtonsBlockState('blockedDuplicate', true, 'Lançamento bloqueado: Nota Fiscal já cadastrada para este fornecedor');
 
         showToast(`Atenção: A NF "${rawNf}" já existe para "${favorecidoNome}". Lançamento bloqueado!`, 'warning');
         return duplicate;
@@ -4108,14 +4182,7 @@ window.checkPagarDuplicateRealtime = async function() {
             elNumNF.style.boxShadow = '';
         }
 
-        if (btnSubmit) {
-            delete btnSubmit.dataset.blockedDuplicate;
-            if (!btnSubmit.dataset.blockedFavorecido) {
-                btnSubmit.style.opacity = '';
-                btnSubmit.style.cursor = 'pointer';
-                btnSubmit.title = '';
-            }
-        }
+        setEntrySubmitButtonsBlockState('blockedDuplicate', false);
         return null;
     }
 };
@@ -4175,7 +4242,11 @@ async function isNotaFiscalDuplicada(tipo, numNf, clienteNome, clienteCnpj, curr
 
 async function handleReceberSubmit(e) {
     e.preventDefault();
-    const formData = new FormData(e.target);
+    const formEl = e.target;
+    if (formEl.dataset.isSaving === '1') return;
+    const requestedContinue = formEl.dataset.continueAfterSave === '1';
+    delete formEl.dataset.continueAfterSave;
+    const formData = new FormData(formEl);
 
     // Validação OBRIGATÓRIA e EXCLUSIVA do Cliente no módulo Comercial
     const entidadeNomeForm = (formData.get('entidade_nome') || state.importedXmlNome || '').trim();
@@ -4306,6 +4377,8 @@ async function handleReceberSubmit(e) {
         status: 'ABERTO'
     };
 
+    formEl.dataset.isSaving = '1';
+    setFormSavingState(['btnSaveReceber', 'btnSaveAndContinueReceber'], true);
     try {
         if (id) {
             const existingItem = state.lancamentos.find(l => l.id === id);
@@ -4332,13 +4405,24 @@ async function handleReceberSubmit(e) {
             if (typeof registrarLog === 'function') registrarLog('financeiro', 'INCLUSÃO', `DETALHE: Lançou recebimento: ${record.descricao} - Cliente/Entidade: ${record.entidade_nome} (Valor: R$ ${record.valor_total})`);
         }
 
-        closeModal('receberModal');
-        await loadInitialData();
-        renderAll();
-        showToast('Recebimento salvo com sucesso!', 'success');
+        const shouldContinue = requestedContinue && !id;
+        if (shouldContinue) {
+            await loadInitialData();
+            renderAll();
+            await openReceberModal(null);
+            showToast('Recebimento salvo! Pronto para a próxima nota.', 'success');
+        } else {
+            closeModal('receberModal');
+            await loadInitialData();
+            renderAll();
+            showToast('Recebimento salvo com sucesso!', 'success');
+        }
     } catch (err) {
         console.error("Erro ao salvar recebimento:", err);
         showToast('Erro ao salvar: ' + err.message, 'error');
+    } finally {
+        delete formEl.dataset.isSaving;
+        setFormSavingState(['btnSaveReceber', 'btnSaveAndContinueReceber'], false);
     }
 }
 
@@ -4348,6 +4432,10 @@ function generateNF() {
 
 async function handleEntrySubmit(e) {
     e.preventDefault();
+    const formEl = e.target;
+    if (formEl.dataset.isSaving === '1') return;
+    const requestedContinue = formEl.dataset.continueAfterSave === '1';
+    delete formEl.dataset.continueAfterSave;
 
     // 1. Limpar bordas vermelhas anteriores do modal
     const clearFieldErrors = () => {
@@ -4588,6 +4676,8 @@ async function handleEntrySubmit(e) {
         created_by: loggedUser
     };
 
+    formEl.dataset.isSaving = '1';
+    setFormSavingState(['btnSaveEntry', 'btnSaveAndContinueEntry'], true);
     try {
         let lancamentoId = id;
         let allLancamentoIds = [];
@@ -5055,12 +5145,23 @@ async function handleEntrySubmit(e) {
             if (parcelas.length > 0) await supabaseClient.from('fin_lancamento_parcelas').insert(parcelas);
         }
 
-        closeModal('entryModal');
-        await loadInitialData();
-        renderAll();
-        showToast('Lançamento salvo com sucesso!', 'success');
+        const shouldContinue = requestedContinue && !id;
+        if (shouldContinue) {
+            await loadInitialData();
+            renderAll();
+            await openEntryModal(tipo, null);
+            showToast('Lançamento salvo! Pronto para a próxima nota.', 'success');
+        } else {
+            closeModal('entryModal');
+            await loadInitialData();
+            renderAll();
+            showToast('Lançamento salvo com sucesso!', 'success');
+        }
     } catch (err) {
         showToast('Erro ao salvar: ' + err.message, 'error');
+    } finally {
+        delete formEl.dataset.isSaving;
+        setFormSavingState(['btnSaveEntry', 'btnSaveAndContinueEntry'], false);
     }
 }
 
@@ -7967,21 +8068,31 @@ function setupEventListeners() {
             
             openEntryModal(isReceber ? 'RECEBER' : 'PAGAR');
         }
-        // 3. Ctrl + Enter: Salvar / Enviar o formulário do modal ativo (Pagar ou Receber)
+        // 3. Ctrl + Enter / Ctrl + Shift + Enter: Salvar (ou Salvar e Continuar) no modal ativo (Pagar ou Receber)
         if (e.ctrlKey && e.key === 'Enter') {
             const receberModal = document.getElementById('receberModal');
             if (receberModal && receberModal.classList.contains('active')) {
                 e.preventDefault();
-                const receberForm = document.getElementById('receberForm');
-                if (receberForm) receberForm.requestSubmit();
+                if (e.shiftKey) {
+                    if (!document.getElementById('receberId')?.value) {
+                        submitReceberForm(true);
+                    }
+                    return;
+                }
+                submitReceberForm(false);
                 return;
             }
 
             const activeModal = document.getElementById('entryModal');
             if (activeModal && activeModal.classList.contains('active')) {
                 e.preventDefault();
-                const entryForm = document.getElementById('entryForm');
-                if (entryForm) entryForm.requestSubmit();
+                if (e.shiftKey) {
+                    if (!document.getElementById('entryId')?.value) {
+                        submitEntryForm(true);
+                    }
+                    return;
+                }
+                submitEntryForm(false);
                 return;
             }
         }

@@ -2102,9 +2102,14 @@
             <div class="modal-header" style="padding-bottom: 1rem; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: flex-start;">
                 <div>
                     <h2 style="font-size: 1.5rem; font-weight: 800; color: #0f172a; margin: 0 0 0.2rem 0;">Detalhes da Compra</h2>
-                    <p id="viewCodUnico"
-                        style="color: #059669; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 3px 8px; border-radius: 6px; display: inline-block; font-family: 'JetBrains Mono', monospace; font-weight: 800; font-size: 0.8rem; margin: 4px 0 0 0;">
-                    </p>
+                    <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-top: 4px;">
+                        <p id="viewCodUnico"
+                            style="color: #059669; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 3px 8px; border-radius: 6px; display: inline-block; font-family: 'JetBrains Mono', monospace; font-weight: 800; font-size: 0.8rem; margin: 0;">
+                        </p>
+                        <span id="viewOsBadge"
+                            style="display: none; color: #4338ca; background: #eef2ff; border: 1px solid #c7d2fe; padding: 3px 10px; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-weight: 800; font-size: 0.78rem; align-items: center; gap: 4px;">
+                        </span>
+                    </div>
                 </div>
                 <button type="button" class="btn-close" onclick="closeViewModal()"
                     style="background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 50%; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; color: #475569; cursor: pointer; transition: all 0.2s;"><i
@@ -2151,6 +2156,10 @@
                     <div style="grid-column: span 2;">
                         <label style="display: block; font-size: 0.65rem; text-transform: uppercase; color: #64748b; font-weight: 800; margin-bottom: 0.3rem;">Registrado Por / Data do Registro</label>
                         <p id="viewUsuario" style="font-weight: 700; color: #334155; font-size: 0.9rem; margin: 0; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;"></p>
+                    </div>
+                    <div id="viewOsInfoBlock" style="display: none; grid-column: span 4; background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 10px; padding: 0.75rem 1rem;">
+                        <label style="display: block; font-size: 0.65rem; text-transform: uppercase; color: #4338ca; font-weight: 800; margin-bottom: 0.3rem; letter-spacing: 0.04em;">Ordem de Serviço (O.S.) Vinculada</label>
+                        <div id="viewOsInfoContent" style="font-size: 0.85rem; font-weight: 700; color: #1e1b4b; display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem;"></div>
                     </div>
                 </div>
 
@@ -2668,7 +2677,7 @@
     </div>
 
     <!-- SCRIPTS -->
-    <script src="compras.js?v=20261211_filtro_url_placa"></script>
+    <script src="compras.js?v=20261214_os_status_e_detalhes"></script>
     <script src="orb_menu.js?v=20260901_06"></script>
     <script>
         if (typeof lucide !== 'undefined') lucide.createIcons();

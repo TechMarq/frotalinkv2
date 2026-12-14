@@ -75,6 +75,22 @@
         return `${parts[2]}/${parts[1]}/${parts[0]}`;
     }
 
+    function formatDateWithWeekdayBR(dateStr) {
+        if (!dateStr) return '-';
+        const clean = String(dateStr).split('T')[0];
+        const match = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (!match) return formatDateBR(dateStr);
+        const y = parseInt(match[1], 10);
+        const m = parseInt(match[2], 10);
+        const d = parseInt(match[3], 10);
+        const dt = new Date(y, m - 1, d);
+        if (Number.isNaN(dt.getTime()) || dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) {
+            return formatDateBR(dateStr);
+        }
+        const dias = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+        return `${match[3]}/${match[2]}/${match[1]} · ${dias[dt.getDay()]}`;
+    }
+
     function formatKM(val) {
         const n = parseFloat(val);
         if (!Number.isFinite(n) || n <= 0) return '-';
@@ -155,6 +171,61 @@
                 ...os,
                 itens: [...(os.manutencao_os_itens || [])].sort((a, b) => (a.ordem || 0) - (b.ordem || 0))
             }));
+
+            // Auto-reconciliação: garante que O.S. já vinculadas a compras (ex: falha anterior de sync) passem para FATURADA
+            const openOsList = posState.ordensServico.filter(os => os.status === 'ABERTA' || os.status === 'EM_EXECUCAO');
+            if (openOsList.length > 0) {
+                try {
+                    const openOsIds = openOsList.map(o => o.id);
+                    const { data: linkedCompras, error: lcErr } = await sb
+                        .from('compras')
+                        .select('id, numero_nota, manutencao_os_id, created_at')
+                        .in('manutencao_os_id', openOsIds);
+                    if (!lcErr && Array.isArray(linkedCompras) && linkedCompras.length > 0) {
+                        const comprasByOsId = {};
+                        linkedCompras.forEach(cp => {
+                            if (cp?.manutencao_os_id && !comprasByOsId[String(cp.manutencao_os_id)]) {
+                                comprasByOsId[String(cp.manutencao_os_id)] = cp;
+                            }
+                        });
+                        const nowIso = new Date().toISOString();
+                        for (const os of openOsList) {
+                            const comp = comprasByOsId[String(os.id)];
+                            if (!comp) continue;
+                            const fatPayload = {
+                                status: 'FATURADA',
+                                compra_id: comp.id,
+                                numero_nota: comp.numero_nota || comp.id,
+                                faturada_em: comp.created_at || nowIso,
+                                updated_at: nowIso
+                            };
+                            const { error: recErr } = await sb
+                                .from('manutencao_ordens_servico')
+                                .update(fatPayload)
+                                .eq('id', os.id);
+                            if (!recErr) {
+                                Object.assign(os, fatPayload);
+                                const origemIds = Array.from(new Set([
+                                    ...(Array.isArray(os.origem_manutencao_ids) ? os.origem_manutencao_ids : []),
+                                    ...((os.itens || []).map(it => it.manutencao_origem_id).filter(Boolean))
+                                ].map(String)));
+                                if (origemIds.length > 0) {
+                                    await sb.from('manutencoes')
+                                        .update({
+                                            status: 'CONCLUIDO',
+                                            autorizacao_motivo: `Concluído automaticamente pelo faturamento da ${os.numero_os || 'O.S.'} (Nota #${fatPayload.numero_nota})`,
+                                            autorizado_em: nowIso
+                                        })
+                                        .in('id', origemIds)
+                                        .eq('status', 'AGENDADO');
+                                }
+                            }
+                        }
+                    }
+                } catch (recEx) {
+                    console.warn('[Planos/O.S.] Aviso ao reconciliar O.S. faturadas:', recEx);
+                }
+            }
         } catch (err) {
             console.warn('[Planos/O.S.] Aviso ao carregar:', err);
         }
@@ -177,6 +248,22 @@
             }
             return (os.itens || []).some(it => it.manutencao_origem_id && String(it.manutencao_origem_id) === target);
         }) || null;
+    };
+
+    // Retorna todas as O.S. em aberto (ABERTA ou EM_EXECUCAO) de um veículo específico
+    window.getOpenOSListForVehicle = function (veiculoId) {
+        if (!veiculoId) return [];
+        const targetVeh = String(veiculoId);
+        const ms = getMState();
+        return (posState.ordensServico || [])
+            .filter(os => String(os.veiculo_id) === targetVeh && (os.status === 'ABERTA' || os.status === 'EM_EXECUCAO'))
+            .map(os => {
+                const forn = (ms.oficinas || []).find(f => String(f.id) === String(os.oficina_id));
+                return {
+                    ...os,
+                    oficinaNome: forn ? (forn.nome || forn.nome_fantasia || '') : ''
+                };
+            });
     };
 
     // --------------------------------------------------------------------------
@@ -856,7 +943,11 @@
             }).join(' • ') + (itens.length > 2 ? ` <strong>+${itens.length - 2}</strong>` : '');
 
             const notaCell = os.compra_id || os.numero_nota
-                ? `<span style="font-size: 0.75rem; font-weight: 800; color: #059669; background: rgba(16,185,129,0.12); padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(16,185,129,0.3);">NF #${esc(os.numero_nota || os.compra_id)}</span>`
+                ? `<span onclick="event.stopPropagation(); if (typeof openCompraDetailsFromMaint === 'function') openCompraDetailsFromMaint('${esc(os.compra_id || os.numero_nota)}')"
+                         style="cursor: pointer; font-size: 0.75rem; font-weight: 800; color: #059669; background: rgba(16,185,129,0.12); padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(16,185,129,0.3); display: inline-flex; align-items: center; gap: 4px;"
+                         title="Clique para abrir os detalhes da Nota Fiscal #${esc(os.numero_nota || os.compra_id)}">
+                         <i data-lucide="external-link" style="width: 11px; height: 11px;"></i> NF #${esc(os.numero_nota || os.compra_id)}
+                   </span>`
                 : `<span style="font-size: 0.72rem; color: var(--text-muted);">Aguardando NF</span>`;
 
             const isFaturada = os.status === 'FATURADA';
@@ -867,7 +958,7 @@
                 : '';
 
             return `
-                <tr>
+                <tr onclick="openOSDetailModal('${os.id}')" style="cursor: pointer;" title="Clique para ver detalhes da ${esc(os.numero_os || 'O.S.')}">
                     <td style="text-align: center; vertical-align: middle;" onclick="event.stopPropagation()">
                         ${canSelectForCard ? `
                             <input type="checkbox" class="maint-os-chk os-card-chk" data-os-id="${os.id}" ${isSelectedForCard ? 'checked' : ''}
@@ -897,8 +988,11 @@
                         </span>
                         <div style="margin-top: 4px;">${notaCell}</div>
                     </td>
-                    <td style="text-align: center; white-space: nowrap;">
+                    <td style="text-align: center; white-space: nowrap;" onclick="event.stopPropagation()">
                         <div style="display: inline-flex; gap: 0.3rem; align-items: center;">
+                            <button type="button" class="btn-action" onclick="openOSDetailModal('${os.id}')" title="Ver Detalhes da O.S." style="color: #1a7a50; border-color: rgba(26,122,80,0.3);">
+                                <i data-lucide="eye" style="width: 14px;"></i>
+                            </button>
                             <button type="button" class="btn-action" onclick="printMaintOS('${os.id}')" title="Imprimir / PDF da O.S." style="color: #0284c7; border-color: rgba(2,132,199,0.3);">
                                 <i data-lucide="printer" style="width: 14px;"></i>
                             </button>
@@ -984,6 +1078,65 @@
         setTimeout(() => {
             if (ofiSearchEl) ofiSearchEl.focus();
         }, 90);
+    };
+
+    window.openOSModalWithAppendedMaintItems = function (osId, prefillItems = [], origemMaintIds = []) {
+        const os = (posState.ordensServico || []).find(o => String(o.id) === String(osId));
+        if (!os) {
+            return alert('Ordem de Serviço selecionada não foi encontrada.');
+        }
+        if (os.status !== 'ABERTA' && os.status !== 'EM_EXECUCAO') {
+            return alert('Só é possível incluir itens em uma O.S. com status Aberta ou Em Execução.');
+        }
+
+        openOSModal(os.id, null);
+
+        const mergedOrigem = [...new Set([
+            ...(Array.isArray(posState.origemMaintIds) ? posState.origemMaintIds : []),
+            ...(Array.isArray(origemMaintIds) ? origemMaintIds : [])
+        ].filter(Boolean).map(String))];
+        posState.origemMaintIds = mergedOrigem;
+
+        const existingOrigensInDraft = new Set(
+            (posState.osDraftItems || []).map(it => it.manutencao_origem_id).filter(Boolean).map(String)
+        );
+
+        const baseTs = Date.now();
+        const appended = [];
+        (Array.isArray(prefillItems) ? prefillItems : []).forEach((it, idx) => {
+            if (it.manutencao_origem_id && existingOrigensInDraft.has(String(it.manutencao_origem_id))) {
+                return;
+            }
+            appended.push({
+                uid: `osi_${baseTs}_app_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+                manutencao_origem_id: it.manutencao_origem_id || null,
+                plano_id: null,
+                plano_nome: '',
+                servico_id: it.servico_id || '',
+                descricao: it.descricao || '',
+                acao_id: it.acao_id || '',
+                tipo_id: it.tipo_id || getPreventivaTipoId(),
+                controle_proxima_troca: it.controle_proxima_troca || 'NENHUMA',
+                intervalo_km: it.intervalo_km || '',
+                intervalo_meses: it.intervalo_meses || '',
+                observacao: it.observacao || ''
+            });
+        });
+
+        posState.osDraftItems = [...(posState.osDraftItems || []), ...appended];
+        renderDraftItemsList('os');
+        if (window.lucide) lucide.createIcons();
+
+        if (appended.length > 0) {
+            const firstNewUid = appended[0].uid;
+            setTimeout(() => {
+                const el = document.getElementById(`pos_desc_${firstNewUid}`);
+                if (el) {
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            }, 90);
+        }
+        notify(`${appended.length} item(ns) incluído(s) na ${os.numero_os || 'O.S.'}. Confira e clique em Salvar O.S.`);
     };
 
     window.openOSModal = function (osId = null, preSelectPlanoId = null) {
@@ -1251,6 +1404,96 @@
         if (resultsEl) resultsEl.style.display = 'none';
     };
 
+    function collectOsOrigemMaintIds(os) {
+        if (!os) return [];
+        const fromArr = Array.isArray(os.origem_manutencao_ids) ? os.origem_manutencao_ids : [];
+        const fromItems = (os.itens || []).map(it => it.manutencao_origem_id);
+        return [...new Set([...fromArr, ...fromItems].filter(Boolean).map(String))];
+    }
+
+    function hasOtherOpenScheduledOS(maintId, excludeOsId) {
+        const target = String(maintId);
+        const excl = excludeOsId ? String(excludeOsId) : '';
+        return (posState.ordensServico || []).some(o => {
+            if (excl && String(o.id) === excl) return false;
+            if (o.status !== 'ABERTA' && o.status !== 'EM_EXECUCAO') return false;
+            if (!o.data_agendamento) return false;
+            return collectOsOrigemMaintIds(o).includes(target);
+        });
+    }
+
+    async function syncMaintRecordsScheduleStatus(sb, idsToSchedule = [], idsToRevert = [], currentOsId = null) {
+        if (!sb) return;
+        const ms = getMState();
+        const maintList = ms.manutencoes || [];
+
+        const scheduleSet = new Set((idsToSchedule || []).filter(Boolean).map(String));
+        const toSchedule = [...scheduleSet].filter(id => {
+            const m = maintList.find(item => String(item.id) === id);
+            return !m || m.status !== 'CONCLUIDO';
+        });
+
+        const toRevert = [...new Set((idsToRevert || []).filter(Boolean).map(String))].filter(id => {
+            if (scheduleSet.has(id)) return false;
+            if (hasOtherOpenScheduledOS(id, currentOsId)) return false;
+            const m = maintList.find(item => String(item.id) === id);
+            return m && m.status === 'AGENDADO';
+        });
+
+        let changed = false;
+
+        if (toSchedule.length > 0) {
+            try {
+                const { error } = await sb
+                    .from('manutencoes')
+                    .update({ status: 'AGENDADO', autorizacao_motivo: null, autorizado_em: null })
+                    .in('id', toSchedule)
+                    .neq('status', 'CONCLUIDO');
+                if (error) throw error;
+
+                toSchedule.forEach(id => {
+                    const m = maintList.find(item => String(item.id) === id);
+                    if (m && m.status !== 'CONCLUIDO') {
+                        m.status = 'AGENDADO';
+                        m.autorizacao_motivo = null;
+                        m.autorizado_em = null;
+                    }
+                });
+                changed = true;
+            } catch (syncErr) {
+                console.warn('[O.S.] Aviso ao alterar status dos itens vinculados para AGENDADO:', syncErr);
+            }
+        }
+
+        if (toRevert.length > 0) {
+            try {
+                const { error } = await sb
+                    .from('manutencoes')
+                    .update({ status: 'PENDENTE', autorizacao_motivo: null, autorizado_em: null })
+                    .in('id', toRevert)
+                    .eq('status', 'AGENDADO');
+                if (error) throw error;
+
+                toRevert.forEach(id => {
+                    const m = maintList.find(item => String(item.id) === id);
+                    if (m && m.status === 'AGENDADO') {
+                        m.status = 'PENDENTE';
+                        m.autorizacao_motivo = null;
+                        m.autorizado_em = null;
+                    }
+                });
+                changed = true;
+            } catch (revErr) {
+                console.warn('[O.S.] Aviso ao reverter status dos itens vinculados para PENDENTE:', revErr);
+            }
+        }
+
+        if (changed) {
+            if (typeof window.calculateMaintStats === 'function') window.calculateMaintStats();
+            if (typeof window.renderMaintAlerts === 'function') window.renderMaintAlerts();
+        }
+    }
+
     window.saveOS = async function (e, shouldPrintAfter = false) {
         if (e) e.preventDefault();
         const sb = getSb();
@@ -1300,6 +1543,9 @@
             let osId = posState.editingOsId;
             let numeroOs = '';
             let usedSchemaFallback = false;
+
+            const prevOs = osId ? posState.ordensServico.find(o => String(o.id) === String(osId)) : null;
+            const prevOrigemIds = collectOsOrigemMaintIds(prevOs);
 
             const linkedOrigemIds = [...new Set(
                 validItems.map(it => it.manutencao_origem_id).filter(Boolean).map(String)
@@ -1396,6 +1642,14 @@
             }
             if (itemsRes.error) throw itemsRes.error;
 
+            // Sincroniza automaticamente o status dos registros vinculados na aba Registros de Manutenção
+            const isScheduledOpen = Boolean(dataAgendamento) && (status === 'ABERTA' || status === 'EM_EXECUCAO');
+            const idsToSchedule = isScheduledOpen ? linkedOrigemIds : [];
+            const idsToRevert = isScheduledOpen
+                ? prevOrigemIds.filter(id => !linkedOrigemIds.includes(id))
+                : [...new Set([...prevOrigemIds, ...linkedOrigemIds])];
+            await syncMaintRecordsScheduleStatus(sb, idsToSchedule, idsToRevert, osId);
+
             if (typeof window.registrarLog === 'function') {
                 const veh = (getMState().vehicles || []).find(v => String(v.id) === String(veiculoId));
                 const forn = (getMState().oficinas || []).find(f => String(f.id) === String(oficinaId));
@@ -1449,8 +1703,12 @@
         const sb = getSb();
         if (!sb) return;
         try {
+            const origemIds = collectOsOrigemMaintIds(os);
             const { error } = await sb.from('manutencao_ordens_servico').delete().eq('id', osId);
             if (error) throw error;
+            if (origemIds.length > 0) {
+                await syncMaintRecordsScheduleStatus(sb, [], origemIds, osId);
+            }
             if (typeof window.registrarLog === 'function') {
                 window.registrarLog('manutencao', 'EXCLUSÃO', `Excluiu Ordem de Serviço ${os.numero_os || osId}.`);
             }
@@ -2300,13 +2558,186 @@
         win.document.close();
     };
 
-    // Fecha modais de Planos / O.S. / Card do Condutor com ESC (respeitando dropdowns abertos)
+    window.closeOSDetailModal = function () {
+        const modal = document.getElementById('modalOSDetail');
+        if (modal) modal.classList.remove('active');
+    };
+
+    window.openOSDetailModal = function (osId) {
+        const os = (posState.ordensServico || []).find(o => String(o.id) === String(osId));
+        if (!os) return;
+
+        const modal = document.getElementById('modalOSDetail');
+        const numEl = document.getElementById('osDetailNumero');
+        const badgeEl = document.getElementById('osDetailStatusBadge');
+        const bodyEl = document.getElementById('osDetailBody');
+        const footerEl = document.getElementById('osDetailFooter');
+        if (!modal || !bodyEl || !footerEl) return;
+
+        const ms = getMState();
+        const veh = (ms.vehicles || []).find(v => String(v.id) === String(os.veiculo_id));
+        const forn = (ms.oficinas || []).find(f => String(f.id) === String(os.oficina_id));
+        const meta = OS_STATUS_META[os.status] || OS_STATUS_META.ABERTA;
+        const itens = os.itens || [];
+        const planIds = Array.isArray(os.plano_ids) ? os.plano_ids : [];
+        const planBadges = planIds.map(pid => {
+            const p = posState.planos.find(x => String(x.id) === String(pid));
+            if (!p) return '';
+            const cor = p.cor || '#10b981';
+            return `<span class="os-plan-pill" style="border-color: ${esc(cor)}55; background: ${esc(cor)}18; color: ${esc(cor)};">${esc(p.nome)}</span>`;
+        }).filter(Boolean).join(' ');
+
+        if (numEl) numEl.textContent = os.numero_os || 'OS';
+        if (badgeEl) {
+            badgeEl.textContent = meta.label;
+            badgeEl.style.background = meta.bg;
+            badgeEl.style.color = meta.color;
+            badgeEl.style.border = `1px solid ${meta.border}`;
+        }
+
+        const faturadaStr = os.faturada_em ? new Date(os.faturada_em).toLocaleString('pt-BR') : '';
+        const notaRef = os.compra_id || os.numero_nota || '';
+        const notaCardHtml = notaRef ? `
+            <div style="grid-column: 1 / -1; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.28); border-radius: 10px; padding: 0.75rem 0.95rem; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                <div>
+                    <div style="font-size: 0.68rem; font-weight: 800; text-transform: uppercase; color: #047857; letter-spacing: 0.04em;">Nota Fiscal Vinculada (Módulo Compras)</div>
+                    <div style="font-size: 0.88rem; font-weight: 800; color: #065f46; margin-top: 2px;">
+                        NF #${esc(os.numero_nota || os.compra_id)}
+                        ${faturadaStr ? `<span style="font-weight: 600; font-size: 0.76rem; color: #047857; margin-left: 8px;">• Faturada em ${esc(faturadaStr)}</span>` : ''}
+                    </div>
+                </div>
+                <button type="button" onclick="if (typeof openCompraDetailsFromMaint === 'function') openCompraDetailsFromMaint('${esc(notaRef)}')"
+                        style="background: #10b981; color: #ffffff; border: none; border-radius: 8px; padding: 6px 12px; font-size: 0.76rem; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;">
+                    <i data-lucide="external-link" style="width: 13px; height: 13px;"></i> Ver Nota #${esc(os.numero_nota || os.compra_id)}
+                </button>
+            </div>
+        ` : '';
+
+        const itensHtml = itens.length > 0 ? itens.map((it, idx) => {
+            const acao = findLookupName(ms.acoes, it.acao_id, '');
+            const tipo = findLookupName(ms.tipos, it.tipo_id, '');
+            let controleTxt = 'Sem controle futuro';
+            if (it.controle_proxima_troca === 'KM' && it.intervalo_km) {
+                controleTxt = `A cada ${parseFloat(it.intervalo_km).toLocaleString('pt-BR')} km`;
+            } else if (it.controle_proxima_troca === 'DATA' && it.intervalo_meses) {
+                controleTxt = `A cada ${it.intervalo_meses} mês(es)`;
+            }
+            return `
+                <div style="background: rgba(15, 23, 42, 0.025); border: 1px solid var(--border-card); border-radius: 10px; padding: 0.75rem 0.9rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.6rem; flex-wrap: wrap;">
+                        <div style="font-weight: 800; font-size: 0.88rem; color: var(--text-main);">
+                            <span style="color: #1a7a50; margin-right: 4px;">${idx + 1}.</span> ${esc(it.descricao || 'Serviço sem descrição')}
+                        </div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                            ${acao ? `<span style="font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: rgba(59,130,246,0.12); color: #1d4ed8; border: 1px solid rgba(59,130,246,0.28);">${esc(acao)}</span>` : ''}
+                            ${tipo ? `<span style="font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: rgba(16,185,129,0.12); color: #047857; border: 1px solid rgba(16,185,129,0.28);">${esc(tipo)}</span>` : ''}
+                            ${it.plano_nome ? `<span style="font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: rgba(139,92,246,0.12); color: #6d28d9; border: 1px solid rgba(139,92,246,0.28);">${esc(it.plano_nome)}</span>` : ''}
+                        </div>
+                    </div>
+                    <div style="margin-top: 0.4rem; display: flex; flex-wrap: wrap; gap: 0.85rem; font-size: 0.74rem; color: var(--text-muted);">
+                        <span>Próx. Controle: <strong style="color: var(--text-main);">${esc(controleTxt)}</strong></span>
+                        ${it.observacao ? `<span>Obs.: <strong style="color: var(--text-main);">${esc(it.observacao)}</strong></span>` : ''}
+                    </div>
+                </div>
+            `;
+        }).join('') : `<div style="text-align: center; padding: 1.25rem; color: var(--text-muted); font-size: 0.82rem; border: 1px dashed var(--border-card); border-radius: 10px;">Nenhum item cadastrado nesta O.S.</div>`;
+
+        bodyEl.innerHTML = `
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 0.75rem; background: rgba(15, 23, 42, 0.025); border: 1px solid var(--border-card); border-radius: 12px; padding: 0.95rem;">
+                <div>
+                    <div style="font-size: 0.65rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted);">Veículo / Placa</div>
+                    <div style="font-weight: 800; font-size: 0.92rem; color: var(--text-main); margin-top: 2px;">${esc(veh?.placa || 'N/I')}</div>
+                    ${veh?.modelo ? `<div style="font-size: 0.74rem; color: var(--text-muted);">${esc(veh.modelo)}</div>` : ''}
+                </div>
+                <div>
+                    <div style="font-size: 0.65rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted);">Oficina / Fornecedor</div>
+                    <div style="font-weight: 700; font-size: 0.86rem; color: var(--text-main); margin-top: 2px;">${esc(forn?.nome || 'Oficina N/I')}</div>
+                </div>
+                <div>
+                    <div style="font-size: 0.65rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted);">Data de Emissão</div>
+                    <div style="font-weight: 700; font-size: 0.86rem; color: var(--text-main); margin-top: 2px;">${esc(formatDateBR(os.data_emissao))}</div>
+                </div>
+                <div>
+                    <div style="font-size: 0.65rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted);">Agendamento</div>
+                    <div style="font-weight: 800; font-size: 0.86rem; color: ${os.data_agendamento ? '#6d28d9' : 'var(--text-muted)'}; margin-top: 2px;">${os.data_agendamento ? esc(formatDateWithWeekdayBR(os.data_agendamento)) : 'Não agendado'}</div>
+                </div>
+                <div>
+                    <div style="font-size: 0.65rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted);">KM na Emissão</div>
+                    <div style="font-weight: 700; font-size: 0.86rem; color: var(--text-main); margin-top: 2px;">${esc(formatKM(os.km_atual))}</div>
+                </div>
+                <div>
+                    <div style="font-size: 0.65rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted);">Emitida Por</div>
+                    <div style="font-weight: 700; font-size: 0.82rem; color: var(--text-main); margin-top: 2px; word-break: break-word;">${esc(os.usuario_emissao || 'Sistema')}</div>
+                </div>
+                ${planBadges ? `
+                    <div style="grid-column: 1 / -1;">
+                        <div style="font-size: 0.65rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px;">Planos Vinculados</div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 4px;">${planBadges}</div>
+                    </div>
+                ` : ''}
+                ${notaCardHtml}
+            </div>
+
+            <div style="margin-top: 1.05rem;">
+                <div style="font-size: 0.78rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.55rem; display: flex; align-items: center; gap: 6px;">
+                    <i data-lucide="wrench" style="width: 14px; height: 14px; color: #1a7a50;"></i>
+                    Serviços / Itens da O.S. (${itens.length})
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+                    ${itensHtml}
+                </div>
+            </div>
+
+            ${os.observacoes ? `
+                <div style="margin-top: 1rem; background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.25); border-radius: 10px; padding: 0.75rem 0.9rem;">
+                    <div style="font-size: 0.68rem; font-weight: 800; text-transform: uppercase; color: #b45309; margin-bottom: 3px;">Observações Gerais para Oficina</div>
+                    <div style="font-size: 0.82rem; color: var(--text-main); white-space: pre-wrap;">${esc(os.observacoes)}</div>
+                </div>
+            ` : ''}
+        `;
+
+        const canEdit = os.status !== 'FATURADA' && os.status !== 'CANCELADA';
+        footerEl.innerHTML = `
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                <button type="button" class="btn btn-secondary" onclick="printMaintOS('${os.id}')" style="display: inline-flex; align-items: center; gap: 5px;">
+                    <i data-lucide="printer" style="width: 14px;"></i> Imprimir / PDF
+                </button>
+                ${canEdit ? `
+                    <button type="button" class="btn btn-secondary" onclick="closeOSDetailModal(); openOSModal('${os.id}');" style="display: inline-flex; align-items: center; gap: 5px; color: #1a7a50;">
+                        <i data-lucide="edit-2" style="width: 14px;"></i> Editar O.S.
+                    </button>
+                ` : ''}
+                ${notaRef ? `
+                    <button type="button" class="btn btn-secondary" onclick="if (typeof openCompraDetailsFromMaint === 'function') openCompraDetailsFromMaint('${esc(notaRef)}')" style="display: inline-flex; align-items: center; gap: 5px; color: #059669; border-color: rgba(16,185,129,0.35);">
+                        <i data-lucide="external-link" style="width: 14px;"></i> Ver Nota #${esc(os.numero_nota || os.compra_id)}
+                    </button>
+                ` : ''}
+            </div>
+            <button type="button" class="btn btn-modal-cancel" onclick="closeOSDetailModal()">Fechar (Esc)</button>
+        `;
+
+        bodyEl.scrollTop = 0;
+        modal.classList.add('active');
+        if (window.lucide) lucide.createIcons();
+    };
+
+    // Fecha modais de Planos / O.S. / Detalhes / Card do Condutor com ESC (respeitando modais sobrepostos)
     document.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape') return;
+        const viewCompraModal = document.getElementById('viewCompraModal');
+        if (viewCompraModal && viewCompraModal.classList.contains('active')) {
+            return;
+        }
         const driverCardModal = document.getElementById('modalDriverCard');
         if (driverCardModal && driverCardModal.classList.contains('active')) {
             e.preventDefault();
             closeDriverCardModal();
+            return;
+        }
+        const osDetailModal = document.getElementById('modalOSDetail');
+        if (osDetailModal && osDetailModal.classList.contains('active')) {
+            e.preventDefault();
+            closeOSDetailModal();
             return;
         }
         const osModal = document.getElementById('modalOS');

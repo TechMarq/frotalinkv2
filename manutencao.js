@@ -730,6 +730,78 @@ function getStatusOriginInfo(m) {
     return null;
 }
 
+function escapeMaintHtml(str) {
+    return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function formatScheduledDateWithWeekday(isoDate) {
+    if (!isoDate) return '';
+    const match = String(isoDate).trim().slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return '';
+    const year = parseInt(match[1], 10);
+    const month = parseInt(match[2], 10);
+    const day = parseInt(match[3], 10);
+    const localDate = new Date(year, month - 1, day);
+    if (
+        Number.isNaN(localDate.getTime()) ||
+        localDate.getFullYear() !== year ||
+        localDate.getMonth() !== month - 1 ||
+        localDate.getDate() !== day
+    ) {
+        return '';
+    }
+    const weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    return `${match[3]}/${match[2]}/${match[1]} · ${weekdays[localDate.getDay()]}`;
+}
+
+function getScheduledOSInfo(m, preloadedOpenOs) {
+    if (!m || String(m.status || '').toUpperCase() !== 'AGENDADO') return null;
+    const openOs = preloadedOpenOs !== undefined
+        ? preloadedOpenOs
+        : (typeof window.getOpenOSForMaintId === 'function' ? window.getOpenOSForMaintId(m.id) : null);
+    if (!openOs) return null;
+
+    const dateFormatted = formatScheduledDateWithWeekday(openOs.data_agendamento);
+    const oficinaObj = openOs.oficina_id
+        ? (state.oficinas || []).find(o => String(o.id) === String(openOs.oficina_id))
+        : null;
+    const oficinaNome = oficinaObj ? String(oficinaObj.nome || oficinaObj.nome_fantasia || '').trim() : '';
+
+    if (!dateFormatted && !oficinaNome) return null;
+
+    return {
+        osId: openOs.id,
+        numeroOs: String(openOs.numero_os || 'O.S.'),
+        dateFormatted,
+        oficinaNome
+    };
+}
+
+function getScheduledInfoHtml(m, preloadedOpenOs, variant = 'desktop') {
+    const sched = getScheduledOSInfo(m, preloadedOpenOs);
+    if (!sched) return '';
+
+    const tooltipParts = [`Agendado na ${sched.numeroOs}`];
+    if (sched.dateFormatted) tooltipParts.push(`para ${sched.dateFormatted}`);
+    if (sched.oficinaNome) tooltipParts.push(`em ${sched.oficinaNome}`);
+    const tooltip = `${tooltipParts.join(' ')}. Clique para abrir a O.S.`;
+    const extraClass = variant === 'mobile' ? ' maint-sched-info--mobile' : '';
+
+    return `
+        <div class="maint-sched-info${extraClass}"
+             onclick="event.stopPropagation(); openOSModal('${escapeMaintHtml(sched.osId)}')"
+             title="${escapeMaintHtml(tooltip)}">
+            ${sched.dateFormatted ? `<span class="maint-sched-date"><i data-lucide="calendar" style="width: 10px; height: 10px; flex-shrink: 0;"></i>${escapeMaintHtml(sched.dateFormatted)}</span>` : ''}
+            ${sched.oficinaNome ? `<span class="maint-sched-oficina"><i data-lucide="building-2" style="width: 10px; height: 10px; flex-shrink: 0;"></i><span>${escapeMaintHtml(sched.oficinaNome)}</span></span>` : ''}
+        </div>
+    `;
+}
+
 function getStatusOriginBadge(m) {
     const info = getStatusOriginInfo(m);
     if (!info) return '';
@@ -1211,6 +1283,10 @@ function renderMaintTable() {
             statusBorder = 'rgba(245, 158, 11, 0.2)';
         }
 
+        const openOsLink = typeof window.getOpenOSForMaintId === 'function'
+            ? window.getOpenOSForMaintId(m.id)
+            : null;
+
         const statusHtml = `
             <div style="display: flex; flex-direction: column; align-items: center;">
                 <div class="status-badge" 
@@ -1222,6 +1298,7 @@ function renderMaintTable() {
                      title="Clique para alterar o status">
                     ${statusLabel} <i data-lucide="chevron-down" style="width: 10px; height: 10px; opacity: 0.7;"></i>
                 </div>
+                ${getScheduledInfoHtml(m, openOsLink)}
                 ${getStatusOriginBadge(m)}
             </div>
         `;
@@ -1252,9 +1329,6 @@ function renderMaintTable() {
             ? `style="background: ${typeColor.bg}; border-left: 3px solid ${typeColor.border}; border-bottom: 1px solid rgba(255,255,255,0.02);"` 
             : `style="border-bottom: 1px solid rgba(255,255,255,0.02);"`;
 
-        const openOsLink = typeof window.getOpenOSForMaintId === 'function'
-            ? window.getOpenOSForMaintId(m.id)
-            : null;
         const canSelectForOS = !openOsLink && !isConcluido && m.status !== 'AGENDADO' && !!m.veiculo_id;
         const isSelectedForOS = canSelectForOS && (state.selectedMaintOsIds || []).includes(String(m.id));
         const openOsNum = openOsLink ? String(openOsLink.numero_os || 'O.S.').replace(/</g, '&lt;') : '';
@@ -1342,6 +1416,9 @@ function renderMaintTable() {
             `;
         } else {
             mobContainer.innerHTML = pageRecords.map(m => {
+                const mobOpenOsLink = typeof window.getOpenOSForMaintId === 'function'
+                    ? window.getOpenOSForMaintId(m.id)
+                    : null;
                 const items = m.manutencao_itens || [];
                 const vehicle = state.vehicles.find(v => v.id === m.veiculo_id);
                 const currentKm = vehicle?.km_atual || 0;
@@ -1468,6 +1545,7 @@ function renderMaintTable() {
                                 <div class="mob-status-pill ${statusClass}" title="Status: ${statusLabel}" onclick="openStatusMenu(event, '${m.id}', '${m.status}')" style="cursor: pointer;">
                                     ${statusLabel}
                                 </div>
+                                ${getScheduledInfoHtml(m, mobOpenOsLink, 'mobile')}
                                 ${getStatusOriginBadge(m)}
                             </div>
                         </div>
@@ -1681,14 +1759,46 @@ window.updateMaintOsSelectionBar = function() {
         selectAllEl.indeterminate = checkedCount > 0 && checkedCount < eligibleForCheck.length;
     }
 
+    // Exibe seletor de O.S. em aberto da mesma placa para inclusão direta
+    const attachWrapEl = document.getElementById('maintAttachOsWrapper');
+    const existingOsSelect = document.getElementById('maintExistingOsSelect');
+    if (attachWrapEl && existingOsSelect) {
+        if (validIds.length > 0 && state.selectedMaintOsVehicleId && typeof window.getOpenOSListForVehicle === 'function') {
+            const openOsList = window.getOpenOSListForVehicle(state.selectedMaintOsVehicleId);
+            if (openOsList.length > 0) {
+                const prevSelectedOs = existingOsSelect.value;
+                existingOsSelect.innerHTML = openOsList.map(os => {
+                    const num = os.numero_os || 'O.S.';
+                    const ofi = os.oficinaNome ? ` • ${os.oficinaNome}` : '';
+                    let agend = '';
+                    if (os.data_agendamento) {
+                        const pts = String(os.data_agendamento).split('T')[0].split('-');
+                        agend = pts.length === 3 ? ` (Agend.: ${pts[2]}/${pts[1]})` : '';
+                    }
+                    return `<option value="${os.id}">${num}${ofi}${agend}</option>`;
+                }).join('');
+                if (prevSelectedOs && openOsList.some(os => String(os.id) === String(prevSelectedOs))) {
+                    existingOsSelect.value = prevSelectedOs;
+                }
+                attachWrapEl.style.display = 'inline-flex';
+            } else {
+                existingOsSelect.innerHTML = '';
+                attachWrapEl.style.display = 'none';
+            }
+        } else {
+            existingOsSelect.innerHTML = '';
+            attachWrapEl.style.display = 'none';
+        }
+    }
+
     if (window.lucide && validIds.length > 0) lucide.createIcons();
 };
 
-window.generateOsFromMaintSelection = function() {
+function extractMaintSelectionForOS() {
     const selectedIds = state.selectedMaintOsIds || [];
     if (selectedIds.length === 0 || !state.selectedMaintOsVehicleId) {
-        alert('Selecione ao menos um registro pendente ou atrasado para gerar a O.S.');
-        return;
+        alert('Selecione ao menos um registro pendente ou atrasado.');
+        return null;
     }
 
     const selectedRecords = selectedIds
@@ -1697,24 +1807,24 @@ window.generateOsFromMaintSelection = function() {
 
     if (selectedRecords.length === 0) {
         clearMaintOsSelection();
-        return;
+        return null;
     }
 
     const targetVehId = String(selectedRecords[0].veiculo_id);
     if (selectedRecords.some(m => String(m.veiculo_id) !== targetVehId)) {
         alert('Todos os registros selecionados devem pertencer ao mesmo veículo.');
-        return;
+        return null;
     }
 
     const linkedConflict = selectedRecords.find(m => typeof window.getOpenOSForMaintId === 'function' && window.getOpenOSForMaintId(m.id));
     if (linkedConflict) {
         const osRef = window.getOpenOSForMaintId(linkedConflict.id);
-        alert(`Um ou mais itens selecionados já possuem a ${osRef?.numero_os || 'O.S.'} em aberto. Atualize a seleção antes de gerar.`);
+        alert(`Um ou mais itens selecionados já possuem a ${osRef?.numero_os || 'O.S.'} em aberto. Atualize a seleção antes de continuar.`);
         updateMaintOsSelectionBar();
-        return;
+        return null;
     }
 
-    const servicosCatalog = state.cadastros?.servicos || [];
+    const servicosCatalog = state.servicos || state.cadastros?.servicos || [];
     const normDesc = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase();
 
     const extractedItems = [];
@@ -1759,8 +1869,37 @@ window.generateOsFromMaintSelection = function() {
         });
     });
 
+    return {
+        targetVehId,
+        selectedIds: selectedRecords.map(m => String(m.id)),
+        extractedItems
+    };
+}
+
+window.generateOsFromMaintSelection = function() {
+    const data = extractMaintSelectionForOS();
+    if (!data) return;
+
     if (typeof window.openOSModalFromMaintItems === 'function') {
-        window.openOSModalFromMaintItems(targetVehId, extractedItems, selectedRecords.map(m => String(m.id)));
+        window.openOSModalFromMaintItems(data.targetVehId, data.extractedItems, data.selectedIds);
+    } else {
+        alert('O módulo de emissão de O.S. não está carregado.');
+    }
+};
+
+window.attachMaintSelectionToExistingOS = function() {
+    const data = extractMaintSelectionForOS();
+    if (!data) return;
+
+    const existingOsSelect = document.getElementById('maintExistingOsSelect');
+    const osId = existingOsSelect ? existingOsSelect.value : '';
+    if (!osId) {
+        alert('Nenhuma O.S. em aberto foi selecionada para esta placa.');
+        return;
+    }
+
+    if (typeof window.openOSModalWithAppendedMaintItems === 'function') {
+        window.openOSModalWithAppendedMaintItems(osId, data.extractedItems, data.selectedIds);
     } else {
         alert('O módulo de emissão de O.S. não está carregado.');
     }
@@ -1824,6 +1963,28 @@ window.openMaintDetail = function(id) {
         </div>
         <div class="detail-item"><strong>Oficina / Fornecedor</strong>${m.fornecedores?.nome || '---'}</div>
         <div class="detail-item"><strong>KM no Momento</strong>${m.km_atual ? `${parseFloat(m.km_atual).toLocaleString('pt-BR')} km` : '---'}</div>
+        ${(() => {
+            const detailSched = getScheduledOSInfo(m);
+            if (!detailSched) return '';
+            return `
+                <div class="detail-item full-width" style="background: rgba(124, 58, 237, 0.08); border-color: rgba(124, 58, 237, 0.25); padding: 0.85rem; border-radius: 8px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                        <strong style="color: #7c3aed; display: flex; align-items: center; gap: 6px; font-size: 0.85rem;">
+                            <i data-lucide="calendar-clock" style="width: 16px; height: 16px;"></i> Agendamento (${escapeMaintHtml(detailSched.numeroOs)})
+                        </strong>
+                        <button type="button"
+                                onclick="openOSModal('${escapeMaintHtml(detailSched.osId)}')"
+                                style="background: rgba(124, 58, 237, 0.14); border: 1px solid rgba(124, 58, 237, 0.32); color: #6d28d9; border-radius: 6px; padding: 3px 8px; font-size: 0.72rem; font-weight: 800; cursor: pointer;">
+                            Abrir ${escapeMaintHtml(detailSched.numeroOs)}
+                        </button>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.5rem; font-size: 0.75rem; color: var(--text-muted);">
+                        <div>Data Agendada: <strong style="color: #6d28d9;">${escapeMaintHtml(detailSched.dateFormatted || 'Não informada')}</strong></div>
+                        <div>Oficina / Fornecedor Agendado: <strong style="color: #5b21b6;">${escapeMaintHtml(detailSched.oficinaNome || 'Não informada')}</strong></div>
+                    </div>
+                </div>
+            `;
+        })()}
         ${(() => {
             if (!isConcluido) return '';
             const conc = getMaintConclusionInfo(m);
@@ -3052,11 +3213,59 @@ window.switchSetupTab = (tab) => {
     renderSetupTables();
 };
 
+function normalizeMaintCompareText(str) {
+    return String(str || '')
+        .replace(/\[ID:[^\]]+\]\s*/gi, '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toUpperCase();
+}
+
+function findDuplicateManualMaintItems(veiculoId, dateStr, kmVal, items, excludeId = null) {
+    if (!veiculoId || !dateStr || !Array.isArray(items) || items.length === 0) return [];
+    const targetDate = String(dateStr).trim().slice(0, 10);
+    const targetKm = parseFloat(kmVal) || 0;
+    const sameContextRows = (state.manutencoes || []).filter(m => {
+        if (!m) return false;
+        if (excludeId && String(m.id) === String(excludeId)) return false;
+        if (String(m.veiculo_id) !== String(veiculoId)) return false;
+        const mDate = String(m.data || '').trim().slice(0, 10);
+        if (mDate !== targetDate) return false;
+        const mKm = parseFloat(m.km_atual) || 0;
+        return Math.abs(mKm - targetKm) < 0.01;
+    });
+    if (sameContextRows.length === 0) return [];
+
+    const duplicates = [];
+    const seenKeys = new Set();
+    items.forEach(it => {
+        const rawDesc = String(it?.descricao || '').trim();
+        const normDesc = normalizeMaintCompareText(rawDesc);
+        if (!normDesc) return;
+        const itSrvId = it?.servico_id ? String(it.servico_id) : '';
+
+        const hasMatch = sameContextRows.some(m =>
+            (m.manutencao_itens || []).some(mi => {
+                if (itSrvId && mi?.servico_id && String(mi.servico_id) === itSrvId) return true;
+                return normalizeMaintCompareText(mi?.descricao || '') === normDesc;
+            })
+        );
+        if (hasMatch && !seenKeys.has(normDesc)) {
+            seenKeys.add(normDesc);
+            duplicates.push(rawDesc);
+        }
+    });
+    return duplicates;
+}
+
 function setupFormListeners() {
     const maintForm = document.getElementById('maintForm');
     if (maintForm) {
         maintForm.onsubmit = async (e) => {
             e.preventDefault();
+            if (maintForm.dataset.isSaving === '1') return;
             const isEditing = !!state.editingId;
             if (isEditing) {
                 if (!canDo('manutencao_os', 'edit')) {
@@ -3118,6 +3327,37 @@ function setupFormListeners() {
                 km_atual: currentKm,
                 status: document.getElementById('maint_form_status')?.value || state.editingStatus || 'PENDENTE'
             };
+
+            if (!state.editingId) {
+                const dupDescs = findDuplicateManualMaintItems(
+                    header.veiculo_id,
+                    header.data,
+                    header.km_atual,
+                    state.currentMaintItems,
+                    null
+                );
+                if (dupDescs.length > 0) {
+                    const vehObj = (state.vehicles || []).find(v => String(v.id) === String(header.veiculo_id));
+                    const placaLabel = vehObj ? vehObj.placa : 'este veículo';
+                    const dParts = String(header.data || '').slice(0, 10).split('-');
+                    const dataBr = dParts.length === 3 ? `${dParts[2]}/${dParts[1]}/${dParts[0]}` : header.data;
+                    const listaServicos = dupDescs.map(d => `• ${d}`).join('\n');
+                    const confirmDup = confirm(
+                        `Possível registro duplicado!\n\nJá existe manutenção lançada para ${placaLabel} em ${dataBr} com KM ${currentKm.toLocaleString('pt-BR')}:\n\n${listaServicos}\n\nDeseja realmente lançar novamente?`
+                    );
+                    if (!confirmDup) return;
+                }
+            }
+
+            maintForm.dataset.isSaving = '1';
+            const submitBtn = maintForm.querySelector('button[type="submit"]');
+            const origSubmitHtml = submitBtn ? submitBtn.innerHTML : '';
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.style.opacity = '0.65';
+                submitBtn.style.pointerEvents = 'none';
+                submitBtn.innerHTML = 'SALVANDO...';
+            }
 
             try {
                 const newlyCreatedHeaderIds = [];
@@ -3387,6 +3627,14 @@ function setupFormListeners() {
                 }
             } catch (err) {
                 showToast('Erro ao salvar: ' + err.message, 'error');
+            } finally {
+                delete maintForm.dataset.isSaving;
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.style.opacity = '';
+                    submitBtn.style.pointerEvents = '';
+                    submitBtn.innerHTML = origSubmitHtml;
+                }
             }
 
         };
@@ -3417,131 +3665,106 @@ function setupFormListeners() {
     if (fornecedorForm) fornecedorForm.onsubmit = (e) => handleSetupSubmit(e, 'fornecedores', 'modalFornecedor');
 
     // Keyboard shortcuts & Enter key prevention on inputs
-    window.addEventListener('keydown', (e) => {
-        // Esc -> Fecha todas as modais
-        if (e.key === 'Escape') {
-            const concluirMaintModal = document.getElementById('modalConcluirMaint');
-            if (concluirMaintModal && concluirMaintModal.classList.contains('active')) {
-                closeConcluirMaintModal();
-                return;
-            }
-            const ajusteKmModal = document.getElementById('modalAjusteKm');
-            if (ajusteKmModal && ajusteKmModal.classList.contains('active')) {
-                closeAjusteKmModal();
-                return;
-            }
-            const planoModal = document.getElementById('modalPlano');
-            if (planoModal && planoModal.classList.contains('active')) {
-                if (typeof window.closePlanoModal === 'function') window.closePlanoModal();
-                return;
-            }
-            const osModal = document.getElementById('modalOS');
-            if (osModal && osModal.classList.contains('active')) {
-                if (typeof window.closeOSModal === 'function') window.closeOSModal();
-                return;
-            }
-            const maintModal = document.getElementById('modalMaint');
-            if (maintModal && maintModal.classList.contains('active')) {
-                closeMaintModal(false);
-            } else {
-                closeModal('modalAcao');
-                closeModal('modalTipo');
-                closeModal('modalServico');
-                closeModal('modalFornecedor');
-                closeModal('modalAuth');
-                closeModal('modalAjusteKm');
-            }
-        }
-
-        // F2 -> Registrar Manutenção
-        if (e.key === 'F2') {
-            e.preventDefault();
-            const modal = document.getElementById('modalMaint');
-            if (modal && !modal.classList.contains('active')) {
-                openMaintModal(null);
-            }
-        }
-
-        // F4 -> Adicionar Novo Item (no modal de Manutenção, Plano ou O.S.)
-        if (e.key === 'F4' && !e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
-            const planoModal = document.getElementById('modalPlano');
-            if (planoModal && planoModal.classList.contains('active')) {
-                e.preventDefault();
-                if (typeof window.addPlanoItemRow === 'function') window.addPlanoItemRow();
-                return;
-            }
-            const osModal = document.getElementById('modalOS');
-            if (osModal && osModal.classList.contains('active')) {
-                e.preventDefault();
-                if (typeof window.addOSItemRow === 'function') window.addOSItemRow();
-                return;
-            }
-            const modal = document.getElementById('modalMaint');
-            const hasSubModal = ['modalConcluirMaint', 'modalAjusteKm', 'modalAcao', 'modalTipo', 'modalServico', 'modalFornecedor', 'modalAuth']
-                .some(id => document.getElementById(id)?.classList.contains('active'));
-            if (modal && modal.classList.contains('active') && !hasSubModal) {
-                e.preventDefault();
-                if (typeof window.addMaintItem === 'function') {
-                    window.addMaintItem();
+    if (!window.__maintKeyboardShortcutsBound) {
+        window.__maintKeyboardShortcutsBound = true;
+        window.addEventListener('keydown', (e) => {
+            // Esc -> Fecha todas as modais
+            if (e.key === 'Escape') {
+                const concluirMaintModal = document.getElementById('modalConcluirMaint');
+                if (concluirMaintModal && concluirMaintModal.classList.contains('active')) {
+                    closeConcluirMaintModal();
+                    return;
                 }
-                return;
+                const ajusteKmModal = document.getElementById('modalAjusteKm');
+                if (ajusteKmModal && ajusteKmModal.classList.contains('active')) {
+                    closeAjusteKmModal();
+                    return;
+                }
+                const planoModal = document.getElementById('modalPlano');
+                if (planoModal && planoModal.classList.contains('active')) {
+                    if (typeof window.closePlanoModal === 'function') window.closePlanoModal();
+                    return;
+                }
+                const osModal = document.getElementById('modalOS');
+                if (osModal && osModal.classList.contains('active')) {
+                    if (typeof window.closeOSModal === 'function') window.closeOSModal();
+                    return;
+                }
+                const maintModal = document.getElementById('modalMaint');
+                if (maintModal && maintModal.classList.contains('active')) {
+                    closeMaintModal(false);
+                } else {
+                    closeModal('modalAcao');
+                    closeModal('modalTipo');
+                    closeModal('modalServico');
+                    closeModal('modalFornecedor');
+                    closeModal('modalAuth');
+                    closeModal('modalAjusteKm');
+                }
             }
-        }
 
-        // Ctrl + Enter -> Salvar Manutenção (se modal ativo)
-        if (e.ctrlKey && e.key === 'Enter') {
-            const modal = document.getElementById('modalMaint');
-            if (modal && modal.classList.contains('active')) {
+            // F2 -> Registrar Manutenção
+            if (e.key === 'F2') {
                 e.preventDefault();
-                const form = document.getElementById('maintForm');
-                if (form) {
-                    if (typeof form.requestSubmit === 'function') {
-                        form.requestSubmit();
-                    } else {
-                        form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+                const modal = document.getElementById('modalMaint');
+                if (modal && !modal.classList.contains('active')) {
+                    openMaintModal(null);
+                }
+            }
+
+            // F4 -> Adicionar Novo Item (no modal de Manutenção, Plano ou O.S.)
+            if (e.key === 'F4' && !e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+                const planoModal = document.getElementById('modalPlano');
+                if (planoModal && planoModal.classList.contains('active')) {
+                    e.preventDefault();
+                    if (typeof window.addPlanoItemRow === 'function') window.addPlanoItemRow();
+                    return;
+                }
+                const osModal = document.getElementById('modalOS');
+                if (osModal && osModal.classList.contains('active')) {
+                    e.preventDefault();
+                    if (typeof window.addOSItemRow === 'function') window.addOSItemRow();
+                    return;
+                }
+                const modal = document.getElementById('modalMaint');
+                const hasSubModal = ['modalConcluirMaint', 'modalAjusteKm', 'modalAcao', 'modalTipo', 'modalServico', 'modalFornecedor', 'modalAuth']
+                    .some(id => document.getElementById(id)?.classList.contains('active'));
+                if (modal && modal.classList.contains('active') && !hasSubModal) {
+                    e.preventDefault();
+                    if (typeof window.addMaintItem === 'function') {
+                        window.addMaintItem();
+                    }
+                    return;
+                }
+            }
+
+            // Ctrl + Enter -> Salvar Manutenção (apenas quando modalMaint ativo e sem submodal/envio em curso)
+            if (e.ctrlKey && e.key === 'Enter' && !e.repeat) {
+                const modal = document.getElementById('modalMaint');
+                const hasSubModal = ['modalConcluirMaint', 'modalAjusteKm', 'modalAcao', 'modalTipo', 'modalServico', 'modalFornecedor', 'modalAuth']
+                    .some(id => document.getElementById(id)?.classList.contains('active'));
+                if (modal && modal.classList.contains('active') && !hasSubModal) {
+                    e.preventDefault();
+                    const form = document.getElementById('maintForm');
+                    if (form && form.dataset.isSaving !== '1') {
+                        if (typeof form.requestSubmit === 'function') {
+                            form.requestSubmit();
+                        } else {
+                            form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+                        }
                     }
                 }
-            }
-        }
-    });
-
-    const maintFormElement = document.getElementById('maintForm');
-    if (maintFormElement) {
-        maintFormElement.addEventListener('keydown', (e) => {
-            // Impedir envio acidental com Enter normal
-            if (e.key === 'Enter' && !e.ctrlKey && e.target.tagName !== 'TEXTAREA') {
-                e.preventDefault();
-            }
-            
-            // Ctrl + Enter para enviar
-            if (e.key === 'Enter' && e.ctrlKey) {
-                e.preventDefault();
-                maintFormElement.requestSubmit();
             }
         });
+    }
 
-        // Atalhos de teclado globais (Esc para fechar, Alt + N para abrir novo registro)
-        window.addEventListener('keydown', (e) => {
-            const modal = document.getElementById('modalMaint');
-            
-            // Esc para fechar modal ativo
-            if (e.key === 'Escape') {
-                if (modal && modal.classList.contains('active')) {
-                    e.preventDefault();
-                    if (typeof window.closeMaintModal === 'function') {
-                        window.closeMaintModal(false);
-                    }
-                }
-            }
-            
-            // F2 para abrir o modal de nova manutenção (se estiver inativo)
-            if (e.key === 'F2') {
-                if (modal && !modal.classList.contains('active')) {
-                    e.preventDefault();
-                    if (typeof window.openMaintModal === 'function') {
-                        window.openMaintModal(null);
-                    }
-                }
+    const maintFormElement = document.getElementById('maintForm');
+    if (maintFormElement && maintFormElement.dataset.enterGuardBound !== '1') {
+        maintFormElement.dataset.enterGuardBound = '1';
+        maintFormElement.addEventListener('keydown', (e) => {
+            // Impedir envio acidental com Enter normal (Ctrl+Enter é tratado no listener global único)
+            if (e.key === 'Enter' && !e.ctrlKey && e.target.tagName !== 'TEXTAREA') {
+                e.preventDefault();
             }
         });
     }
