@@ -5,6 +5,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FrotaLink | Painel Administrativo</title>
+    <link rel="icon" type="image/x-icon" href="favicon.ico?v=20261215_logo">
+    <link rel="icon" type="image/png" sizes="32x32" href="img/icons/favicon-32x32.png?v=20261215_logo">
+    <link rel="icon" type="image/png" sizes="48x48" href="img/icons/favicon-48x48.png?v=20261215_logo">
+    <link rel="apple-touch-icon" sizes="180x180" href="img/icons/apple-touch-icon.png?v=20261215_logo">
+    <link rel="manifest" href="manifest.json?v=20261215_logo">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="FrotaLink">
+    <script defer src="pwa.js?v=20261215_logo"></script>
     <meta name="description" content="Painel de controle de acesso e gerenciamento de usuários do sistema FrotaLink.">
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -640,6 +650,66 @@
         .toggle-password-btn:hover {
             color: var(--text-main);
         }
+        .badge-condutor {
+            background: rgba(14, 165, 233, 0.16);
+            color: #38bdf8;
+            border: 1px solid rgba(14, 165, 233, 0.35);
+        }
+        .condutor-link-box {
+            grid-column: span 2;
+            padding: 1rem;
+            border-radius: 12px;
+            border: 1px solid rgba(14, 165, 233, 0.35);
+            background: rgba(14, 165, 233, 0.06);
+        }
+        .condutor-link-title {
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #38bdf8;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            margin-bottom: 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+        .condutor-mode-option {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.65rem;
+            padding: 0.85rem 1rem;
+            border-radius: 10px;
+            border: 1px solid var(--border-card);
+            background: rgba(255, 255, 255, 0.025);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .condutor-mode-option:hover {
+            border-color: rgba(56, 189, 248, 0.45);
+        }
+        .condutor-mode-option.active {
+            border-color: #0ea5e9;
+            background: rgba(14, 165, 233, 0.12);
+        }
+        .condutor-mode-option input[type="radio"] {
+            margin-top: 2px;
+            accent-color: #0ea5e9;
+        }
+        .condutor-queue-filter {
+            padding: 0.4rem 0.85rem;
+            border-radius: 999px;
+            border: 1px solid var(--border-card);
+            background: rgba(255, 255, 255, 0.04);
+            color: var(--text-muted);
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .condutor-queue-filter.active {
+            background: rgba(14, 165, 233, 0.2);
+            color: #38bdf8;
+            border-color: #0ea5e9;
+        }
     </style>
     <script src="config.js"></script>
 </head>
@@ -654,9 +724,14 @@
                 <a href="home.html" style="display: flex; align-items: center; gap: 0.5rem; color: var(--text-muted); text-decoration: none; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.8rem; transition: color 0.3s;" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='var(--text-muted)'">
                     <i data-lucide="chevron-left" style="width: 16px; height: 16px;"></i> Voltar ao Dashboard
                 </a>
-                <p style="color: var(--primary); font-weight: 700; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.2rem;">⚙️ Painel Administrativo</p>
-                <h1>Controle de Acesso</h1>
-                <p>Gerencie quem tem acesso ao sistema e a quais módulos</p>
+                <div style="display: flex; align-items: center; gap: 0.85rem;">
+                    <img src="img/icons/icon-logo-web.png?v=20261215_logo" alt="FrotaLink" style="width: 48px; height: 48px; border-radius: 12px; border: 1px solid rgba(56, 189, 248, 0.3); box-shadow: 0 4px 14px rgba(0,0,0,0.3); flex-shrink: 0;">
+                    <div>
+                        <p style="color: var(--primary); font-weight: 700; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.2rem;">⚙️ Painel Administrativo</p>
+                        <h1>Controle de Acesso</h1>
+                        <p>Gerencie quem tem acesso ao sistema e a quais módulos</p>
+                    </div>
+                </div>
             </div>
             <div class="header-actions">
                 <a href="home.html" class="btn btn-secondary">
@@ -695,6 +770,13 @@
             </button>
             <button class="tab-btn" onclick="switchTab('tab-empresa')" id="btn-tab-empresa">
                 <i data-lucide="building-2" style="width:15px;"></i> Minha Empresa
+            </button>
+            <button class="tab-btn" onclick="switchTab('tab-condutor')" id="btn-tab-condutor">
+                <i data-lucide="smartphone" style="width:15px;"></i> Painel do Condutor
+                <span id="adminCondutorPendingBadge" style="display:none; align-items:center; justify-content:center; min-width:20px; height:20px; padding:0 6px; border-radius:999px; background:#f59e0b; color:#0f172a; font-size:0.7rem; font-weight:800;">0</span>
+            </button>
+            <button class="tab-btn" onclick="switchTab('tab-backup')" id="btn-tab-backup">
+                <i data-lucide="database-backup" style="width:15px;"></i> Backup &amp; Restauração
             </button>
         </div>
 
@@ -764,8 +846,9 @@
 
                             <div class="form-group">
                                 <label for="new-role">Perfil de Acesso *</label>
-                                <select id="new-role">
+                                <select id="new-role" onchange="onUserRoleChange('new')">
                                     <option value="user">Usuário</option>
+                                    <option value="condutor">Condutor (App Motorista)</option>
                                     <option value="gerencial">Gerencial / Diretor</option>
                                     <option value="admin">Administrador</option>
                                 </select>
@@ -777,6 +860,32 @@
                                     <option value="true">Ativo</option>
                                     <option value="false">Inativo (bloqueado)</option>
                                 </select>
+                            </div>
+
+                            <div id="new-condutor-link-wrap" class="condutor-link-box" style="display: none;">
+                                <div class="condutor-link-title">
+                                    <i data-lucide="link" style="width: 15px; height: 15px;"></i>
+                                    Vínculo do Condutor (Motorista ou Prestador)
+                                </div>
+                                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.85rem;">
+                                    <div class="form-group">
+                                        <label for="new-condutor-tipo">Cadastro de Origem</label>
+                                        <select id="new-condutor-tipo" onchange="onCondutorTipoChange('new')">
+                                            <option value="motorista">Motorista (Frota)</option>
+                                            <option value="prestador">Prestador (Comercial)</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="new-condutor-search">Filtrar por Nome / CPF / Placa</label>
+                                        <input type="text" id="new-condutor-search" placeholder="Digite para filtrar a lista..." oninput="filterCondutorEntitySelect('new')">
+                                    </div>
+                                    <div class="form-group" style="grid-column: 1 / -1;">
+                                        <label for="new-condutor-entity">Motorista / Prestador Vinculado</label>
+                                        <select id="new-condutor-entity" onchange="onCondutorEntityPicked('new')">
+                                            <option value="">-- Selecione --</option>
+                                        </select>
+                                    </div>
+                                </div>
                             </div>
 
                             <div class="modules-section">
@@ -906,6 +1015,226 @@
                 </div>
             </div>
         </div>
+
+        <!-- Tab: Painel do Condutor (Regras Globais & Fila de Aprovação) -->
+        <div id="tab-condutor" class="tab-content">
+            <div id="condutorSchemaAlert" style="display:none; padding:1rem 1.25rem; border-radius:12px; border:1px solid rgba(245,158,11,0.4); background:rgba(245,158,11,0.1); color:#fde68a; font-size:0.84rem; margin-bottom:1.25rem; align-items:center; gap:0.75rem;">
+                <i data-lucide="alert-triangle" style="width:20px; height:20px; color:#f59e0b; flex-shrink:0;"></i>
+                <div>
+                    <strong>Migration pendente no Supabase:</strong> execute o arquivo <code>sql/60_painel_condutor.sql</code> no SQL Editor do Supabase para habilitar o vínculo de condutores, regras globais e fila de aprovação.
+                </div>
+            </div>
+
+            <!-- Card 1: Regras Globais -->
+            <div class="card" style="margin-bottom:1.5rem;">
+                <div class="card-header" style="flex-wrap:wrap; gap:0.75rem;">
+                    <span class="card-title">
+                        <i data-lucide="sliders-horizontal"></i>
+                        1. Regras Globais de Lançamento Manual (App Condutor)
+                    </span>
+                    <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+                        <span id="condutorConfigStatus" style="font-size:0.75rem; color:var(--text-muted);"></span>
+                        <a href="condutor.html" class="btn btn-secondary" style="font-size:0.78rem; padding:0.45rem 0.9rem;">
+                            <i data-lucide="smartphone" style="width:14px;"></i> Abrir App Condutor
+                        </a>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:1.5rem;">
+                        <div>
+                            <div style="font-size:0.82rem; font-weight:700; color:#fbbf24; margin-bottom:0.75rem; display:flex; align-items:center; gap:0.4rem;">
+                                <i data-lucide="wrench" style="width:15px;"></i> Lançamento Manual de Manutenção
+                            </div>
+                            <div style="display:flex; flex-direction:column; gap:0.55rem;">
+                                <label class="condutor-mode-option" onclick="selectCondutorGlobalMode('manutencao', 'bloqueado')">
+                                    <input type="radio" name="cfg_manutencao_modo" value="bloqueado">
+                                    <div>
+                                        <div style="font-weight:700; font-size:0.84rem; color:var(--text-main);">🔒 Bloqueado para todos</div>
+                                        <div style="font-size:0.75rem; color:var(--text-muted);">Condutores visualizam histórico/alertas, mas não podem lançar manutenções.</div>
+                                    </div>
+                                </label>
+                                <label class="condutor-mode-option" onclick="selectCondutorGlobalMode('manutencao', 'aprovacao')">
+                                    <input type="radio" name="cfg_manutencao_modo" value="aprovacao" checked>
+                                    <div>
+                                        <div style="font-weight:700; font-size:0.84rem; color:var(--text-main);">⏳ Enviar para aprovação do gestor</div>
+                                        <div style="font-size:0.75rem; color:var(--text-muted);">Condutores autorizados enviam para esta fila e entram em Manutenções após aprovação.</div>
+                                    </div>
+                                </label>
+                                <label class="condutor-mode-option" onclick="selectCondutorGlobalMode('manutencao', 'direto')">
+                                    <input type="radio" name="cfg_manutencao_modo" value="direto">
+                                    <div>
+                                        <div style="font-weight:700; font-size:0.84rem; color:var(--text-main);">⚡ Salvar direto no sistema</div>
+                                        <div style="font-size:0.75rem; color:var(--text-muted);">Condutores autorizados gravam direto nas manutenções marcados como "Via App Condutor".</div>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div style="font-size:0.82rem; font-weight:700; color:#34d399; margin-bottom:0.75rem; display:flex; align-items:center; gap:0.4rem;">
+                                <i data-lucide="fuel" style="width:15px;"></i> Lançamento Manual de Abastecimento
+                            </div>
+                            <div style="display:flex; flex-direction:column; gap:0.55rem;">
+                                <label class="condutor-mode-option" onclick="selectCondutorGlobalMode('abastecimento', 'bloqueado')">
+                                    <input type="radio" name="cfg_abastecimento_modo" value="bloqueado">
+                                    <div>
+                                        <div style="font-weight:700; font-size:0.84rem; color:var(--text-main);">🔒 Bloqueado para todos</div>
+                                        <div style="font-size:0.75rem; color:var(--text-muted);">Condutores visualizam desempenho e histórico, sem inclusão manual.</div>
+                                    </div>
+                                </label>
+                                <label class="condutor-mode-option" onclick="selectCondutorGlobalMode('abastecimento', 'aprovacao')">
+                                    <input type="radio" name="cfg_abastecimento_modo" value="aprovacao" checked>
+                                    <div>
+                                        <div style="font-weight:700; font-size:0.84rem; color:var(--text-main);">⏳ Enviar para aprovação do gestor</div>
+                                        <div style="font-size:0.75rem; color:var(--text-muted);">Condutores autorizados enviam para esta fila e entram em Abastecimento após aprovação.</div>
+                                    </div>
+                                </label>
+                                <label class="condutor-mode-option" onclick="selectCondutorGlobalMode('abastecimento', 'direto')">
+                                    <input type="radio" name="cfg_abastecimento_modo" value="direto">
+                                    <div>
+                                        <div style="font-weight:700; font-size:0.84rem; color:var(--text-main);">⚡ Salvar direto no sistema</div>
+                                        <div style="font-size:0.75rem; color:var(--text-muted);">Condutores autorizados gravam direto em Abastecimento marcados como "[Via App Condutor]".</div>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-top:1.25rem; padding-top:1rem; border-top:1px solid var(--border-card);">
+                        <span style="font-size:0.76rem; color:var(--text-muted);">Dica: além da regra global acima, você também controla na Matriz de Permissões de cada usuário quem tem o botão "Add" habilitado.</span>
+                        <button type="button" id="btnSaveCondutorConfig" class="btn btn-primary" onclick="saveCondutorGlobalConfig()">
+                            <i data-lucide="save" style="width:15px;"></i> Salvar Regras Globais
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 2: Fila de Aprovação -->
+            <div class="card">
+                <div class="card-header" style="flex-wrap:wrap; gap:0.75rem;">
+                    <span class="card-title">
+                        <i data-lucide="inbox"></i>
+                        2. Fila de Aprovação dos Condutores
+                    </span>
+                    <div style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">
+                        <button type="button" class="condutor-queue-filter active" data-status="PENDENTE" onclick="filterCondutorSubmissions('PENDENTE')">Pendentes</button>
+                        <button type="button" class="condutor-queue-filter" data-status="APROVADO" onclick="filterCondutorSubmissions('APROVADO')">Aprovados</button>
+                        <button type="button" class="condutor-queue-filter" data-status="REJEITADO" onclick="filterCondutorSubmissions('REJEITADO')">Rejeitados</button>
+                        <button type="button" class="condutor-queue-filter" data-status="TODOS" onclick="filterCondutorSubmissions('TODOS')">Todos</button>
+                        <button type="button" class="btn btn-secondary" onclick="initAdminCondutorTab()" style="font-size:0.75rem; padding:0.35rem 0.7rem;">
+                            <i data-lucide="refresh-cw" style="width:13px;"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="condutorApprovalList"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: Backup & Restauração -->
+        <div id="tab-backup" class="tab-content">
+            <div style="padding: 1rem 1.25rem; border-radius: 12px; border: 1px solid rgba(16, 185, 129, 0.28); background: rgba(16, 185, 129, 0.08); color: var(--text-main); font-size: 0.84rem; line-height: 1.5; margin-bottom: 1.25rem; display: flex; align-items: flex-start; gap: 0.75rem;">
+                <i data-lucide="shield-check" style="width: 20px; height: 20px; color: #10b981; flex-shrink: 0; margin-top: 2px;"></i>
+                <div>
+                    <strong>Backup Manual 100% Somente Leitura:</strong> gerar um backup executa apenas consultas de leitura (sem modificar dados ou código do sistema) e baixa um arquivo <code>.json</code> assinado com SHA-256 para você guardar na sua pasta local ou nuvem.
+                    <div style="font-size: 0.76rem; color: var(--text-muted); margin-top: 4px;">
+                        Inclui todos os dados das tabelas de Frota, Abastecimento, Manutenção/O.S., Compras, Estoque, Financeiro, Comercial, DP, Fechamento, Sistema e Auditoria. Senhas de login (Auth) e arquivos físicos do Storage permanecem no Supabase (os links deles ficam salvos no backup).
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 1: Exportar Backup -->
+            <div class="card" style="margin-bottom: 1.5rem;">
+                <div class="card-header">
+                    <span class="card-title">
+                        <i data-lucide="download-cloud"></i>
+                        1. Gerar &amp; Baixar Backup Manual (.json)
+                    </span>
+                    <span id="backupLastInfo" style="font-size: 0.76rem; color: var(--text-muted);">Carregando histórico local...</span>
+                </div>
+                <div class="card-body">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
+                        <span style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.04em;">Módulos incluídos no arquivo</span>
+                        <div style="display: flex; gap: 0.5rem;">
+                            <button type="button" class="btn btn-secondary" onclick="toggleAllExportModules(true)" style="font-size: 0.75rem; padding: 0.35rem 0.75rem;">Marcar Todos</button>
+                            <button type="button" class="btn btn-secondary" onclick="toggleAllExportModules(false)" style="font-size: 0.75rem; padding: 0.35rem 0.75rem;">Desmarcar Todos</button>
+                        </div>
+                    </div>
+
+                    <div id="backupModuleSelectGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.65rem; margin-bottom: 1.15rem;"></div>
+
+                    <div id="backupExportProgressWrap" style="display: none; margin-bottom: 1rem;">
+                        <div style="height: 8px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden;">
+                            <div id="backupExportBar" style="height: 100%; width: 0%; background: linear-gradient(90deg, #10b981, #3b82f6); transition: width 0.2s;"></div>
+                        </div>
+                        <div id="backupExportStatus" style="font-size: 0.76rem; color: var(--text-muted); margin-top: 0.4rem;">Preparando...</div>
+                    </div>
+
+                    <div style="display: flex; justify-content: flex-end; gap: 0.75rem; flex-wrap: wrap;">
+                        <button type="button" id="btnStartBackup" class="btn btn-primary" onclick="startSystemBackup()">
+                            <i data-lucide="download" style="width: 15px;"></i> Gerar e Baixar Backup Completo (.json)
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 2: Importar / Restaurar -->
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">
+                        <i data-lucide="upload-cloud"></i>
+                        2. Importar / Restaurar Backup (Mesclagem Segura — UPSERT)
+                    </span>
+                    <span class="badge badge-admin">Não apaga registros novos</span>
+                </div>
+                <div class="card-body">
+                    <div id="backupDropZone"
+                         onclick="document.getElementById('backupFileInput').click()"
+                         style="border: 2px dashed rgba(99, 102, 241, 0.38); border-radius: 12px; padding: 1.75rem 1.25rem; text-align: center; cursor: pointer; transition: all 0.2s;">
+                        <input type="file" id="backupFileInput" accept=".json,application/json" style="display: none;">
+                        <i data-lucide="file-json" style="width: 34px; height: 34px; color: var(--primary); margin-bottom: 0.5rem;"></i>
+                        <div style="font-weight: 700; font-size: 0.92rem; color: var(--text-main);">Clique para escolher ou arraste o arquivo <code>.json</code> de backup aqui</div>
+                        <div style="font-size: 0.76rem; color: var(--text-muted); margin-top: 4px;">A mesclagem segura recria registros excluídos e atualiza pelos IDs originais sem remover lançamentos mais recentes.</div>
+                    </div>
+
+                    <div id="backupRestorePreview" style="display: none; margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--border-card);">
+                        <div id="backupRestoreMeta" style="padding: 0.9rem 1rem; border-radius: 10px; border: 1px solid var(--border-card); background: rgba(255,255,255,0.025); margin-bottom: 1rem;"></div>
+
+                        <div style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.04em; margin-bottom: 0.65rem;">
+                            Escolha os módulos que deseja restaurar
+                        </div>
+                        <div id="backupRestoreModuleGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.65rem; margin-bottom: 1.15rem;"></div>
+
+                        <div id="backupRestoreProgressWrap" style="display: none; margin-bottom: 1rem;">
+                            <div style="height: 8px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden;">
+                                <div id="backupRestoreBar" style="height: 100%; width: 0%; background: linear-gradient(90deg, #6366f1, #10b981); transition: width 0.2s;"></div>
+                            </div>
+                            <div id="backupRestoreStatus" style="font-size: 0.76rem; color: var(--text-muted); margin-top: 0.4rem;">Aguardando...</div>
+                        </div>
+
+                        <div id="backupRestoreResult" style="display: none; margin-bottom: 1rem;"></div>
+
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.85rem; flex-wrap: wrap; padding-top: 1rem; border-top: 1px solid var(--border-card);">
+                            <button type="button" id="btnPreRestoreBackup" class="btn btn-secondary" onclick="startSystemBackup({ allModules: true, prefix: 'frotalink-pre-restore' })">
+                                <i data-lucide="shield-plus" style="width: 15px;"></i> Baixar Backup do Estado Atual Antes
+                            </button>
+
+                            <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+                                <input type="text" id="backupRestoreConfirmInput"
+                                       placeholder="Digite RESTAURAR para confirmar"
+                                       oninput="updateBackupRestoreButtonState()"
+                                       autocomplete="off"
+                                       style="padding: 0.58rem 0.85rem; border-radius: 8px; border: 1px solid var(--border-card); background: rgba(255,255,255,0.05); color: var(--text-main); font-size: 0.82rem; min-width: 225px;">
+                                <button type="button" id="btnExecuteRestore" class="btn btn-primary" onclick="executeSystemRestore()" disabled style="opacity: 0.5; cursor: not-allowed;">
+                                    <i data-lucide="rotate-ccw" style="width: 15px;"></i> Restaurar Módulos Selecionados
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Edit Modal -->
@@ -949,8 +1278,9 @@
 
                     <div class="form-group">
                         <label for="edit-role">Perfil de Acesso</label>
-                        <select id="edit-role">
+                        <select id="edit-role" onchange="onUserRoleChange('edit')">
                             <option value="user">Usuário</option>
+                            <option value="condutor">Condutor (App Motorista)</option>
                             <option value="gerencial">Gerencial / Diretor</option>
                             <option value="admin">Administrador</option>
                         </select>
@@ -962,6 +1292,32 @@
                             <option value="true">Ativo</option>
                             <option value="false">Inativo (bloqueado)</option>
                         </select>
+                    </div>
+
+                    <div id="edit-condutor-link-wrap" class="condutor-link-box" style="display: none;">
+                        <div class="condutor-link-title">
+                            <i data-lucide="link" style="width: 15px; height: 15px;"></i>
+                            Vínculo do Condutor (Motorista ou Prestador)
+                        </div>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.85rem;">
+                            <div class="form-group">
+                                <label for="edit-condutor-tipo">Cadastro de Origem</label>
+                                <select id="edit-condutor-tipo" onchange="onCondutorTipoChange('edit')">
+                                    <option value="motorista">Motorista (Frota)</option>
+                                    <option value="prestador">Prestador (Comercial)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="edit-condutor-search">Filtrar por Nome / CPF / Placa</label>
+                                <input type="text" id="edit-condutor-search" placeholder="Digite para filtrar a lista..." oninput="filterCondutorEntitySelect('edit')">
+                            </div>
+                            <div class="form-group" style="grid-column: 1 / -1;">
+                                <label for="edit-condutor-entity">Motorista / Prestador Vinculado</label>
+                                <select id="edit-condutor-entity" onchange="onCondutorEntityPicked('edit')">
+                                    <option value="">-- Selecione --</option>
+                                </select>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="modules-section">
@@ -1070,6 +1426,11 @@
             { key: 'gerencial_operacoes',  label: 'Gerencial — Aba Operações & Estoque' },
             { key: 'gerencial_pessoas',    label: 'Gerencial — Aba Pessoas & Compliance' },
             { key: 'gerencial_comercial',  label: 'Gerencial — Aba Comercial' },
+            // 📱 PAINEL DO CONDUTOR
+            { key: 'condutor_painel',        label: 'Condutor — Acesso ao Painel / Veículo e Seguro' },
+            { key: 'condutor_manutencao',    label: 'Condutor — Manutenções (Ver / Add = Incluir Manual)' },
+            { key: 'condutor_abastecimento', label: 'Condutor — Abastecimentos e Desempenho (Ver / Add = Incluir Manual)' },
+            { key: 'condutor_financeiro',    label: 'Condutor — Valores Recebidos (Financeiro, se vinculado)' },
         ];
 
         let adminClient = null;
@@ -1115,6 +1476,9 @@
                 }
 
                 await loadUsers();
+                if (typeof window.loadAdminCondutorLookupsAndBadge === 'function') {
+                    await window.loadAdminCondutorLookupsAndBadge();
+                }
             });
         });
 
@@ -1132,6 +1496,7 @@
                 if (error) throw error;
 
                 allUsers = data || [];
+                window.allUsers = allUsers;
                 renderUsersTable(allUsers);
                 updateStats(allUsers);
             } catch (err) {
@@ -1171,7 +1536,12 @@
                     ? '<span class="badge badge-admin">Admin</span>'
                     : (u.role === 'gerencial'
                         ? '<span class="badge" style="background: rgba(168, 85, 247, 0.15); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.3);">Gerencial</span>'
-                        : '<span class="badge badge-user">Usuário</span>');
+                        : (u.role === 'condutor'
+                            ? '<span class="badge badge-condutor">Condutor</span>'
+                            : '<span class="badge badge-user">Usuário</span>'));
+                const condutorLinkLabel = typeof window.getCondutorUserDisplayLabel === 'function'
+                    ? window.getCondutorUserDisplayLabel(u)
+                    : '';
                 const statusBadge = u.active
                     ? '<span class="badge badge-active">Ativo</span>'
                     : '<span class="badge badge-inactive">Inativo</span>';
@@ -1219,7 +1589,7 @@
 
                 return `
                     <tr>
-                        <td style="font-weight:600; color:var(--text-main);">${u.nome_completo || '--'}</td>
+                        <td style="font-weight:600; color:var(--text-main);">${u.nome_completo || '--'}${condutorLinkLabel}</td>
                         <td style="font-weight:500; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted);">${u.email}</td>
                         <td>${roleBadge}</td>
                         <td style="max-width:320px;">${moduleTags}</td>
@@ -1231,6 +1601,7 @@
 
             lucide.createIcons();
         }
+        window.renderUsersTable = renderUsersTable;
 
         function updateStats(users) {
             document.getElementById('stat-total').textContent = users.length;
@@ -1254,7 +1625,8 @@
             financeiro: { bg: 'rgba(34, 197, 94, 0.04)', border: '#22c55e' },
             comercial: { bg: 'rgba(99, 102, 241, 0.04)', border: '#6366f1' },
             dp: { bg: 'rgba(56, 189, 248, 0.04)', border: '#38bdf8' },
-            gerencial: { bg: 'rgba(129, 140, 248, 0.04)', border: '#818cf8' }
+            gerencial: { bg: 'rgba(129, 140, 248, 0.04)', border: '#818cf8' },
+            condutor: { bg: 'rgba(14, 165, 233, 0.04)', border: '#0ea5e9' }
         };
 
         const GROUP_NAMES = {
@@ -1268,7 +1640,8 @@
             financeiro: { name: 'Financeiro', icon: 'dollar-sign' },
             comercial: { name: 'Comercial', icon: 'briefcase' },
             dp: { name: 'Departamento Pessoal', icon: 'users' },
-            gerencial: { name: 'Painel Gerencial', icon: 'pie-chart' }
+            gerencial: { name: 'Painel Gerencial', icon: 'pie-chart' },
+            condutor: { name: 'Painel do Condutor (App)', icon: 'smartphone' }
         };
 
         window.toggleGroupCollapse = function(prefix, groupKey) {
@@ -1357,7 +1730,10 @@
                 const modulesInGroup = grouped[groupKey];
 
                 const isViewOnlyGroup = groupKey === 'gerencial' || groupKey === 'operacao';
+                const isCondutorGroup = groupKey === 'condutor';
                 const rowsHtml = modulesInGroup.map(m => {
+                    const showAdd = !isViewOnlyGroup && (!isCondutorGroup || m.key === 'condutor_manutencao' || m.key === 'condutor_abastecimento');
+                    const showEditDel = !isViewOnlyGroup && !isCondutorGroup;
                     return `
                         <tr>
                             <td style="text-align: left; font-weight: 500; font-size: 0.8rem; color: var(--text-main); padding: 0.5rem 0.25rem;">
@@ -1367,19 +1743,19 @@
                                 <input type="checkbox" class="perm-check-view" id="${prefix}-${m.key}-view" onchange="toggleRowPerms('${prefix}', '${m.key}')">
                             </td>
                             <td style="text-align: center; padding: 0.5rem 0.25rem; color: var(--text-muted); font-size: 0.8rem;">
-                                ${isViewOnlyGroup ? '—' : `<input type="checkbox" class="perm-check-add" id="${prefix}-${m.key}-add" disabled>`}
+                                ${showAdd ? `<input type="checkbox" class="perm-check-add" id="${prefix}-${m.key}-add" disabled>` : '—'}
                             </td>
                             <td style="text-align: center; padding: 0.5rem 0.25rem; color: var(--text-muted); font-size: 0.8rem;">
-                                ${isViewOnlyGroup ? '—' : `<input type="checkbox" class="perm-check-edit" id="${prefix}-${m.key}-edit" disabled>`}
+                                ${showEditDel ? `<input type="checkbox" class="perm-check-edit" id="${prefix}-${m.key}-edit" disabled>` : '—'}
                             </td>
                             <td style="text-align: center; padding: 0.5rem 0.25rem; color: var(--text-muted); font-size: 0.8rem;">
-                                ${isViewOnlyGroup ? '—' : `<input type="checkbox" class="perm-check-delete" id="${prefix}-${m.key}-delete" disabled>`}
+                                ${showEditDel ? `<input type="checkbox" class="perm-check-delete" id="${prefix}-${m.key}-delete" disabled>` : '—'}
                             </td>
                         </tr>
                     `;
                 }).join('');
 
-                const auditoriaHtml = !isViewOnlyGroup ? `
+                const auditoriaHtml = (!isViewOnlyGroup && !isCondutorGroup) ? `
                     <label style="display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.75rem; color: var(--text-muted); cursor: pointer; font-weight: 600; margin-right: 0.50rem; user-select: none;">
                         <input type="checkbox" id="${prefix}-${groupKey}-auditoria" style="accent-color: var(--primary); cursor: pointer; width: 14px; height: 14px;">
                         Auditoria
@@ -1429,6 +1805,7 @@
 
             lucide.createIcons();
         }
+        window.renderUsersTable = renderUsersTable;
 
         function toggleRowPerms(prefix, key) {
             const viewChecked = document.getElementById(`${prefix}-${key}-view`).checked;
@@ -1514,7 +1891,13 @@
             const role = document.getElementById('new-role').value;
             const active = document.getElementById('new-active').value === 'true';
             const permissions = getPermissionsFromMatrix('new');
-            
+            if (role === 'condutor' && (!permissions['condutor_painel'] || !permissions['condutor_painel'].view)) {
+                permissions['condutor_painel'] = { view: true, add: false, edit: false, delete: false };
+            }
+            const linkVals = typeof window.getCondutorLinkValues === 'function'
+                ? window.getCondutorLinkValues('new')
+                : { motorista_id: null, prestador_id: null };
+
             // O array modules é derivado das permissões view=true
             const modules = Object.keys(permissions).filter(k => permissions[k].view);
 
@@ -1525,8 +1908,7 @@
             btn.innerHTML = '<span style="opacity:0.7;">⚙️ Cadastrando usuário...</span>';
 
             try {
-                // Insere diretamente na tabela user_access do banco de dados (bypassa a Edge Function)
-                const { error: insertErr } = await adminClient.from('user_access').insert({
+                const insertPayload = {
                     email: email,
                     nome_completo: nome,
                     role: role,
@@ -1535,7 +1917,24 @@
                     permissions: permissions,
                     empresa_id: window.currentEmpresaId,
                     temp_reset: false
-                });
+                };
+                if (linkVals.motorista_id || linkVals.prestador_id || role === 'condutor') {
+                    insertPayload.motorista_id = linkVals.motorista_id;
+                    insertPayload.prestador_id = linkVals.prestador_id;
+                }
+
+                // Insere diretamente na tabela user_access do banco de dados (bypassa a Edge Function)
+                let { error: insertErr } = await adminClient.from('user_access').insert(insertPayload);
+
+                if (insertErr && (insertErr.code === '42703' || String(insertErr.message || '').includes('motorista_id'))) {
+                    if (linkVals.motorista_id || linkVals.prestador_id) {
+                        throw new Error('Execute a migration sql/60_painel_condutor.sql no Supabase antes de vincular motoristas/prestadores.');
+                    }
+                    delete insertPayload.motorista_id;
+                    delete insertPayload.prestador_id;
+                    const retry = await adminClient.from('user_access').insert(insertPayload);
+                    insertErr = retry.error;
+                }
 
                 if (insertErr) throw insertErr;
 
@@ -1565,6 +1964,7 @@
         function resetAddForm() {
             document.getElementById('addUserForm').reset();
             setPermissionsToMatrix('new', {});
+            if (typeof window.setCondutorLinkValues === 'function') window.setCondutorLinkValues('new', null);
             clearAlerts('addAlert');
         }
 
@@ -1588,6 +1988,7 @@
             document.getElementById('edit-password').value = ''; // Sempre limpo ao abrir
 
             setPermissionsToMatrix('edit', user.permissions || {});
+            if (typeof window.setCondutorLinkValues === 'function') window.setCondutorLinkValues('edit', user);
             clearAlerts('editAlert');
 
             document.getElementById('editModal').classList.add('open');
@@ -1644,7 +2045,13 @@
             const role = document.getElementById('edit-role').value;
             const active = document.getElementById('edit-active').value === 'true';
             const permissions = getPermissionsFromMatrix('edit');
-            
+            if (role === 'condutor' && (!permissions['condutor_painel'] || !permissions['condutor_painel'].view)) {
+                permissions['condutor_painel'] = { view: true, add: false, edit: false, delete: false };
+            }
+            const linkVals = typeof window.getCondutorLinkValues === 'function'
+                ? window.getCondutorLinkValues('edit')
+                : { motorista_id: null, prestador_id: null };
+
             // O array modules é derivado das permissões view=true
             const modules = Object.keys(permissions).filter(k => permissions[k].view);
 
@@ -1665,18 +2072,37 @@
                 }
 
                 // 2. Atualizar permissões, role, status e nome em user_access
-                const { error } = await adminClient
+                const updatePayload = {
+                    nome_completo: nome,
+                    role,
+                    active,
+                    modules,
+                    permissions,
+                    empresa_id: window.currentEmpresaId,
+                    updated_at: new Date().toISOString()
+                };
+                if (linkVals.motorista_id || linkVals.prestador_id || role === 'condutor') {
+                    updatePayload.motorista_id = linkVals.motorista_id;
+                    updatePayload.prestador_id = linkVals.prestador_id;
+                }
+
+                let { error } = await adminClient
                     .from('user_access')
-                    .update({ 
-                        nome_completo: nome,
-                        role, 
-                        active, 
-                        modules, 
-                        permissions,
-                        empresa_id: window.currentEmpresaId,
-                        updated_at: new Date().toISOString() 
-                    })
+                    .update(updatePayload)
                     .eq('email', email);
+
+                if (error && (error.code === '42703' || String(error.message || '').includes('motorista_id'))) {
+                    if (linkVals.motorista_id || linkVals.prestador_id) {
+                        throw new Error('Execute a migration sql/60_painel_condutor.sql no Supabase antes de vincular motoristas/prestadores.');
+                    }
+                    delete updatePayload.motorista_id;
+                    delete updatePayload.prestador_id;
+                    const retry = await adminClient
+                        .from('user_access')
+                        .update(updatePayload)
+                        .eq('email', email);
+                    error = retry.error;
+                }
 
                 if (error) throw error;
 
@@ -1764,6 +2190,8 @@
             lucide.createIcons();
             // Auto-carregar dados da empresa ao abrir a aba
             if (tabId === 'tab-empresa') loadEmpresaData();
+            if (tabId === 'tab-condutor' && typeof window.initAdminCondutorTab === 'function') window.initAdminCondutorTab();
+            if (tabId === 'tab-backup' && typeof window.initBackupTabUI === 'function') window.initBackupTabUI();
         }
 
         // ============================================================
@@ -1916,6 +2344,8 @@
             if (e.target === document.getElementById('editModal')) closeEditModal();
         });
     </script>
+    <script src="admin_condutor.js?v=20261215_condutor_v1"></script>
+    <script src="backup_manager.js?v=20261215_backup_v2"></script>
 </body>
 
 </html>

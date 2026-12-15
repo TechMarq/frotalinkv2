@@ -3518,6 +3518,20 @@ function toggleVendaTypeFields() {
             obsWrapper.classList.add('span-4');
         }
     }
+
+    // Atualiza preço unitário dos cards não editados manualmente conforme o tipo de saída
+    document.querySelectorAll('#v_itens_container .v-item-card').forEach(card => {
+        const prodId = card.querySelector('.v-item-prod-id')?.value;
+        const unitInput = card.querySelector('.v-item-unit');
+        if (!prodId || !unitInput || unitInput.dataset.manualPrice === '1') return;
+
+        const custo = parseFloat(card.dataset.prodCusto) || parseFloat(card.querySelector('.v-item-prod-custo')?.value) || 0;
+        const venda = parseFloat(card.dataset.prodVenda) || 0;
+        unitInput.value = tipo === 'SIMPLES'
+            ? (custo > 0 ? custo : venda)
+            : (venda > 0 ? venda : custo);
+        updateVendaCardSubtotal(unitInput);
+    });
 }
 
 function addVendaItemRow(data = {}, shouldFocus = true) {
@@ -3550,9 +3564,15 @@ function addVendaItemRow(data = {}, shouldFocus = true) {
 
     card.dataset.descTipo = descTipo;
     card.dataset.acrescTipo = acrescTipo;
+    card.dataset.prodCusto = selectedProd ? (parseFloat(selectedProd.valor_custo) || 0) : (parseFloat(data.valor_custo) || 0);
+    card.dataset.prodVenda = selectedProd ? (parseFloat(selectedProd.valor_venda) || 0) : (parseFloat(data.valor_unitario) || 0);
 
     const qtd = data.quantidade !== undefined ? data.quantidade : 1;
-    const unitPrice = data.valor_unitario !== undefined ? data.valor_unitario : (selectedProd?.valor_venda || 0);
+    const tipoSaidaInit = document.getElementById('v_tipo')?.value || 'SIMPLES';
+    const defaultProdPrice = tipoSaidaInit === 'SIMPLES'
+        ? ((parseFloat(selectedProd?.valor_custo) > 0) ? parseFloat(selectedProd.valor_custo) : (parseFloat(selectedProd?.valor_venda) || 0))
+        : ((parseFloat(selectedProd?.valor_venda) > 0) ? parseFloat(selectedProd.valor_venda) : (parseFloat(selectedProd?.valor_custo) || 0));
+    const unitPrice = data.valor_unitario !== undefined ? data.valor_unitario : defaultProdPrice;
 
     const baseSubtotal = qtd * unitPrice;
     const descAmount = descTipo === 'PERCENT' ? (baseSubtotal * descVal / 100) : descVal;
@@ -3612,7 +3632,7 @@ function addVendaItemRow(data = {}, shouldFocus = true) {
                     <span class="v-mobile-mini-label">Unitário</span>
                     <div style="position: relative;">
                         <span style="position: absolute; left: 8px; top: 50%; transform: translateY(-50%); color: #64748b; font-size: 0.68rem; font-weight: 700;">R$</span>
-                        <input type="number" class="v-item-unit" min="0" step="0.01" placeholder="0,00" value="${unitPrice || ''}" oninput="updateVendaCardSubtotal(this)" style="width: 100%; height: 38px; padding-left: 28px !important; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.82rem; font-weight: 700; color: #0f172a;">
+                        <input type="number" class="v-item-unit" min="0" step="0.01" placeholder="0,00" data-manual-price="${data.valor_unitario !== undefined ? '1' : '0'}" value="${unitPrice || ''}" oninput="this.dataset.manualPrice='1'; updateVendaCardSubtotal(this)" style="width: 100%; height: 38px; padding-left: 28px !important; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.82rem; font-weight: 700; color: #0f172a;">
                     </div>
                 </div>
 
@@ -4255,6 +4275,8 @@ function selectVendaCardProduct(id, nome, marca, valVenda, estoqueAtual, unidade
     hiddenNome.value = nome;
     hiddenUnidade.value = unidade;
     hiddenCusto.value = valorCusto || 0;
+    card.dataset.prodCusto = parseFloat(valorCusto || 0);
+    card.dataset.prodVenda = parseFloat(valVenda || 0);
 
     if (stockTag) {
         stockTag.innerText = `Estoque: ${estoqueAtual} ${unidade}`;
@@ -4277,7 +4299,13 @@ function selectVendaCardProduct(id, nome, marca, valVenda, estoqueAtual, unidade
     }
 
     if (unitInput) {
-        unitInput.value = valVenda;
+        delete unitInput.dataset.manualPrice;
+        const tipoSaida = document.getElementById('v_tipo')?.value || 'SIMPLES';
+        const custoNum = parseFloat(valorCusto) || 0;
+        const vendaNum = parseFloat(valVenda) || 0;
+        unitInput.value = tipoSaida === 'SIMPLES'
+            ? (custoNum > 0 ? custoNum : vendaNum)
+            : (vendaNum > 0 ? vendaNum : custoNum);
     }
 
     if (resultsDiv) {

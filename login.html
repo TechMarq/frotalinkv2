@@ -5,6 +5,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FrotaLink | Entrar</title>
+    <link rel="icon" type="image/x-icon" href="favicon.ico?v=20261215_logo">
+    <link rel="icon" type="image/png" sizes="32x32" href="img/icons/favicon-32x32.png?v=20261215_logo">
+    <link rel="icon" type="image/png" sizes="48x48" href="img/icons/favicon-48x48.png?v=20261215_logo">
+    <link rel="apple-touch-icon" sizes="180x180" href="img/icons/apple-touch-icon.png?v=20261215_logo">
+    <link rel="manifest" href="manifest.json?v=20261215_logo">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="FrotaLink">
+    <script defer src="pwa.js?v=20261215_logo"></script>
     <meta name="description" content="Acesse o sistema de gestão integrada FrotaLink com sua conta corporativa.">
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -107,13 +117,22 @@
         }
 
         .brand-icon {
-            width: 64px; height: 64px;
-            background: linear-gradient(135deg, rgba(99,102,241,0.2), rgba(192,132,252,0.2));
-            border: 1px solid rgba(99,102,241,0.3);
-            border-radius: 18px;
+            width: 82px; height: 82px;
+            background: rgba(4, 22, 56, 0.8);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            border-radius: 20px;
             display: flex; align-items: center; justify-content: center;
             margin: 0 auto 1rem;
-            font-size: 1.8rem;
+            padding: 4px;
+            overflow: hidden;
+            box-shadow: 0 10px 26px rgba(14, 165, 233, 0.25);
+        }
+
+        .brand-icon img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            border-radius: 16px;
         }
 
         .brand h1 {
@@ -339,7 +358,7 @@
         <!-- Login Form -->
         <div id="loginForm">
             <div class="brand">
-                <div class="brand-icon">🔗</div>
+                <div class="brand-icon"><img src="img/icons/icon-logo-web.png?v=20261215_logo" alt="FrotaLink"></div>
                 <h1>FrotaLink</h1>
                 <p>FrotaLink — Acesso Corporativo</p>
             </div>
@@ -394,7 +413,7 @@
                 ← Voltar ao login
             </button>
             <div class="brand">
-                <div class="brand-icon" style="font-size: 1.5rem;">✨</div>
+                <div class="brand-icon" style="width:68px;height:68px;"><img src="img/icons/icon-logo-web.png?v=20261215_logo" alt="FrotaLink"></div>
                 <h1 style="font-size: 1.4rem; margin-bottom: 0.5rem;">Primeiro Acesso</h1>
                 <p>Cadastre sua senha corporativa personalizada.</p>
             </div>
@@ -449,7 +468,7 @@
                 ← Voltar ao login
             </button>
             <div class="brand">
-                <div class="brand-icon" style="font-size: 1.5rem;">🔑</div>
+                <div class="brand-icon" style="width:68px;height:68px;"><img src="img/icons/icon-logo-web.png?v=20261215_logo" alt="FrotaLink"></div>
                 <h1 style="font-size: 1.4rem; margin-bottom: 0.5rem;">Redefinir Senha</h1>
                 <p>Enviaremos um link de redefinição para seu e-mail.</p>
             </div>

@@ -2744,7 +2744,7 @@ function populateModal(c) {
             const row = document.createElement('div');
             row.className = 'parcela-row';
             row.style = "display: grid; grid-template-columns: 100px 1fr 1fr 30px; gap: 1.5rem; align-items: center; margin-bottom: 0.8rem; background: rgba(0, 0, 0, 0.2); padding: 0.8rem; border-radius: 10px;";
-            row.innerHTML = `<div style="font-weight: 700; color: var(--primary)">Parcela ${idx + 1}</div><input type="date" class="parc-date compra-input" value="${p.data}" onchange="window.onCompraParcelaDateChange(${idx + 1})" oninput="window.onCompraParcelaDateChange(${idx + 1})"><input type="number" step="0.01" class="parc-val compra-input" value="${p.valor}" onchange="calculateTotal()"><i data-lucide="info" style="width:14px; opacity: 0.5"></i>`;
+            row.innerHTML = `<div style="font-weight: 700; color: var(--primary)">Parcela ${idx + 1}</div><input type="date" class="parc-date compra-input" value="${p.data}" onchange="window.onCompraParcelaDateChange(${idx + 1})" oninput="window.onCompraParcelaDateChange(${idx + 1})"><input type="number" step="0.01" class="parc-val compra-input" value="${(parseFloat(p.valor) || 0).toFixed(2)}" oninput="window.onCompraInstallmentValueChange(${idx})" onchange="window.onCompraInstallmentValueChange(${idx})"><i data-lucide="info" style="width:14px; opacity: 0.5"></i>`;
             container.appendChild(row);
         });
     }
@@ -2823,7 +2823,7 @@ function addItemRow(data = {}, shouldFocus = true, itemIndex = null) {
             </div>
             <div class="item-venda-section" style="display:${data.estoque ? 'flex' : 'none'}; flex-direction:row; align-items:center; gap:0.8rem; flex:1;">
                 <label style="font-size:0.7rem; color:#10b981; font-weight:700; white-space:nowrap;">VALOR VENDA:</label>
-                <input type="number" class="item-venda compra-input" step="0.01" placeholder="0,00" style="height:36px; border-color:#10b98144; color:#10b981; font-weight:700;" value="${data.valorVenda || ''}">
+                <input type="number" class="item-venda compra-input" step="0.01" placeholder="0,00" oninput="this.dataset.manualVenda='1'; this.dataset.autoSync='0';" style="height:36px; border-color:#10b98144; color:#10b981; font-weight:700;" value="${data.valorVenda || ''}">
             </div>
             <div class="input-group" style="flex:1; min-width:180px;">
                 <div class="input-with-btn">
@@ -3579,12 +3579,26 @@ window.selectProduct = (id, nome, marca, itemEl) => {
             window.toggleRowStock(stockToggle, true);
         }
 
-        // Se o produto tiver valor_venda no catálogo, preenche o campo de valor venda se estiver vazio
-        const prodObj = (config.produtos || []).find(p => p.id === id);
-        if (prodObj && prodObj.valor_venda) {
-            const vendaInput = row.querySelector('.item-venda');
-            if (vendaInput && (!vendaInput.value || parseFloat(vendaInput.value) === 0)) {
-                vendaInput.value = prodObj.valor_venda;
+        // Sincroniza VALOR VENDA conforme existência de margem cadastrada no produto
+        const prodObj = (inventoryProducts || []).find(p => String(p.id) === String(id)) ||
+                        (config.produtos || []).find(p => String(p.id) === String(id));
+        const vendaInput = row.querySelector('.item-venda');
+        if (vendaInput) {
+            const prodCusto = parseFloat(prodObj?.valor_custo) || 0;
+            const prodVenda = parseFloat(prodObj?.valor_venda) || 0;
+            const hasMargin = prodVenda > 0 && prodCusto > 0 && Math.abs(prodVenda - prodCusto) > 0.009;
+            const unitVal = parseFloat(row.querySelector('.item-unit')?.value) || 0;
+
+            delete vendaInput.dataset.manualVenda;
+            if (!hasMargin) {
+                vendaInput.dataset.autoSync = '1';
+                const syncVal = unitVal > 0 ? unitVal : (prodVenda || prodCusto || '');
+                vendaInput.value = syncVal;
+            } else {
+                vendaInput.dataset.autoSync = '0';
+                if (!vendaInput.value || parseFloat(vendaInput.value) === 0) {
+                    vendaInput.value = prodVenda;
+                }
             }
         }
 
@@ -3729,6 +3743,53 @@ window.onCompraParcelaDateChange = (parcelaNum) => {
     calculateTotal();
 };
 
+function redistributeInstallmentValues(values, changedIndex, totalAmount) {
+    if (!Array.isArray(values)) return [];
+    const totalCount = values.length;
+    const result = values.map(v => Math.round((parseFloat(v) || 0) * 100) / 100);
+    if (totalCount <= 1 || changedIndex < 0 || changedIndex >= totalCount - 1) {
+        return result;
+    }
+
+    let somaFixadaCentavos = 0;
+    for (let i = 0; i <= changedIndex; i++) {
+        somaFixadaCentavos += Math.round((parseFloat(values[i]) || 0) * 100);
+    }
+
+    const totalCentavos = Math.round((parseFloat(totalAmount) || 0) * 100);
+    const centavosRestantes = Math.max(0, totalCentavos - somaFixadaCentavos);
+    const remainingCount = totalCount - 1 - changedIndex;
+
+    const baseCentavos = Math.floor(centavosRestantes / remainingCount);
+    let restoCentavos = centavosRestantes % remainingCount;
+
+    for (let i = changedIndex + 1; i < totalCount; i++) {
+        let parcCentavos = baseCentavos;
+        if (restoCentavos > 0) {
+            parcCentavos += 1;
+            restoCentavos--;
+        }
+        result[i] = parcCentavos / 100;
+    }
+
+    return result;
+}
+
+window.onCompraInstallmentValueChange = (changedIndex) => {
+    const inputs = Array.from(document.querySelectorAll('#parcelasContainer .parcela-row .parc-val'));
+    if (inputs.length <= 1) {
+        calculateTotal();
+        return;
+    }
+    const totalNota = calculateTotal();
+    const vals = inputs.map(inp => parseFloat(inp.value) || 0);
+    const updated = redistributeInstallmentValues(vals, changedIndex, totalNota);
+    for (let i = changedIndex + 1; i < inputs.length; i++) {
+        inputs[i].value = updated[i].toFixed(2);
+    }
+    calculateTotal();
+};
+
 window.recalcularValoresParcelas = () => {
     const qtyInput = parseInt(document.getElementById('qtdParcelas')?.value) || 1;
     const rows = document.querySelectorAll('#parcelasContainer .parcela-row');
@@ -3795,7 +3856,7 @@ window.generateInstallments = () => {
         row.innerHTML = `
             <div style="font-weight: 700; color: var(--primary)">Parcela ${i}</div>
             <input type="date" class="parc-date compra-input" value="${formattedDate}" onchange="window.onCompraParcelaDateChange(${i})" oninput="window.onCompraParcelaDateChange(${i})">
-            <input type="number" step="0.01" class="parc-val compra-input" value="${val.toFixed(2)}" onchange="calculateTotal()">
+            <input type="number" step="0.01" class="parc-val compra-input" value="${val.toFixed(2)}" oninput="window.onCompraInstallmentValueChange(${i - 1})" onchange="window.onCompraInstallmentValueChange(${i - 1})">
             <i data-lucide="info" style="width:14px; opacity: 0.5"></i>
         `;
         container.appendChild(row);
@@ -3804,10 +3865,33 @@ window.generateInstallments = () => {
     calculateTotal();
 };
 
+function calculateWeightedAveragePrice(oldStock, oldPrice, incomingQty, incomingPrice) {
+    const prevQty = parseFloat(oldStock) || 0;
+    const prevVal = parseFloat(oldPrice) || 0;
+    const addQty = parseFloat(incomingQty) || 0;
+    const addVal = parseFloat(incomingPrice) || 0;
+    if (addQty <= 0) return Math.round(prevVal * 100) / 100;
+    if (prevQty <= 0 || prevVal <= 0) return Math.round(addVal * 100) / 100;
+    const avg = ((prevQty * prevVal) + (addQty * addVal)) / (prevQty + addQty);
+    return Math.round(avg * 100) / 100;
+}
+
 function updateRowTotal(el) {
     const row = el.closest('.item-row');
     const qtd = parseFloat(row.querySelector('.item-qtd').value) || 0;
     const unit = parseFloat(row.querySelector('.item-unit').value) || 0;
+
+    if (el && el.classList && el.classList.contains('item-unit')) {
+        const vendaInput = row.querySelector('.item-venda');
+        if (vendaInput) {
+            const canSync = vendaInput.dataset.autoSync === '1' ||
+                (vendaInput.dataset.manualVenda !== '1' && (!vendaInput.value || parseFloat(vendaInput.value) === 0));
+            if (canSync) {
+                vendaInput.value = unit > 0 ? unit : '';
+            }
+        }
+    }
+
     const total = qtd * unit;
     row.querySelector('.item-total-row').value = total.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
     calculateTotal();
@@ -3868,10 +3952,12 @@ function calculateTotal() {
     const toggleP = document.getElementById('toggleParcelas');
     if (toggleP?.classList.contains('active')) {
         let sumParc = 0;
-        document.querySelectorAll('.parc-val').forEach(inp => sumParc += parseFloat(inp.value) || 0);
+        document.querySelectorAll('#parcelasContainer .parc-val').forEach(inp => sumParc += parseFloat(inp.value) || 0);
+        sumParc = Math.round(sumParc * 100) / 100;
+        const totalArred = Math.round(totalGeral * 100) / 100;
         const sumParcEl = document.getElementById('sumParcelas');
         if (sumParcEl) sumParcEl.innerText = sumParc.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
-        const isValid = Math.abs(totalGeral - sumParc) < 1;
+        const isValid = Math.abs(totalArred - sumParc) < 0.01;
         const valMsg = document.getElementById('validationMsg');
         if (valMsg) valMsg.style.display = isValid ? 'none' : 'block';
         const btnSave = document.getElementById('btnSaveCompra');
@@ -4107,6 +4193,9 @@ async function handleSaveCompra(e) {
                     (!!prodId && !hasVeh && !hasPessoa)
                 );
 
+                const rawVendaVal = isServico ? 0 : parseBr(r.querySelector('.item-venda').value);
+                const resolvedVendaVal = isServico ? 0 : (isEstoqueCalculated && rawVendaVal <= 0 ? unit : rawVendaVal);
+
                 items.push({
                     tipo: isServico ? 'servico' : 'peca',
                     produtoId: prodId,
@@ -4114,7 +4203,7 @@ async function handleSaveCompra(e) {
                     descricaoServico: isServico ? servDesc : manualProdDesc,
                     quantidade: qtd,
                     valorUnitario: unit,
-                    valorVenda: isServico ? 0 : parseBr(r.querySelector('.item-venda').value),
+                    valorVenda: resolvedVendaVal,
                     estoque: isEstoqueCalculated,
                     pessoa: r.querySelector('.item-pessoa')?.value || '',
                     veiculoId: r.querySelector('.item-veiculo')?.value || '',
@@ -4571,15 +4660,31 @@ async function handleSaveCompra(e) {
                                     empresa_id: window.currentEmpresaId || null
                                 }]);
 
-                                const { data: prod } = await client.from('estoque').select('estoque_atual').eq('id', it.produtoId).single();
+                                const { data: prod } = await client.from('estoque').select('estoque_atual, valor_custo, valor_venda').eq('id', it.produtoId).single();
                                 if (prod) {
-                                    const newStock = (parseFloat(prod.estoque_atual) || 0) + it.quantidade;
+                                    const prevStock = parseFloat(prod.estoque_atual) || 0;
+                                    const qtyIn = parseFloat(it.quantidade) || 0;
+                                    const unitIn = parseFloat(it.valorUnitario) || 0;
+                                    const vendaIn = (parseFloat(it.valorVenda) > 0) ? parseFloat(it.valorVenda) : unitIn;
+                                    const newStock = prevStock + qtyIn;
+                                    const newCusto = calculateWeightedAveragePrice(prevStock, prod.valor_custo, qtyIn, unitIn);
+                                    const newVenda = calculateWeightedAveragePrice(prevStock, prod.valor_venda, qtyIn, vendaIn);
+
                                     await client.from('estoque').update({ 
                                         estoque_atual: newStock,
-                                        valor_custo: it.valorUnitario,
-                                        valor_venda: it.valorVenda || 0
+                                        valor_custo: newCusto,
+                                        valor_venda: newVenda
                                     }).eq('id', it.produtoId);
-                                    console.log(`✅ Estoque incrementado para novo item ${it.produtoId}: +${it.quantidade} (Novo saldo: ${newStock})`);
+
+                                    [inventoryProducts, config.produtos].forEach(list => {
+                                        const memProd = (list || []).find(p => String(p.id) === String(it.produtoId));
+                                        if (memProd) {
+                                            memProd.estoque_atual = newStock;
+                                            memProd.valor_custo = newCusto;
+                                            memProd.valor_venda = newVenda;
+                                        }
+                                    });
+                                    console.log(`✅ Estoque incrementado (média ponderada) para novo item ${it.produtoId}: +${qtyIn} (Saldo: ${newStock}, Custo: ${newCusto}, Venda: ${newVenda})`);
                                 }
                             } catch (err) { console.error("❌ Erro Supabase Novo Item Estoque:", err); }
                         }
@@ -4655,14 +4760,30 @@ async function handleSaveCompra(e) {
                                 empresa_id: window.currentEmpresaId || null
                             }]);
 
-                            const { data: prod } = await client.from('estoque').select('estoque_atual').eq('id', it.produtoId).single();
+                            const { data: prod } = await client.from('estoque').select('estoque_atual, valor_custo, valor_venda').eq('id', it.produtoId).single();
                             if (prod) {
-                                const newStock = (parseFloat(prod.estoque_atual) || 0) + it.quantidade;
+                                const prevStock = parseFloat(prod.estoque_atual) || 0;
+                                const qtyIn = parseFloat(it.quantidade) || 0;
+                                const unitIn = parseFloat(it.valorUnitario) || 0;
+                                const vendaIn = (parseFloat(it.valorVenda) > 0) ? parseFloat(it.valorVenda) : unitIn;
+                                const newStock = prevStock + qtyIn;
+                                const newCusto = calculateWeightedAveragePrice(prevStock, prod.valor_custo, qtyIn, unitIn);
+                                const newVenda = calculateWeightedAveragePrice(prevStock, prod.valor_venda, qtyIn, vendaIn);
+
                                 await client.from('estoque').update({ 
                                     estoque_atual: newStock,
-                                    valor_custo: it.valorUnitario,
-                                    valor_venda: it.valorVenda || 0
+                                    valor_custo: newCusto,
+                                    valor_venda: newVenda
                                 }).eq('id', it.produtoId);
+
+                                [inventoryProducts, config.produtos].forEach(list => {
+                                    const memProd = (list || []).find(p => String(p.id) === String(it.produtoId));
+                                    if (memProd) {
+                                        memProd.estoque_atual = newStock;
+                                        memProd.valor_custo = newCusto;
+                                        memProd.valor_venda = newVenda;
+                                    }
+                                });
                             }
                         } catch (err) { console.error("❌ Erro Supabase Item:", err); }
                     }
@@ -8475,8 +8596,8 @@ window.recalculateFatValesInstallmentDates = () => {
     });
 };
 
-window.gerarParcelasFaturamento = () => {
-    const rawTotal = parseFloat(document.getElementById('fatValesValorTotal').dataset.rawTotal) || 0;
+function getFatValesTotalFinal() {
+    const rawTotal = parseFloat(document.getElementById('fatValesValorTotal')?.dataset?.rawTotal) || 0;
     let custosAdicionais = 0;
     document.querySelectorAll('#fatValesAdditionalContainer .fat-add-val').forEach(inp => {
         custosAdicionais += parseFloat(inp.value) || 0;
@@ -8485,7 +8606,21 @@ window.gerarParcelasFaturamento = () => {
     document.querySelectorAll('#fatValesDescontoContainer .fat-desc-val').forEach(inp => {
         totalDescontos += parseFloat(inp.value) || 0;
     });
-    const rawTotalFinal = rawTotal + custosAdicionais - totalDescontos;
+    return Math.max(0, rawTotal + custosAdicionais - totalDescontos);
+}
+
+window.onFatValesInstallmentValueChange = (changedIndex) => {
+    const inputs = Array.from(document.querySelectorAll('#fatValesParcelasContainer .fat-parc-val'));
+    if (inputs.length <= 1) return;
+    const vals = inputs.map(inp => parseFloat(inp.value) || 0);
+    const updated = redistributeInstallmentValues(vals, changedIndex, getFatValesTotalFinal());
+    for (let i = changedIndex + 1; i < inputs.length; i++) {
+        inputs[i].value = updated[i].toFixed(2);
+    }
+};
+
+window.gerarParcelasFaturamento = () => {
+    const rawTotalFinal = getFatValesTotalFinal();
     const qtd = parseInt(document.getElementById('fatValesQtdParcelas').value) || 1;
     const prazoDias = parseInt(document.getElementById('fatValesPrazoParcelas')?.value) || 30;
     const container = document.getElementById('fatValesParcelasContainer');
@@ -8528,7 +8663,7 @@ window.gerarParcelasFaturamento = () => {
         row.innerHTML = `
             <span style="font-size:0.75rem; font-weight:700; color:var(--text-muted);">#${i}</span>
             <input type="date" class="compra-input fat-parc-date" value="${dateStr}" ${onDateChangeAttr} style="padding:0.4rem 0.6rem; font-size:0.8rem;">
-            <input type="number" step="0.01" class="compra-input fat-parc-val" value="${val.toFixed(2)}" style="padding:0.4rem 0.6rem; font-size:0.8rem;">
+            <input type="number" step="0.01" class="compra-input fat-parc-val" value="${val.toFixed(2)}" oninput="window.onFatValesInstallmentValueChange(${i - 1})" onchange="window.onFatValesInstallmentValueChange(${i - 1})" style="padding:0.4rem 0.6rem; font-size:0.8rem;">
         `;
         container.appendChild(row);
     }

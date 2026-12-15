@@ -3732,4 +3732,39 @@ tr.row-selected:hover {
     background: rgba(16, 185, 129, 0.16) !important;
 }
 
+/* FrotaLink Header Brand Logo (adaptável a Dark e Green Pastel/Light) */
+.frotalink-brand-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+}
+
+.frotalink-header-logo {
+    height: 36px;
+    width: auto;
+    object-fit: contain;
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+
+[data-theme="green_pastel"] .frotalink-header-logo {
+    background: rgba(255, 255, 255, 0.78);
+    border-color: rgba(45, 158, 107, 0.18);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+@media (max-width: 768px) {
+    .frotalink-header-logo {
+        height: 28px;
+        padding: 2px 7px;
+        border-radius: 8px;
+    }
+}
+
+
 

@@ -98,6 +98,7 @@ const AUTH_CONFIG = {
         'comercial.html': 'comercial',
         'dp.html': 'dp',      // Departamento Pessoal
         'gerencial.html': 'gerencial', // Painel Gerencial — admin e gestores
+        'condutor.html': 'condutor',   // Painel do Condutor (App Motorista)
         'home.html': null,    // Home sempre acessível a autenticados
         'admin.html': 'admin', // Apenas role=admin
         'auditoria.html': 'admin'
@@ -113,8 +114,10 @@ window.currentUser        = null;
 window.currentUserRole    = null;
 window.currentUserModules = [];
 window.currentUserAccess  = null;
-window.currentEmpresaId   = null;  // ← NOVO: empresa vinculada ao usuário
-window.currentEmpresa     = null;  // ← NOVO: dados completos da empresa
+window.currentEmpresaId      = null;  // ← NOVO: empresa vinculada ao usuário
+window.currentEmpresa        = null;  // ← NOVO: dados completos da empresa
+window.currentUserMotoristaId = null; // ← Vínculo opcional com motoristas
+window.currentUserPrestadorId = null; // ← Vínculo opcional com com_prestadores
 
 // ============================================================
 //  INICIALIZAÇÃO
@@ -153,9 +156,10 @@ window.currentEmpresa     = null;  // ← NOVO: dados completos da empresa
         window.currentUser = session.user;
 
         // Verificar permissão de acesso na tabela user_access
+        // Usamos select('*') para compatibilidade segura antes e depois das migrations (motorista_id/prestador_id)
         const { data: accessData, error: accessError } = await window.authClient
             .from('user_access')
-            .select('id, email, role, modules, permissions, active, empresa_id, temp_reset, nome_completo')
+            .select('*')
             .eq('email', session.user.email)
             .eq('active', true)
             .single();
@@ -173,8 +177,18 @@ window.currentEmpresa     = null;  // ← NOVO: dados completos da empresa
         }
         window.currentUserAccess  = accessData;
         window.currentUserPermissions = accessData.permissions || {};
+        window.currentUserMotoristaId = accessData.motorista_id || null;
+        window.currentUserPrestadorId = accessData.prestador_id || null;
         // Se for admin ou perfil gerencial/diretor, garantir permissões completas para 'dp' e 'gerencial' em memória
         const normalizedRole = (accessData.role || '').toLowerCase();
+        if (normalizedRole === 'condutor') {
+            if (!window.currentUserPermissions['condutor_painel']) {
+                window.currentUserPermissions['condutor_painel'] = { view: true };
+            }
+            if (!window.currentUserModules.includes('condutor')) {
+                window.currentUserModules.push('condutor');
+            }
+        }
         if (['admin', 'gerencial', 'diretor'].includes(normalizedRole)) {
             if (normalizedRole === 'admin' && !window.currentUserPermissions['operacao']) {
                 window.currentUserPermissions['operacao'] = { view: true };
@@ -236,6 +250,12 @@ window.currentEmpresa     = null;  // ← NOVO: dados completos da empresa
             return;
         }
 
+        // Se o perfil for condutor e estiver em qualquer outra página que não seja condutor.html, redirecionar para condutor.html
+        if (normalizedRole === 'condutor' && !currentPage.endsWith('condutor.html')) {
+            window.location.href = 'condutor.html';
+            return;
+        }
+
         // Verificar permissão para o módulo desta página
         const requiredModule = AUTH_CONFIG.moduleMap[currentPage];
 
@@ -255,10 +275,11 @@ window.currentEmpresa     = null;  // ← NOVO: dados completos da empresa
 
         if (requiredModule && requiredModule !== 'admin') {
             const currentRole = (window.currentUserRole || accessData.role || '').toLowerCase();
-            const hasViewPerm = currentRole === 'admin' || 
-                currentRole === 'gerencial' ||
+            const hasViewPerm = currentRole === 'admin' ||
+                (requiredModule !== 'condutor' && currentRole === 'gerencial') ||
+                (requiredModule === 'condutor' && currentRole === 'condutor') ||
                 (window.currentUserPermissions && window.currentUserPermissions[requiredModule] && window.currentUserPermissions[requiredModule].view) ||
-                (window.currentUserPermissions && Object.keys(window.currentUserPermissions).some(key => 
+                (window.currentUserPermissions && Object.keys(window.currentUserPermissions).some(key =>
                     (key.startsWith(requiredModule + '_') || key === requiredModule) && window.currentUserPermissions[key].view
                 ));
             
@@ -272,10 +293,10 @@ window.currentEmpresa     = null;  // ← NOVO: dados completos da empresa
         // Injetar UI de usuário logado quando o DOM estiver pronto
         const _afterAuthReady = () => {
             injectAuthUI();
-            if (window.currentUserRole === 'gerencial') {
+            if (window.currentUserRole === 'gerencial' || (window.currentUserRole || '').toLowerCase() === 'condutor') {
                 document.querySelectorAll('.back-link, a[href="home.html"]').forEach(el => el.style.display = 'none');
             }
-            if (requiredModule && requiredModule !== 'admin') {
+            if (requiredModule && requiredModule !== 'admin' && requiredModule !== 'condutor') {
                 applyPermissions(requiredModule);
             }
             preventSearchAutofill();
@@ -287,7 +308,9 @@ window.currentEmpresa     = null;  // ← NOVO: dados completos da empresa
                     user: window.currentUser,
                     role: window.currentUserRole,
                     permissions: window.currentUserPermissions,
-                    empresaId: window.currentEmpresaId
+                    empresaId: window.currentEmpresaId,
+                    motoristaId: window.currentUserMotoristaId,
+                    prestadorId: window.currentUserPrestadorId
                 }
             }));
         };
@@ -1130,6 +1153,7 @@ function showNoPermissionOverlay(moduleName) {
 
 function injectAuthUI() {
     if (!window.currentUser) return;
+    if (getCurrentPage().endsWith('condutor.html')) return;
 
     const email      = window.currentUser.email || '';
     const role       = window.currentUserRole || 'user';

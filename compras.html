@@ -5,8 +5,17 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FROTALINK | Gestão de Compras & Insumos</title>
-    <link rel="icon" href="data:;base64,iVBORw0KGgo=">
-    <!-- Fonts -->
+    <link rel="icon" type="image/x-icon" href="favicon.ico?v=20261215_logo">
+    <link rel="icon" type="image/png" sizes="32x32" href="img/icons/favicon-32x32.png?v=20261215_logo">
+    <link rel="icon" type="image/png" sizes="48x48" href="img/icons/favicon-48x48.png?v=20261215_logo">
+    <link rel="apple-touch-icon" sizes="180x180" href="img/icons/apple-touch-icon.png?v=20261215_logo">
+    <link rel="manifest" href="manifest.json?v=20261215_logo">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="FrotaLink">
+    <script defer src="pwa.js?v=20261215_logo"></script>
+<!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -1347,7 +1356,10 @@
                     onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='var(--text-muted)'">
                     <i data-lucide="chevron-left" style="width: 16px; height: 16px;"></i> Voltar ao Dashboard
                 </a>
-                <h1 style="font-size: 1.8rem; font-weight: 800; color: white;">Gestão de Compras & Insumos</h1>
+                <div class="frotalink-brand-inline" style="margin-top: 0.35rem;">
+                    <img src="img/icons/logo-frotalink-web.png?v=20261215_logo" alt="FrotaLink" class="frotalink-header-logo">
+                    <h1 style="font-size: 1.8rem; font-weight: 800; color: white; margin: 0;">Gestão de Compras & Insumos</h1>
+                </div>
             </div>
         </header>
 
@@ -2677,7 +2689,7 @@
     </div>
 
     <!-- SCRIPTS -->
-    <script src="compras.js?v=20261214_os_status_e_detalhes"></script>
+    <script src="compras.js?v=20261215_parcelas_auto_distribuicao"></script>
     <script src="orb_menu.js?v=20260901_06"></script>
     <script>
         if (typeof lucide !== 'undefined') lucide.createIcons();

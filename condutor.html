@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>FrotaLink | App do Condutor</title>
+    <link rel="icon" type="image/x-icon" href="favicon.ico?v=20261215_logo">
+    <link rel="icon" type="image/png" sizes="32x32" href="img/icons/favicon-32x32.png?v=20261215_logo">
+    <link rel="icon" type="image/png" sizes="48x48" href="img/icons/favicon-48x48.png?v=20261215_logo">
+    <link rel="apple-touch-icon" sizes="180x180" href="img/icons/apple-touch-icon.png?v=20261215_logo">
+    <link rel="manifest" href="manifest.json?v=20261215_logo">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="FrotaLink">
+    <script defer src="pwa.js?v=20261215_logo"></script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="condutor.css?v=20261215_condutor_v1">
+
+    <script defer src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="auth.js?v=20261215_condutor_v1"></script>
+</head>
+<body>
+    <div class="app-shell">
+        <!-- Top App Bar -->
+        <header class="app-topbar">
+            <div class="topbar-row">
+                <div class="driver-identity">
+                    <img src="img/icons/icon-logo-web.png?v=20261215_logo" alt="FrotaLink" style="width:36px;height:36px;border-radius:10px;border:1px solid rgba(56,189,248,0.35);flex-shrink:0;">
+                    <div class="driver-avatar" id="topbarAvatar">--</div>
+                    <div class="driver-greeting">
+                        <small id="topbarCompany">FrotaLink • App Condutor</small>
+                        <h1 id="topbarGreeting">Carregando...</h1>
+                    </div>
+                </div>
+                <div class="topbar-actions">
+                    <a href="home.html" id="btnBackHub" class="icon-pill-btn" style="display:none;" title="Voltar ao Hub">
+                        <i data-lucide="layout-grid" style="width:15px;height:15px;"></i>
+                        <span>Hub</span>
+                    </a>
+                    <button type="button" class="icon-pill-btn" onclick="refreshCondutorData()" title="Atualizar dados">
+                        <i data-lucide="refresh-cw" style="width:15px;height:15px;"></i>
+                    </button>
+                    <button type="button" class="icon-pill-btn" onclick="handleCondutorLogout()" title="Sair do sistema">
+                        <i data-lucide="log-out" style="width:15px;height:15px;"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="topbar-plate-strip" id="topbarPlateStrip">
+                <span id="topbarPlateInfo">🚗 Sem veículo vinculado</span>
+                <span id="topbarKmInfo" style="font-weight:800; color:#6ee7b7;">-- km</span>
+            </div>
+        </header>
+
+        <!-- Barra Exclusiva para Admin Pré-Visualizar Qualquer Condutor -->
+        <div class="admin-preview-bar" id="adminPreviewBar" style="display:none;">
+            <label for="adminDriverSwitcher">
+                <i data-lucide="eye" style="width:14px;height:14px;"></i>
+                Modo Administrador — Visualizando painel do condutor:
+            </label>
+            <select id="adminDriverSwitcher" onchange="onAdminDriverSwitch(this.value)">
+                <option value="">Carregando condutores...</option>
+            </select>
+        </div>
+
+        <!-- Conteúdo Principal -->
+        <main class="app-main">
+            <div id="condutorLoadingCard" class="app-card" style="text-align:center; padding:2.5rem 1rem;">
+                <p style="font-weight:700; color:var(--app-muted);">Carregando seus dados e veículo vinculado...</p>
+            </div>
+
+            <div id="condutorNoLinkCard" class="app-card" style="display:none; text-align:center; padding:2rem 1.15rem;">
+                <div style="font-size:2.4rem; margin-bottom:0.5rem;">🪪</div>
+                <h2 style="font-size:1.05rem; font-weight:800; margin-bottom:0.4rem;">Cadastro ainda não vinculado</h2>
+                <p style="font-size:0.84rem; color:var(--app-muted); line-height:1.5;">
+                    Seu usuário ainda não foi vinculado a um motorista ou prestador no Controle de Acesso. Solicite ao administrador da frota para realizar o vínculo.
+                </p>
+            </div>
+
+            <!-- ================= ABA 1: INÍCIO ================= -->
+            <section id="tab-home" class="app-tab-view">
+                <div id="homeAttentionBanner"></div>
+
+                <!-- Card Principal do Veículo -->
+                <div class="app-card vehicle-hero" id="homeVehicleCard"></div>
+
+                <!-- Grade Rápida de KPIs -->
+                <div class="kpi-grid-2">
+                    <button type="button" class="quick-kpi-card" id="kpiHomeMaint" onclick="switchCondutorTab('tab-manutencao')">
+                        <div class="quick-kpi-top">
+                            <div class="quick-kpi-icon" style="background:#fef3c7; color:#d97706;">
+                                <i data-lucide="wrench" style="width:18px;height:18px;"></i>
+                            </div>
+                            <span id="kpiHomeMaintBadge" class="status-pill pill-green">Em dia</span>
+                        </div>
+                        <span class="quick-kpi-label">Manutenções do Veículo</span>
+                        <span class="quick-kpi-val" id="kpiHomeMaintVal">--</span>
+                        <span class="quick-kpi-sub" id="kpiHomeMaintSub">Toque para detalhes</span>
+                    </button>
+
+                    <button type="button" class="quick-kpi-card" id="kpiHomeFuel" onclick="switchCondutorTab('tab-abastecimento')">
+                        <div class="quick-kpi-top">
+                            <div class="quick-kpi-icon" style="background:#dcfce7; color:#059669;">
+                                <i data-lucide="fuel" style="width:18px;height:18px;"></i>
+                            </div>
+                            <span id="kpiHomeFuelAvgBadge" class="status-pill pill-blue">-- km/L</span>
+                        </div>
+                        <span class="quick-kpi-label">Abastecimento (Mês)</span>
+                        <span class="quick-kpi-val" id="kpiHomeFuelVal">R$ 0,00</span>
+                        <span class="quick-kpi-sub" id="kpiHomeFuelSub">Toque para ver desempenho</span>
+                    </button>
+
+                    <!-- Indicador Financeiro: exibido somente se houver vínculo e permissão -->
+                    <button type="button" class="quick-kpi-card" id="kpiHomeFinance" style="display:none;" onclick="switchCondutorTab('tab-financeiro')">
+                        <div class="quick-kpi-top">
+                            <div class="quick-kpi-icon" style="background:#e0f2fe; color:#0284c7;">
+                                <i data-lucide="wallet" style="width:18px;height:18px;"></i>
+                            </div>
+                            <span class="status-pill pill-blue">Recebidos</span>
+                        </div>
+                        <span class="quick-kpi-label">Valores Recebidos (Mês)</span>
+                        <span class="quick-kpi-val" id="kpiHomeFinanceVal">R$ 0,00</span>
+                        <span class="quick-kpi-sub" id="kpiHomeFinanceSub">Toque para extratos</span>
+                    </button>
+
+                    <!-- Checklists: sempre visível, cinza com cadeado informando "Em breve" -->
+                    <button type="button" class="quick-kpi-card locked-module-card" id="kpiHomeChecklist" onclick="notifyLockedModule('Checklists Veiculares')">
+                        <div class="quick-kpi-top">
+                            <div class="quick-kpi-icon" style="background:#cbd5e1; color:#475569;">
+                                <i data-lucide="clipboard-check" style="width:18px;height:18px;"></i>
+                            </div>
+                            <span class="locked-badge">🔒 Em breve</span>
+                        </div>
+                        <span class="quick-kpi-label">Checklists Elaborados</span>
+                        <span class="quick-kpi-val" style="color:#64748b;">Em breve</span>
+                        <span class="quick-kpi-sub">Módulo em desenvolvimento</span>
+                    </button>
+                </div>
+
+                <!-- Card Seguro do Veículo -->
+                <div class="app-card" id="homeInsuranceCard"></div>
+
+                <!-- Card Dados do Condutor & CNH -->
+                <div class="app-card" id="homeDriverCard"></div>
+            </section>
+
+            <!-- ================= ABA 2: MANUTENÇÃO ================= -->
+            <section id="tab-manutencao" class="app-tab-view">
+                <div class="app-card">
+                    <div class="app-card-header">
+                        <div class="app-card-title">
+                            <i data-lucide="wrench" style="width:18px;color:#d97706;"></i>
+                            Manutenção do Veículo
+                        </div>
+                        <span id="maintVehicleBadge" class="status-pill pill-blue">--</span>
+                    </div>
+
+                    <div id="maintActionWrap" style="margin-bottom:0.85rem;"></div>
+
+                    <div class="kpi-grid-2" style="margin-bottom:0;">
+                        <div style="padding:0.65rem 0.8rem; border-radius:12px; background:#fff5f5; border:1px solid #fecaca;">
+                            <small style="font-size:0.68rem; font-weight:700; color:#991b1b; display:block;">VENCIDAS</small>
+                            <strong id="maintCountVencido" style="font-size:1.25rem; color:#dc2626;">0</strong>
+                        </div>
+                        <div style="padding:0.65rem 0.8rem; border-radius:12px; background:#fffbeb; border:1px solid #fde68a;">
+                            <small style="font-size:0.68rem; font-weight:700; color:#92400e; display:block;">PRESTES A VENCER</small>
+                            <strong id="maintCountProximo" style="font-size:1.25rem; color:#d97706;">0</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pills-row" id="maintFilterPills">
+                    <button type="button" class="filter-pill active" data-filter="ALERTAS" onclick="setMaintFilter('ALERTAS')">⚠️ Vencidas / Próximas</button>
+                    <button type="button" class="filter-pill" data-filter="AGENDADOS" onclick="setMaintFilter('AGENDADOS')">📅 Agendadas</button>
+                    <button type="button" class="filter-pill" data-filter="HISTORICO" onclick="setMaintFilter('HISTORICO')">📋 Histórico</button>
+                    <button type="button" class="filter-pill" data-filter="SOLICITACOES" onclick="setMaintFilter('SOLICITACOES')">⏳ Minhas Solicitações</button>
+                </div>
+
+                <div class="app-card">
+                    <div id="maintListContainer"></div>
+                </div>
+            </section>
+
+            <!-- ================= ABA 3: ABASTECIMENTO ================= -->
+            <section id="tab-abastecimento" class="app-tab-view">
+                <div class="app-card">
+                    <div class="app-card-header">
+                        <div class="app-card-title">
+                            <i data-lucide="fuel" style="width:18px;color:#059669;"></i>
+                            Desempenho &amp; Abastecimentos
+                        </div>
+                        <span id="fuelPeriodBadge" class="status-pill pill-green">Mês Atual</span>
+                    </div>
+
+                    <div id="fuelActionWrap" style="margin-bottom:0.85rem;"></div>
+
+                    <div class="pills-row" id="fuelPeriodPills" style="margin-bottom:0.75rem;">
+                        <button type="button" class="filter-pill active" data-period="MES" onclick="setFuelPeriod('MES')">Mês Atual</button>
+                        <button type="button" class="filter-pill" data-period="30D" onclick="setFuelPeriod('30D')">30 Dias</button>
+                        <button type="button" class="filter-pill" data-period="90D" onclick="setFuelPeriod('90D')">90 Dias</button>
+                        <button type="button" class="filter-pill" data-period="TODOS" onclick="setFuelPeriod('TODOS')">Todos</button>
+                    </div>
+
+                    <div class="kv-grid" id="fuelPerformanceGrid"></div>
+
+                    <div id="fuelChartContainer" style="margin-top:0.85rem; padding-top:0.75rem; border-top:1px solid var(--app-border);"></div>
+                </div>
+
+                <div class="app-card" id="fuelPendingSubmissionsCard" style="display:none;">
+                    <div class="app-card-header">
+                        <div class="app-card-title">
+                            <i data-lucide="clock" style="width:17px;color:#f59e0b;"></i>
+                            Minhas Solicitações Enviadas
+                        </div>
+                    </div>
+                    <div id="fuelPendingSubmissionsList"></div>
+                </div>
+
+                <div class="app-card">
+                    <div class="app-card-header">
+                        <div class="app-card-title">
+                            <i data-lucide="list" style="width:17px;color:#0284c7;"></i>
+                            Histórico de Abastecimentos
+                        </div>
+                        <span id="fuelHistoryCount" class="status-pill pill-gray">0</span>
+                    </div>
+                    <div id="fuelHistoryList"></div>
+                </div>
+            </section>
+
+            <!-- ================= ABA 4: CHECKLISTS (BLOQUEADA EM BREVE) ================= -->
+            <section id="tab-checklists" class="app-tab-view">
+                <div class="app-card locked-module-card" style="text-align:center; padding:2.5rem 1.25rem;">
+                    <div style="font-size:2.6rem; margin-bottom:0.5rem;">🔒</div>
+                    <span class="locked-badge" style="margin-bottom:0.65rem;">Em Breve</span>
+                    <h2 style="font-size:1.1rem; font-weight:800; color:#334155; margin-bottom:0.45rem;">Checklists Veiculares do Condutor</h2>
+                    <p style="font-size:0.84rem; color:#475569; line-height:1.55;">
+                        Este módulo está em desenvolvimento. Em breve você poderá preencher e consultar todos os seus checklists diários de inspeção diretamente por aqui.
+                    </p>
+                </div>
+            </section>
+
+            <!-- ================= ABA 5: VALORES RECEBIDOS (DINÂMICA) ================= -->
+            <section id="tab-financeiro" class="app-tab-view">
+                <div class="app-card">
+                    <div class="app-card-header">
+                        <div class="app-card-title">
+                            <i data-lucide="wallet" style="width:18px;color:#0284c7;"></i>
+                            Valores Recebidos
+                        </div>
+                        <span class="status-pill pill-blue">Financeiro</span>
+                    </div>
+
+                    <div class="pills-row" id="finPeriodPills">
+                        <button type="button" class="filter-pill active" data-period="MES" onclick="setFinPeriod('MES')">Mês Atual</button>
+                        <button type="button" class="filter-pill" data-period="90D" onclick="setFinPeriod('90D')">90 Dias</button>
+                        <button type="button" class="filter-pill" data-period="TODOS" onclick="setFinPeriod('TODOS')">Todos</button>
+                    </div>
+
+                    <div class="kv-grid" id="finSummaryGrid"></div>
+                </div>
+
+                <div class="app-card">
+                    <div class="app-card-header">
+                        <div class="app-card-title">
+                            <i data-lucide="receipt" style="width:17px;color:#059669;"></i>
+                            Extrato de Pagamentos
+                        </div>
+                        <span id="finHistoryCount" class="status-pill pill-gray">0</span>
+                    </div>
+                    <div id="finHistoryList"></div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Bottom App Navigation Bar -->
+    <nav class="bottom-nav" id="bottomNav">
+        <div class="bottom-nav-inner">
+            <button type="button" class="bottom-nav-btn active" data-tab="tab-home" onclick="switchCondutorTab('tab-home')">
+                <i data-lucide="home" style="width:20px;height:20px;"></i>
+                <span>Início</span>
+            </button>
+            <button type="button" class="bottom-nav-btn" id="navBtnMaint" data-tab="tab-manutencao" onclick="switchCondutorTab('tab-manutencao')">
+                <i data-lucide="wrench" style="width:20px;height:20px;"></i>
+                <span>Manutenção</span>
+                <span class="nav-badge" id="navMaintBadge" style="display:none;">0</span>
+            </button>
+            <button type="button" class="bottom-nav-btn" id="navBtnFuel" data-tab="tab-abastecimento" onclick="switchCondutorTab('tab-abastecimento')">
+                <i data-lucide="fuel" style="width:20px;height:20px;"></i>
+                <span>Abastec.</span>
+            </button>
+            <button type="button" class="bottom-nav-btn locked-nav" data-tab="tab-checklists" onclick="notifyLockedModule('Checklists Veiculares')">
+                <i data-lucide="clipboard-check" style="width:20px;height:20px;"></i>
+                <span>Checklists</span>
+                <span class="nav-lock-tag">🔒</span>
+            </button>
+            <button type="button" class="bottom-nav-btn" id="navBtnFinance" data-tab="tab-financeiro" style="display:none;" onclick="switchCondutorTab('tab-financeiro')">
+                <i data-lucide="wallet" style="width:20px;height:20px;"></i>
+                <span>Recebidos</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Bottom-Sheet Modal: Documento Completo do Veículo -->
+    <div class="sheet-overlay" id="modalDocVeiculo" onclick="if(event.target===this) closeSheetModal('modalDocVeiculo')">
+        <div class="sheet-modal">
+            <div class="sheet-handle"></div>
+            <div class="sheet-header">
+                <h2>📄 Documento &amp; Ficha do Veículo</h2>
+                <button type="button" class="sheet-close" onclick="closeSheetModal('modalDocVeiculo')">×</button>
+            </div>
+            <div id="modalDocVeiculoBody"></div>
+        </div>
+    </div>
+
+    <!-- Bottom-Sheet Modal: Registrar Manutenção Manual -->
+    <div class="sheet-overlay" id="modalCondutorMaint" onclick="if(event.target===this) closeSheetModal('modalCondutorMaint')">
+        <div class="sheet-modal">
+            <div class="sheet-handle"></div>
+            <div class="sheet-header">
+                <h2>🔧 Registrar Manutenção</h2>
+                <button type="button" class="sheet-close" onclick="closeSheetModal('modalCondutorMaint')">×</button>
+            </div>
+            <div id="condutorMaintModeNotice" style="margin-bottom:0.85rem;"></div>
+            <form id="formCondutorMaint" onsubmit="submitCondutorMaint(event)">
+                <div class="app-form-grid">
+                    <div class="app-field">
+                        <label for="cm_data">Data *</label>
+                        <input type="date" id="cm_data" required>
+                    </div>
+                    <div class="app-field">
+                        <label for="cm_km">KM Atual *</label>
+                        <input type="number" id="cm_km" step="1" min="0" required placeholder="Ex: 152300">
+                    </div>
+                    <div class="app-field">
+                        <label for="cm_tipo">Tipo de Manutenção</label>
+                        <select id="cm_tipo"></select>
+                    </div>
+                    <div class="app-field">
+                        <label for="cm_acao">Ação</label>
+                        <select id="cm_acao"></select>
+                    </div>
+                    <div class="app-field full ac-wrap">
+                        <label for="cm_servico_search">Serviço / Item Executado *</label>
+                        <input type="text" id="cm_servico_search" placeholder="Ex: Troca de óleo, Pastilha de freio..." required oninput="filterCondutorAutocomplete('cm_servico')" onfocus="filterCondutorAutocomplete('cm_servico')">
+                        <input type="hidden" id="cm_servico_id">
+                        <div class="ac-list" id="cm_servico_list"></div>
+                    </div>
+                    <div class="app-field full ac-wrap">
+                        <label for="cm_oficina_search">Oficina / Fornecedor *</label>
+                        <input type="text" id="cm_oficina_search" placeholder="Digite o nome da oficina..." required oninput="filterCondutorAutocomplete('cm_oficina')" onfocus="filterCondutorAutocomplete('cm_oficina')">
+                        <input type="hidden" id="cm_oficina_id">
+                        <div class="ac-list" id="cm_oficina_list"></div>
+                    </div>
+                    <div class="app-field">
+                        <label for="cm_pecas">Valor Peças (R$)</label>
+                        <input type="text" id="cm_pecas" inputmode="decimal" placeholder="0,00">
+                    </div>
+                    <div class="app-field">
+                        <label for="cm_servicos">Valor Mão de Obra (R$)</label>
+                        <input type="text" id="cm_servicos" inputmode="decimal" placeholder="0,00">
+                    </div>
+                    <div class="app-field full">
+                        <label for="cm_nf">Nº Nota / Recibo / OS (Opcional)</label>
+                        <input type="text" id="cm_nf" placeholder="Ex: 12345">
+                    </div>
+                    <div class="app-field full">
+                        <label for="cm_obs">Observações</label>
+                        <textarea id="cm_obs" rows="2" placeholder="Detalhes adicionais do serviço..."></textarea>
+                    </div>
+                </div>
+                <div style="margin-top:1rem;">
+                    <button type="submit" id="btnSubmitCondutorMaint" class="app-btn app-btn-primary app-btn-full">
+                        Salvar Manutenção
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Bottom-Sheet Modal: Registrar Abastecimento Manual -->
+    <div class="sheet-overlay" id="modalCondutorFuel" onclick="if(event.target===this) closeSheetModal('modalCondutorFuel')">
+        <div class="sheet-modal">
+            <div class="sheet-handle"></div>
+            <div class="sheet-header">
+                <h2>⛽ Registrar Abastecimento</h2>
+                <button type="button" class="sheet-close" onclick="closeSheetModal('modalCondutorFuel')">×</button>
+            </div>
+            <div id="condutorFuelModeNotice" style="margin-bottom:0.85rem;"></div>
+            <form id="formCondutorFuel" onsubmit="submitCondutorFuel(event)">
+                <div class="app-form-grid">
+                    <div class="app-field">
+                        <label for="cf_data">Data *</label>
+                        <input type="date" id="cf_data" required>
+                    </div>
+                    <div class="app-field">
+                        <label for="cf_horario">Horário (HH:MM ou HH:MM:SS) *</label>
+                        <input type="text" id="cf_horario" required placeholder="Ex: 14:35 ou 14:35:22">
+                    </div>
+                    <div class="app-field">
+                        <label for="cf_km">KM Atual *</label>
+                        <input type="number" id="cf_km" step="1" min="0" required placeholder="Ex: 152300">
+                    </div>
+                    <div class="app-field">
+                        <label for="cf_combustivel">Combustível *</label>
+                        <select id="cf_combustivel" required></select>
+                    </div>
+                    <div class="app-field">
+                        <label for="cf_litros">Quantidade (L / m³) *</label>
+                        <input type="text" id="cf_litros" inputmode="decimal" required placeholder="Ex: 26,138" oninput="recalcCondutorFuel('litros')">
+                    </div>
+                    <div class="app-field">
+                        <label for="cf_unitario">Valor Unitário (R$)</label>
+                        <input type="text" id="cf_unitario" inputmode="decimal" placeholder="Ex: 5,89" oninput="recalcCondutorFuel('unitario')">
+                    </div>
+                    <div class="app-field full">
+                        <label for="cf_total">Valor Total (R$) *</label>
+                        <input type="text" id="cf_total" inputmode="decimal" required placeholder="Ex: 153,95" oninput="recalcCondutorFuel('total')">
+                    </div>
+                    <div class="app-field full ac-wrap">
+                        <label for="cf_posto_search">Posto / Estabelecimento *</label>
+                        <input type="text" id="cf_posto_search" placeholder="Digite o nome do posto..." required oninput="filterCondutorAutocomplete('cf_posto')" onfocus="filterCondutorAutocomplete('cf_posto')">
+                        <input type="hidden" id="cf_posto_id">
+                        <input type="hidden" id="cf_categoria_id">
+                        <div class="ac-list" id="cf_posto_list"></div>
+                    </div>
+                    <div class="app-field">
+                        <label for="cf_cidade">Cidade</label>
+                        <input type="text" id="cf_cidade" placeholder="Cidade do posto">
+                    </div>
+                    <div class="app-field">
+                        <label for="cf_estado">UF</label>
+                        <input type="text" id="cf_estado" maxlength="2" placeholder="Ex: SP">
+                    </div>
+                    <div class="app-field full">
+                        <label for="cf_obs">Observações</label>
+                        <textarea id="cf_obs" rows="2" placeholder="Opcional..."></textarea>
+                    </div>
+                </div>
+                <div style="margin-top:1rem;">
+                    <button type="submit" id="btnSubmitCondutorFuel" class="app-btn app-btn-primary app-btn-full">
+                        Salvar Abastecimento
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="app-toast" id="appToast"></div>
+
+    <script src="condutor.js?v=20261215_condutor_v1"></script>
+</body>
+</html>

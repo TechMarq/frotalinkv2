@@ -5,6 +5,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FROTALINK | Dashboard Principal</title>
+    <link rel="icon" type="image/x-icon" href="favicon.ico?v=20261215_logo">
+    <link rel="icon" type="image/png" sizes="32x32" href="img/icons/favicon-32x32.png?v=20261215_logo">
+    <link rel="icon" type="image/png" sizes="48x48" href="img/icons/favicon-48x48.png?v=20261215_logo">
+    <link rel="apple-touch-icon" sizes="180x180" href="img/icons/apple-touch-icon.png?v=20261215_logo">
+    <link rel="manifest" href="manifest.json?v=20261215_logo">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="FrotaLink">
+    <script defer src="pwa.js?v=20261215_logo"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -361,11 +371,14 @@
 <body>
     <div class="container">
         <header>
-            <div class="brand">
-                <p
-                    style="color: var(--primary); font-weight: 700; letter-spacing: 0.1rem; font-size: 0.8rem; text-transform: uppercase;">
-                    Portal Administrativo</p>
-                <h1>FrotaLink</h1>
+            <div class="brand" style="display: flex; align-items: center; gap: 0.9rem;">
+                <img src="img/icons/icon-logo-web.png?v=20261215_logo" alt="FrotaLink" style="width: 54px; height: 54px; border-radius: 14px; border: 1px solid rgba(56, 189, 248, 0.3); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); flex-shrink: 0;">
+                <div>
+                    <p
+                        style="color: var(--primary); font-weight: 700; letter-spacing: 0.1rem; font-size: 0.8rem; text-transform: uppercase;">
+                        Portal Administrativo</p>
+                    <h1>FrotaLink</h1>
+                </div>
             </div>
             <div class="date-badge" id="currentDate"><i data-lucide="calendar"></i><span>-</span></div>
         </header>
@@ -532,6 +545,18 @@
                     <p>KPIs executivos e saúde financeira da empresa.</p>
                 </div>
             </a>
+            <!-- Condutor APP card: visible to admin and users with condutor permission -->
+            <a href="condutor.html" class="module-card" id="module-card-condutor"
+                style="display:none; border-color: rgba(14,165,233,0.35); background: linear-gradient(135deg, rgba(14,165,233,0.12), rgba(16,185,129,0.05));">
+                <div class="status-pill" style="background: rgba(14,165,233,0.16); color: #38bdf8; border: 1px solid rgba(14,165,233,0.28);">App Motorista</div>
+                <div class="module-icon" style="background: linear-gradient(135deg, rgba(14,165,233,0.22), rgba(16,185,129,0.14)); color: #38bdf8;">
+                    <i data-lucide="smartphone"></i>
+                </div>
+                <div>
+                    <h3 style="background: linear-gradient(to right, #38bdf8, #34d399); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;">Painel do Condutor</h3>
+                    <p>Versão App para motoristas: veículo, seguro, manutenção, abastecimento e pagamentos.</p>
+                </div>
+            </a>
             <!-- Admin card: only visible for role=admin -->
             <a href="admin.html" class="module-card" id="adminModuleCard"
                 style="display:none; border-color: rgba(99,102,241,0.3); background: linear-gradient(135deg, rgba(99,102,241,0.08), rgba(192,132,252,0.04));">
@@ -644,6 +669,18 @@
                             Object.keys(window.currentUserPermissions).some(k => k.startsWith('gerencial_') && window.currentUserPermissions[k]?.view)
                         ));
                     gerencialCard.style.display = showGerencial ? 'flex' : 'none';
+                }
+
+                // Condutor: visível para admin, perfil condutor ou quem tem permissão condutor_*
+                const condutorCard = document.getElementById('module-card-condutor');
+                if (condutorCard) {
+                    const showCondutor = window.currentUserRole === 'admin' ||
+                        window.currentUserRole === 'condutor' ||
+                        (window.currentUserPermissions && (
+                            window.currentUserPermissions['condutor_painel']?.view ||
+                            Object.keys(window.currentUserPermissions).some(k => k.startsWith('condutor_') && window.currentUserPermissions[k]?.view)
+                        ));
+                    condutorCard.style.display = showCondutor ? 'flex' : 'none';
                 }
 
                 // Operação: visível apenas para admin ou quem tem permissão própria de operacao
