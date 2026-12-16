@@ -2815,11 +2815,11 @@
                 <i data-lucide="wrench" style="width: 18px;"></i>
                 Registros de Manutenção
             </div>
-            <div class="tab-item" onclick="switchMainTab('os')" data-perm="manutencao_os:view">
+            <div class="tab-item" onclick="switchMainTab('os')" data-perm="manutencao_emissao_os:view">
                 <i data-lucide="file-check-2" style="width: 18px;"></i>
                 Emissão de O.S.
             </div>
-            <div class="tab-item" onclick="switchMainTab('planos')" data-perm="manutencao_os:view">
+            <div class="tab-item" onclick="switchMainTab('planos')" data-perm="manutencao_planos:view">
                 <i data-lucide="clipboard-list" style="width: 18px;"></i>
                 Planos
             </div>
@@ -3011,11 +3011,11 @@
                     <span id="maintOsSelPlacaBadge" class="maint-os-sel-placa" style="display: none;">---</span>
                 </div>
                 <div class="maint-os-sel-actions" style="flex-wrap: wrap;">
-                    <div id="maintAttachOsWrapper" style="display: none; align-items: center; gap: 0.45rem; flex-wrap: wrap; padding: 0.25rem 0.4rem; background: rgba(37, 99, 235, 0.08); border: 1px solid rgba(37, 99, 235, 0.25); border-radius: 12px;">
+                    <div id="maintAttachOsWrapper" data-perm="manutencao_emissao_os:edit" style="display: none; align-items: center; gap: 0.45rem; flex-wrap: wrap; padding: 0.25rem 0.4rem; background: rgba(37, 99, 235, 0.08); border: 1px solid rgba(37, 99, 235, 0.25); border-radius: 12px;">
                         <select id="maintExistingOsSelect" title="Escolha a O.S. em aberto desta placa"
                             style="height: 36px; padding: 0 0.7rem; border-radius: 9px; border: 1px solid rgba(37, 99, 235, 0.3); background: #ffffff; color: #1e293b; font-size: 0.76rem; font-weight: 700; max-width: 280px;">
                         </select>
-                        <button type="button" class="btn-secondary" onclick="attachMaintSelectionToExistingOS()"
+                        <button type="button" class="btn-secondary" data-perm="manutencao_emissao_os:edit" onclick="attachMaintSelectionToExistingOS()"
                             style="padding: 0.45rem 0.9rem; font-size: 0.78rem; border-radius: 9px; background: #2563eb; border-color: #2563eb; color: #ffffff; font-weight: 800; display: inline-flex; align-items: center; gap: 0.38rem;">
                             <i data-lucide="plus-circle" style="width: 15px; height: 15px;"></i> Incluir em O.S. Aberta
                         </button>
@@ -3023,7 +3023,7 @@
                     <button type="button" class="btn-secondary" onclick="clearMaintOsSelection()" style="padding: 0.48rem 0.9rem; font-size: 0.78rem; border-radius: 10px;">
                         Limpar Seleção
                     </button>
-                    <button type="button" class="btn-primary" onclick="generateOsFromMaintSelection()" style="padding: 0.48rem 1rem; font-size: 0.78rem; border-radius: 10px; display: inline-flex; align-items: center; gap: 0.4rem;">
+                    <button type="button" class="btn-primary" data-perm="manutencao_emissao_os:add" onclick="generateOsFromMaintSelection()" style="padding: 0.48rem 1rem; font-size: 0.78rem; border-radius: 10px; display: inline-flex; align-items: center; gap: 0.4rem;">
                         <i data-lucide="file-plus-2" style="width: 15px; height: 15px;"></i> Gerar O.S.
                     </button>
                 </div>
@@ -3105,7 +3105,7 @@
                         <input type="text" id="planosSearchInput" placeholder="Buscar plano ou serviço..." oninput="filterPlanosView(this.value)"
                             style="width: 100%; padding: 0.65rem 1rem 0.65rem 2.7rem; background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 10px; color: var(--text-main); font-size: 0.85rem;">
                     </div>
-                    <button type="button" class="btn-plus" onclick="openPlanoModal()" data-perm="manutencao_os:add">
+                    <button type="button" class="btn-plus" onclick="openPlanoModal()" data-perm="manutencao_planos:add">
                         <i data-lucide="plus" style="width: 16px;"></i> Novo Plano
                     </button>
                 </div>
@@ -3162,7 +3162,7 @@
                         <input type="text" id="osSearchInput" placeholder="Buscar por Nº OS, placa, oficina, plano..." oninput="filterOSView(this.value)"
                             style="width: 100%; padding: 0.65rem 1rem 0.65rem 2.7rem; background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 10px; color: var(--text-main); font-size: 0.85rem;">
                     </div>
-                    <button type="button" class="btn-plus" onclick="openOSModal()" data-perm="manutencao_os:add">
+                    <button type="button" class="btn-plus" onclick="openOSModal()" data-perm="manutencao_emissao_os:add">
                         <i data-lucide="file-plus-2" style="width: 16px;"></i> Nova O.S.
                     </button>
                 </div>
@@ -3997,8 +3997,8 @@
         </button>
     </nav>
 
-    <script src="manutencao.js?v=20261214_fix_duplicidade_manual"></script>
-    <script src="manutencao_planos_os.js?v=20261214_os_faturada_e_detalhes"></script>
+    <script src="manutencao.js?v=20261216_acesso_os_planos"></script>
+    <script src="manutencao_planos_os.js?v=20261216_acesso_os_planos"></script>
     <script src="orb_menu.js"></script>
     <script>
         if (typeof lucide !== 'undefined') lucide.createIcons();

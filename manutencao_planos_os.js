@@ -63,6 +63,12 @@
             .replace(/'/g, '&#39;');
     }
 
+    function hasPerm(mod, action) {
+        if (String(window.currentUserRole || '').toLowerCase() === 'admin') return true;
+        if (typeof window.canDo === 'function') return !!window.canDo(mod, action);
+        return false;
+    }
+
     function norm(str) {
         return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
     }
@@ -303,7 +309,7 @@
                     <i data-lucide="clipboard-list" style="width: 36px; height: 36px; opacity: 0.45; margin-bottom: 0.6rem;"></i>
                     <div style="font-weight: 700; font-size: 1rem; margin-bottom: 0.3rem;">${q ? 'Nenhum plano encontrado para essa busca' : 'Nenhum plano cadastrado ainda'}</div>
                     <div style="font-size: 0.82rem; margin-bottom: 1rem;">Crie planos reutilizáveis como "Plano Verde" vinculando seus serviços e ações (Troca, Verificação, Revisão...).</div>
-                    ${!q ? `<button type="button" class="btn-plus" onclick="openPlanoModal()" style="margin: 0 auto;"><i data-lucide="plus" style="width:15px;"></i> Criar Primeiro Plano</button>` : ''}
+                    ${!q && hasPerm('manutencao_planos', 'add') ? `<button type="button" class="btn-plus" data-perm="manutencao_planos:add" onclick="openPlanoModal()" style="margin: 0 auto;"><i data-lucide="plus" style="width:15px;"></i> Criar Primeiro Plano</button>` : ''}
                 </div>
             `;
             if (window.lucide) lucide.createIcons();
@@ -350,19 +356,27 @@
                         </div>
 
                         <div class="plano-card-footer">
-                            <button type="button" class="btn-plano-os" onclick="openOSModalFromPlano('${plano.id}')" title="Gerar Ordem de Serviço com este plano">
-                                <i data-lucide="file-plus-2" style="width: 14px; height: 14px;"></i> Gerar O.S.
-                            </button>
+                            ${hasPerm('manutencao_emissao_os', 'add') ? `
+                                <button type="button" class="btn-plano-os" data-perm="manutencao_emissao_os:add" onclick="openOSModalFromPlano('${plano.id}')" title="Gerar Ordem de Serviço com este plano">
+                                    <i data-lucide="file-plus-2" style="width: 14px; height: 14px;"></i> Gerar O.S.
+                                </button>
+                            ` : '<span></span>'}
                             <div style="display: flex; gap: 0.35rem;">
-                                <button type="button" class="btn-action edit" onclick="openPlanoModal('${plano.id}')" title="Editar Plano">
-                                    <i data-lucide="edit-2" style="width: 14px;"></i>
-                                </button>
-                                <button type="button" class="btn-action" onclick="duplicatePlano('${plano.id}')" title="Duplicar Plano">
-                                    <i data-lucide="copy" style="width: 14px;"></i>
-                                </button>
-                                <button type="button" class="btn-action delete" onclick="deletePlano('${plano.id}')" title="Excluir Plano">
-                                    <i data-lucide="trash-2" style="width: 14px;"></i>
-                                </button>
+                                ${hasPerm('manutencao_planos', 'edit') ? `
+                                    <button type="button" class="btn-action edit" data-perm="manutencao_planos:edit" onclick="openPlanoModal('${plano.id}')" title="Editar Plano">
+                                        <i data-lucide="edit-2" style="width: 14px;"></i>
+                                    </button>
+                                ` : ''}
+                                ${hasPerm('manutencao_planos', 'add') ? `
+                                    <button type="button" class="btn-action" data-perm="manutencao_planos:add" onclick="duplicatePlano('${plano.id}')" title="Duplicar Plano">
+                                        <i data-lucide="copy" style="width: 14px;"></i>
+                                    </button>
+                                ` : ''}
+                                ${hasPerm('manutencao_planos', 'delete') ? `
+                                    <button type="button" class="btn-action delete" data-perm="manutencao_planos:delete" onclick="deletePlano('${plano.id}')" title="Excluir Plano">
+                                        <i data-lucide="trash-2" style="width: 14px;"></i>
+                                    </button>
+                                ` : ''}
                             </div>
                         </div>
                     </div>
@@ -395,6 +409,10 @@
     };
 
     window.openPlanoModal = function (planoId = null) {
+        const requiredAction = planoId ? 'edit' : 'add';
+        if (!hasPerm('manutencao_planos', requiredAction)) {
+            return notify(`Você não tem permissão para ${planoId ? 'editar' : 'criar'} planos de manutenção.`, 'error');
+        }
         const modal = document.getElementById('modalPlano');
         if (!modal) return;
 
@@ -722,6 +740,10 @@
 
     window.savePlano = async function (e) {
         if (e) e.preventDefault();
+        const requiredAction = posState.editingPlanoId ? 'edit' : 'add';
+        if (!hasPerm('manutencao_planos', requiredAction)) {
+            return notify(`Você não tem permissão para ${posState.editingPlanoId ? 'editar' : 'criar'} planos de manutenção.`, 'error');
+        }
         const sb = getSb();
         if (!sb) return;
         if (posState.schemaMissing) {
@@ -808,6 +830,9 @@
     };
 
     window.duplicatePlano = async function (planoId) {
+        if (!hasPerm('manutencao_planos', 'add')) {
+            return notify('Você não tem permissão para duplicar/criar planos de manutenção.', 'error');
+        }
         const plano = posState.planos.find(p => p.id === planoId);
         if (!plano) return;
         const sb = getSb();
@@ -846,6 +871,9 @@
     };
 
     window.deletePlano = async function (planoId) {
+        if (!hasPerm('manutencao_planos', 'delete')) {
+            return notify('Você não tem permissão para excluir planos de manutenção.', 'error');
+        }
         const plano = posState.planos.find(p => p.id === planoId);
         if (!plano) return;
         if (!confirm(`Excluir o plano "${plano.nome}"?\n\nAs O.S. já emitidas que usaram este plano permanecerão preservadas.`)) return;
@@ -990,23 +1018,25 @@
                     </td>
                     <td style="text-align: center; white-space: nowrap;" onclick="event.stopPropagation()">
                         <div style="display: inline-flex; gap: 0.3rem; align-items: center;">
-                            <button type="button" class="btn-action" onclick="openOSDetailModal('${os.id}')" title="Ver Detalhes da O.S." style="color: #1a7a50; border-color: rgba(26,122,80,0.3);">
+                            <button type="button" class="btn-action" data-perm="manutencao_emissao_os:view" onclick="openOSDetailModal('${os.id}')" title="Ver Detalhes da O.S." style="color: #1a7a50; border-color: rgba(26,122,80,0.3);">
                                 <i data-lucide="eye" style="width: 14px;"></i>
                             </button>
-                            <button type="button" class="btn-action" onclick="printMaintOS('${os.id}')" title="Imprimir / PDF da O.S." style="color: #0284c7; border-color: rgba(2,132,199,0.3);">
+                            <button type="button" class="btn-action" data-perm="manutencao_emissao_os:view" onclick="printMaintOS('${os.id}')" title="Imprimir / PDF da O.S." style="color: #0284c7; border-color: rgba(2,132,199,0.3);">
                                 <i data-lucide="printer" style="width: 14px;"></i>
                             </button>
-                            ${!isFaturada ? `
-                                <button type="button" class="btn-action edit" onclick="openOSModal('${os.id}')" title="Editar O.S.">
+                            ${!isFaturada && hasPerm('manutencao_emissao_os', 'edit') ? `
+                                <button type="button" class="btn-action edit" data-perm="manutencao_emissao_os:edit" onclick="openOSModal('${os.id}')" title="Editar O.S.">
                                     <i data-lucide="edit-2" style="width: 14px;"></i>
                                 </button>
-                                <button type="button" class="btn-action" onclick="toggleOSExecutionStatus('${os.id}')" title="${os.status === 'EM_EXECUCAO' ? 'Voltar para Aberta' : 'Marcar Em Execução'}" style="color: #d97706;">
+                                <button type="button" class="btn-action" data-perm="manutencao_emissao_os:edit" onclick="toggleOSExecutionStatus('${os.id}')" title="${os.status === 'EM_EXECUCAO' ? 'Voltar para Aberta' : 'Marcar Em Execução'}" style="color: #d97706;">
                                     <i data-lucide="${os.status === 'EM_EXECUCAO' ? 'rotate-ccw' : 'play'}" style="width: 14px;"></i>
                                 </button>
                             ` : ''}
-                            <button type="button" class="btn-action delete" onclick="deleteOS('${os.id}')" title="Excluir O.S.">
-                                <i data-lucide="trash-2" style="width: 14px;"></i>
-                            </button>
+                            ${hasPerm('manutencao_emissao_os', 'delete') ? `
+                                <button type="button" class="btn-action delete" data-perm="manutencao_emissao_os:delete" onclick="deleteOS('${os.id}')" title="Excluir O.S.">
+                                    <i data-lucide="trash-2" style="width: 14px;"></i>
+                                </button>
+                            ` : ''}
                         </div>
                     </td>
                 </tr>
@@ -1031,6 +1061,9 @@
     }
 
     window.openOSModalFromPlano = function (planoId) {
+        if (!hasPerm('manutencao_emissao_os', 'add')) {
+            return notify('Você não tem permissão para emitir Ordens de Serviço.', 'error');
+        }
         if (typeof window.switchMainTab === 'function') {
             window.switchMainTab('os');
         }
@@ -1038,6 +1071,9 @@
     };
 
     window.openOSModalFromMaintItems = function (veiculoId, prefillItems = [], origemMaintIds = []) {
+        if (!hasPerm('manutencao_emissao_os', 'add')) {
+            return notify('Você não tem permissão para emitir Ordens de Serviço.', 'error');
+        }
         openOSModal(null, null);
         const ms = getMState();
         const veh = (ms.vehicles || []).find(v => String(v.id) === String(veiculoId));
@@ -1081,6 +1117,9 @@
     };
 
     window.openOSModalWithAppendedMaintItems = function (osId, prefillItems = [], origemMaintIds = []) {
+        if (!hasPerm('manutencao_emissao_os', 'edit')) {
+            return notify('Você não tem permissão para editar ou incluir itens em O.S.', 'error');
+        }
         const os = (posState.ordensServico || []).find(o => String(o.id) === String(osId));
         if (!os) {
             return alert('Ordem de Serviço selecionada não foi encontrada.');
@@ -1140,6 +1179,10 @@
     };
 
     window.openOSModal = function (osId = null, preSelectPlanoId = null) {
+        const requiredAction = osId ? 'edit' : 'add';
+        if (!hasPerm('manutencao_emissao_os', requiredAction)) {
+            return notify(`Você não tem permissão para ${osId ? 'editar' : 'emitir'} Ordens de Serviço.`, 'error');
+        }
         const modal = document.getElementById('modalOS');
         if (!modal) return;
         const ms = getMState();
@@ -1496,6 +1539,10 @@
 
     window.saveOS = async function (e, shouldPrintAfter = false) {
         if (e) e.preventDefault();
+        const requiredAction = posState.editingOsId ? 'edit' : 'add';
+        if (!hasPerm('manutencao_emissao_os', requiredAction)) {
+            return notify(`Você não tem permissão para ${posState.editingOsId ? 'editar' : 'emitir'} Ordens de Serviço.`, 'error');
+        }
         const sb = getSb();
         if (!sb) return;
         if (posState.schemaMissing) {
@@ -1678,6 +1725,9 @@
     };
 
     window.toggleOSExecutionStatus = async function (osId) {
+        if (!hasPerm('manutencao_emissao_os', 'edit')) {
+            return notify('Você não tem permissão para alterar o status da O.S.', 'error');
+        }
         const os = posState.ordensServico.find(o => o.id === osId);
         if (!os || os.status === 'FATURADA') return;
         const nextStatus = os.status === 'EM_EXECUCAO' ? 'ABERTA' : 'EM_EXECUCAO';
@@ -1697,6 +1747,9 @@
     };
 
     window.deleteOS = async function (osId) {
+        if (!hasPerm('manutencao_emissao_os', 'delete')) {
+            return notify('Você não tem permissão para excluir Ordens de Serviço.', 'error');
+        }
         const os = posState.ordensServico.find(o => o.id === osId);
         if (!os) return;
         if (!confirm(`Excluir a Ordem de Serviço ${os.numero_os || ''}?\n\nEsta ação não pode ser desfeita.`)) return;
@@ -1723,6 +1776,9 @@
     //  IMPRESSÃO / CHECKLIST A4 DA ORDEM DE SERVIÇO
     // --------------------------------------------------------------------------
     window.printMaintOS = function (osId) {
+        if (!hasPerm('manutencao_emissao_os', 'view')) {
+            return notify('Você não tem permissão para visualizar ou imprimir O.S.', 'error');
+        }
         const os = posState.ordensServico.find(o => o.id === osId);
         if (!os) return;
         const ms = getMState();
@@ -1994,6 +2050,9 @@
     };
 
     window.openDriverCardModal = function () {
+        if (!hasPerm('manutencao_emissao_os', 'view')) {
+            return notify('Você não tem permissão para gerar o Card do Condutor.', 'error');
+        }
         const selectedIds = posState.selectedOsIdsForCard || [];
         if (selectedIds.length === 0) {
             return alert('Selecione ao menos uma Ordem de Serviço (Aberta ou Em Execução) para gerar o Card do Condutor.');
@@ -2564,6 +2623,9 @@
     };
 
     window.openOSDetailModal = function (osId) {
+        if (!hasPerm('manutencao_emissao_os', 'view')) {
+            return notify('Você não tem permissão para visualizar detalhes da O.S.', 'error');
+        }
         const os = (posState.ordensServico || []).find(o => String(o.id) === String(osId));
         if (!os) return;
 
@@ -2696,14 +2758,14 @@
             ` : ''}
         `;
 
-        const canEdit = os.status !== 'FATURADA' && os.status !== 'CANCELADA';
+        const canEdit = os.status !== 'FATURADA' && os.status !== 'CANCELADA' && hasPerm('manutencao_emissao_os', 'edit');
         footerEl.innerHTML = `
             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                <button type="button" class="btn btn-secondary" onclick="printMaintOS('${os.id}')" style="display: inline-flex; align-items: center; gap: 5px;">
+                <button type="button" class="btn btn-secondary" data-perm="manutencao_emissao_os:view" onclick="printMaintOS('${os.id}')" style="display: inline-flex; align-items: center; gap: 5px;">
                     <i data-lucide="printer" style="width: 14px;"></i> Imprimir / PDF
                 </button>
                 ${canEdit ? `
-                    <button type="button" class="btn btn-secondary" onclick="closeOSDetailModal(); openOSModal('${os.id}');" style="display: inline-flex; align-items: center; gap: 5px; color: #1a7a50;">
+                    <button type="button" class="btn btn-secondary" data-perm="manutencao_emissao_os:edit" onclick="closeOSDetailModal(); openOSModal('${os.id}');" style="display: inline-flex; align-items: center; gap: 5px; color: #1a7a50;">
                         <i data-lucide="edit-2" style="width: 14px;"></i> Editar O.S.
                     </button>
                 ` : ''}
@@ -2751,5 +2813,11 @@
             e.preventDefault();
             closePlanoModal();
         }
+    });
+
+    // Re-renderiza Planos e O.S. quando as permissões do auth.js terminarem de carregar
+    window.addEventListener('auth:ready', () => {
+        if (typeof window.renderPlanosView === 'function') window.renderPlanosView();
+        if (typeof window.renderOSView === 'function') window.renderOSView();
     });
 })();

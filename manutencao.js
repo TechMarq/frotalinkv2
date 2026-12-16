@@ -50,6 +50,28 @@ const showToast = (msg, type = 'success') => {
 };
 window.maintShowToast = showToast;
 
+function hasMaintPerm(mod, action) {
+    if (String(window.currentUserRole || '').toLowerCase() === 'admin') return true;
+    if (typeof window.canDo === 'function') return !!window.canDo(mod, action);
+    return false;
+}
+
+function canSelectMaintItemsForOS() {
+    return hasMaintPerm('manutencao_emissao_os', 'add') || hasMaintPerm('manutencao_emissao_os', 'edit');
+}
+
+window.openLinkedOSFromMaint = function(osId) {
+    if (!hasMaintPerm('manutencao_emissao_os', 'view')) {
+        showToast('Você não tem permissão para visualizar Ordens de Serviço.', 'error');
+        return;
+    }
+    if (typeof window.openOSDetailModal === 'function') {
+        window.openOSDetailModal(osId);
+    } else if (typeof window.openOSModal === 'function' && hasMaintPerm('manutencao_emissao_os', 'edit')) {
+        window.openOSModal(osId);
+    }
+};
+
 // --- Initialization ---
 document.addEventListener('DOMContentLoaded', async () => {
     if (typeof window.showLoader === 'function') window.showLoader();
@@ -794,7 +816,7 @@ function getScheduledInfoHtml(m, preloadedOpenOs, variant = 'desktop') {
 
     return `
         <div class="maint-sched-info${extraClass}"
-             onclick="event.stopPropagation(); openOSModal('${escapeMaintHtml(sched.osId)}')"
+             onclick="event.stopPropagation(); openLinkedOSFromMaint('${escapeMaintHtml(sched.osId)}')"
              title="${escapeMaintHtml(tooltip)}">
             ${sched.dateFormatted ? `<span class="maint-sched-date"><i data-lucide="calendar" style="width: 10px; height: 10px; flex-shrink: 0;"></i>${escapeMaintHtml(sched.dateFormatted)}</span>` : ''}
             ${sched.oficinaNome ? `<span class="maint-sched-oficina"><i data-lucide="building-2" style="width: 10px; height: 10px; flex-shrink: 0;"></i><span>${escapeMaintHtml(sched.oficinaNome)}</span></span>` : ''}
@@ -1329,7 +1351,7 @@ function renderMaintTable() {
             ? `style="background: ${typeColor.bg}; border-left: 3px solid ${typeColor.border}; border-bottom: 1px solid rgba(255,255,255,0.02);"` 
             : `style="border-bottom: 1px solid rgba(255,255,255,0.02);"`;
 
-        const canSelectForOS = !openOsLink && !isConcluido && m.status !== 'AGENDADO' && !!m.veiculo_id;
+        const canSelectForOS = !openOsLink && !isConcluido && m.status !== 'AGENDADO' && !!m.veiculo_id && canSelectMaintItemsForOS();
         const isSelectedForOS = canSelectForOS && (state.selectedMaintOsIds || []).includes(String(m.id));
         const openOsNum = openOsLink ? String(openOsLink.numero_os || 'O.S.').replace(/</g, '&lt;') : '';
         const openOsStatusTxt = openOsLink?.status === 'EM_EXECUCAO' ? 'Em Execução' : 'Aberta';
@@ -1338,7 +1360,7 @@ function renderMaintTable() {
             <tr ${rowStyle}>
                 <td style="text-align: center; vertical-align: middle;" onclick="event.stopPropagation()">
                     ${openOsLink ? `
-                        <span class="maint-os-linked-badge" onclick="event.stopPropagation(); openOSModal('${openOsLink.id}')"
+                        <span class="maint-os-linked-badge" onclick="event.stopPropagation(); openLinkedOSFromMaint('${openOsLink.id}')"
                               title="Já possui ${openOsNum} (${openOsStatusTxt}) vinculada. Não é possível gerar outra O.S. enquanto estiver aberta. Clique para visualizar.">
                             ${openOsNum}
                         </span>
@@ -1346,7 +1368,7 @@ function renderMaintTable() {
                         <input type="checkbox" class="maint-os-chk" data-maint-id="${m.id}" ${isSelectedForOS ? 'checked' : ''}
                                onchange="toggleSelectMaintForOS('${m.id}', this.checked, this)"
                                title="Selecionar para Gerar Ordem de Serviço">
-                    ` : `<span style="color: #cbd5e1; font-size: 0.72rem;" title="Disponível apenas para registros Atrasados ou Pendentes sem O.S. aberta">—</span>`)}
+                    ` : `<span style="color: #cbd5e1; font-size: 0.72rem;" title="Indisponível para geração de O.S.">—</span>`)}
                 </td>
                 <td data-label="Veículo" style="font-weight: 800;">
                     <div style="display: flex; align-items: center; gap: 0.5rem;">
@@ -1709,18 +1731,26 @@ window.clearMaintOsSelection = function() {
 };
 
 window.updateMaintOsSelectionBar = function() {
+    const allowedToSelect = canSelectMaintItemsForOS();
+    const selectAllEl = document.getElementById('maintSelectAllChk');
+    if (selectAllEl) {
+        selectAllEl.style.display = allowedToSelect ? '' : 'none';
+    }
+
     const validIds = [];
     let resolvedVehId = null;
-    (state.selectedMaintOsIds || []).forEach(id => {
-        const m = state.manutencoes.find(item => String(item.id) === String(id));
-        const hasOpenOs = m && typeof window.getOpenOSForMaintId === 'function' ? !!window.getOpenOSForMaintId(m.id) : false;
-        if (m && !hasOpenOs && m.status !== 'CONCLUIDO' && m.status !== 'AGENDADO' && m.veiculo_id) {
-            if (!resolvedVehId) resolvedVehId = String(m.veiculo_id);
-            if (String(m.veiculo_id) === resolvedVehId) {
-                validIds.push(String(m.id));
+    if (allowedToSelect) {
+        (state.selectedMaintOsIds || []).forEach(id => {
+            const m = state.manutencoes.find(item => String(item.id) === String(id));
+            const hasOpenOs = m && typeof window.getOpenOSForMaintId === 'function' ? !!window.getOpenOSForMaintId(m.id) : false;
+            if (m && !hasOpenOs && m.status !== 'CONCLUIDO' && m.status !== 'AGENDADO' && m.veiculo_id) {
+                if (!resolvedVehId) resolvedVehId = String(m.veiculo_id);
+                if (String(m.veiculo_id) === resolvedVehId) {
+                    validIds.push(String(m.id));
+                }
             }
-        }
-    });
+        });
+    }
     state.selectedMaintOsIds = validIds;
     state.selectedMaintOsVehicleId = validIds.length > 0 ? resolvedVehId : null;
 
@@ -1744,7 +1774,6 @@ window.updateMaintOsSelectionBar = function() {
         }
     }
 
-    const selectAllEl = document.getElementById('maintSelectAllChk');
     if (selectAllEl) {
         const checkboxes = Array.from(document.querySelectorAll('#maintTableBody .maint-os-chk[data-maint-id]'));
         const eligibleForCheck = checkboxes.filter(cb => {
@@ -1763,7 +1792,7 @@ window.updateMaintOsSelectionBar = function() {
     const attachWrapEl = document.getElementById('maintAttachOsWrapper');
     const existingOsSelect = document.getElementById('maintExistingOsSelect');
     if (attachWrapEl && existingOsSelect) {
-        if (validIds.length > 0 && state.selectedMaintOsVehicleId && typeof window.getOpenOSListForVehicle === 'function') {
+        if (hasMaintPerm('manutencao_emissao_os', 'edit') && validIds.length > 0 && state.selectedMaintOsVehicleId && typeof window.getOpenOSListForVehicle === 'function') {
             const openOsList = window.getOpenOSListForVehicle(state.selectedMaintOsVehicleId);
             if (openOsList.length > 0) {
                 const prevSelectedOs = existingOsSelect.value;
@@ -1877,6 +1906,10 @@ function extractMaintSelectionForOS() {
 }
 
 window.generateOsFromMaintSelection = function() {
+    if (!hasMaintPerm('manutencao_emissao_os', 'add')) {
+        showToast('Você não tem permissão para emitir Ordens de Serviço.', 'error');
+        return;
+    }
     const data = extractMaintSelectionForOS();
     if (!data) return;
 
@@ -1888,6 +1921,10 @@ window.generateOsFromMaintSelection = function() {
 };
 
 window.attachMaintSelectionToExistingOS = function() {
+    if (!hasMaintPerm('manutencao_emissao_os', 'edit')) {
+        showToast('Você não tem permissão para editar ou incluir itens em O.S.', 'error');
+        return;
+    }
     const data = extractMaintSelectionForOS();
     if (!data) return;
 
@@ -1973,7 +2010,7 @@ window.openMaintDetail = function(id) {
                             <i data-lucide="calendar-clock" style="width: 16px; height: 16px;"></i> Agendamento (${escapeMaintHtml(detailSched.numeroOs)})
                         </strong>
                         <button type="button"
-                                onclick="openOSModal('${escapeMaintHtml(detailSched.osId)}')"
+                                onclick="openLinkedOSFromMaint('${escapeMaintHtml(detailSched.osId)}')"
                                 style="background: rgba(124, 58, 237, 0.14); border: 1px solid rgba(124, 58, 237, 0.32); color: #6d28d9; border-radius: 6px; padding: 3px 8px; font-size: 0.72rem; font-weight: 800; cursor: pointer;">
                             Abrir ${escapeMaintHtml(detailSched.numeroOs)}
                         </button>
@@ -3160,7 +3197,20 @@ window.confirmarAjusteKm = async (e) => {
     }
 };
 
+const MAINT_TAB_PERM_MAP = {
+    maint: 'manutencao_os',
+    os: 'manutencao_emissao_os',
+    planos: 'manutencao_planos',
+    setup: 'manutencao_cadastros'
+};
+
 window.switchMainTab = (tab) => {
+    const requiredMod = MAINT_TAB_PERM_MAP[tab];
+    if (requiredMod && window.currentUserRole && !hasMaintPerm(requiredMod, 'view')) {
+        showToast('Você não tem permissão para acessar esta aba.', 'error');
+        return;
+    }
+
     // Remove active da aba e esconde todas as seções principais
     document.querySelectorAll('.tab-item').forEach(btn => btn.classList.remove('active'));
     
@@ -3194,6 +3244,18 @@ window.switchMainTab = (tab) => {
         switchSetupTab('acoes');
     }
 };
+
+window.addEventListener('auth:ready', () => {
+    if (!hasMaintPerm('manutencao_os', 'view')) {
+        const firstAllowed = ['os', 'planos', 'setup'].find(t => hasMaintPerm(MAINT_TAB_PERM_MAP[t], 'view'));
+        if (firstAllowed) {
+            window.switchMainTab(firstAllowed);
+        }
+    }
+    if (typeof window.renderMaintTable === 'function') {
+        window.renderMaintTable();
+    }
+});
 
 window.switchSetupTab = (tab) => {
     state.currentSetupTab = tab;
