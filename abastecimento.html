@@ -2009,6 +2009,41 @@
         .btn-bulk-delete:hover {
             background: #dc2626;
         }
+        .btn-bulk-clear-alerts {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            height: 34px;
+            padding: 0 0.95rem;
+            border-radius: 8px;
+            border: none;
+            background: #f59e0b;
+            color: #ffffff;
+            font-size: 0.76rem;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(245, 158, 11, 0.28);
+            transition: all 0.15s ease;
+        }
+        .btn-bulk-clear-alerts:hover {
+            background: #d97706;
+        }
+        .bulk-modal-summary--warn {
+            background: rgba(245, 158, 11, 0.08);
+            border-color: rgba(245, 158, 11, 0.28);
+        }
+        .bulk-alert-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            padding: 2px 7px;
+            border-radius: 999px;
+            font-size: 0.68rem;
+            font-weight: 700;
+            background: rgba(245, 158, 11, 0.14);
+            color: #b45309;
+            border: 1px solid rgba(245, 158, 11, 0.3);
+        }
         tr.row-selected td {
             background: rgba(99, 102, 241, 0.08) !important;
         }
@@ -2897,6 +2932,10 @@
                         <button type="button" class="btn-bulk-clear" onclick="clearBulkSelection()">
                             Limpar seleção
                         </button>
+                        <button type="button" id="btnBulkClearAlerts" class="btn-bulk-clear-alerts" onclick="openBulkClearAlertsModal()" data-perm="abastecimento_lancamentos:edit" style="display: none;">
+                            <i data-lucide="bell-off" style="width: 14px; height: 14px;"></i>
+                            Limpar Alertas (<span id="selectedAlertsBtnCount">0</span>)
+                        </button>
                         <button type="button" id="btnBulkDelete" class="btn-bulk-delete" onclick="openBulkDeleteModal()" data-perm="abastecimento_lancamentos:delete">
                             <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
                             Excluir Selecionados (<span id="selectedBtnCount">0</span>)
@@ -3383,6 +3422,59 @@
             </div>
         </div>
 
+        <!-- Modal de Confirmação de Limpeza de Alertas em Lote -->
+        <div id="modalBulkClearAlerts" class="modal" onclick="if(event.target === this) closeModal('modalBulkClearAlerts')">
+            <div class="modal-content" style="max-width: 540px;">
+                <div class="modal-header">
+                    <h2 style="display: flex; align-items: center; gap: 0.5rem; color: #d97706;">
+                        <i data-lucide="bell-off" style="width: 20px; height: 20px;"></i>
+                        Limpar Alertas em Lote
+                    </h2>
+                    <button class="close-btn" type="button" onclick="closeModal('modalBulkClearAlerts')"><i data-lucide="x"></i></button>
+                </div>
+                <form id="bulkClearAlertsForm" onsubmit="submitBulkClearAlertsModal(event)">
+                    <div class="bulk-modal-summary bulk-modal-summary--warn">
+                        <div>
+                            <span style="font-size: 0.72rem; text-transform: uppercase; font-weight: 700; opacity: 0.8;">Registros Selecionados</span>
+                            <div id="bulkClearAlertsRecordCount" style="font-size: 1.15rem; font-weight: 800;">0 registro(s)</div>
+                        </div>
+                        <div style="text-align: right;">
+                            <span style="font-size: 0.72rem; text-transform: uppercase; font-weight: 700; opacity: 0.8;">Alertas a Limpar</span>
+                            <div id="bulkClearAlertsTotalCount" style="font-size: 1.15rem; font-weight: 800; color: #d97706;">0 alerta(s)</div>
+                        </div>
+                    </div>
+
+                    <div id="bulkClearAlertsScopeWrap" style="display: none; margin-bottom: 0.85rem; padding: 0.65rem 0.85rem; border-radius: 10px; background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.22);">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; font-weight: 700; cursor: pointer;">
+                            <input type="checkbox" id="bulkClearAlertsOnlyFiltered" checked onchange="refreshBulkClearAlertsPreview()">
+                            <span id="bulkClearAlertsScopeLabel">Limpar apenas o tipo de alerta filtrado atualmente</span>
+                        </label>
+                    </div>
+
+                    <div id="bulkClearAlertsPreviewList" class="bulk-modal-preview"></div>
+
+                    <div class="form-group" style="margin-top: 1rem;">
+                        <label for="bulkClearAlertsReason">Motivo / Observação (Histórico do Registro)</label>
+                        <div class="bulk-reason-chips">
+                            <button type="button" class="bulk-reason-chip" onclick="setBulkClearAlertsReason('Verificado e validado')">Verificado e validado</button>
+                            <button type="button" class="bulk-reason-chip" onclick="setBulkClearAlertsReason('Abastecimento fracionado')">Abastecimento fracionado</button>
+                            <button type="button" class="bulk-reason-chip" onclick="setBulkClearAlertsReason('Hodômetro conferido')">Hodômetro conferido</button>
+                            <button type="button" class="bulk-reason-chip" onclick="setBulkClearAlertsReason('Combustível autorizado')">Combustível autorizado</button>
+                        </div>
+                        <input type="text" id="bulkClearAlertsReason" class="input-modern" placeholder="Opcional: informe o motivo para ficar registrado no histórico..." autocomplete="off">
+                    </div>
+
+                    <div class="bulk-modal-footer">
+                        <button type="button" class="btn-bulk-cancel" onclick="closeModal('modalBulkClearAlerts')">Cancelar</button>
+                        <button type="submit" id="btnConfirmBulkClearAlerts" class="btn-bulk-confirm" style="background: #f59e0b;">
+                            <i data-lucide="bell-off" style="width: 15px; height: 15px;"></i>
+                            Confirmar Limpeza
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
         <div id="toast" class="toast">
             <i data-lucide="info"></i>
             <span id="toastMsg">Mensagem</span>
@@ -3404,7 +3496,7 @@
             </button>
         </nav>
 
-        <script src="abastecimento.js?v=20261211_filtro_url_placa"></script>
+        <script src="abastecimento.js?v=20261216_limpar_alertas_lote"></script>
         <script src="orb_menu.js?v=20260904_01"></script>
         <script>
             function switchTab(tabId) {

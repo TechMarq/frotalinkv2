@@ -17,6 +17,7 @@ let state = {
     highlightId: null,
     highlightField: null,
     dismissedAlerts: [],
+    currentActiveAlerts: [],
     currentSetupTab: 'posts',
     charts: {
         fuel: null,
@@ -1649,15 +1650,22 @@ function saveLocalData() {
     localStorage.setItem('frotalink_local_mock_data', JSON.stringify(state));
 }
 
-async function saveDismissedAlerts() {
+async function saveDismissedAlerts(specificKeys = null) {
     localStorage.setItem('frotalink_dismissedAlerts', JSON.stringify(state.dismissedAlerts || []));
 
-    // Persistir no Supabase se disponível
-    if (supabaseClient && state.dismissedAlerts && state.dismissedAlerts.length > 0) {
+    const keysToPersist = Array.isArray(specificKeys) && specificKeys.length > 0
+        ? Array.from(new Set(specificKeys))
+        : (state.dismissedAlerts || []);
+
+    // Persistir no Supabase se disponível em lotes seguros
+    if (supabaseClient && keysToPersist.length > 0) {
         try {
-            const toSave = state.dismissedAlerts.map(key => ({ alert_key: key }));
-            // Usamos upsert para evitar erros de duplicata
-            await supabaseClient.from('alertas_fuel_ignorados').upsert(toSave);
+            const CHUNK = 200;
+            for (let i = 0; i < keysToPersist.length; i += CHUNK) {
+                const slice = keysToPersist.slice(i, i + CHUNK).map(key => ({ alert_key: key }));
+                const { error } = await supabaseClient.from('alertas_fuel_ignorados').upsert(slice);
+                if (error) throw error;
+            }
         } catch (e) {
             console.warn("Falha ao persistir alertas ignorados no Supabase:", e);
         }
@@ -1788,7 +1796,7 @@ async function loadInitialData(options = {}) {
         console.log(`Total de abastecimentos carregados: ${allAbastecimentos.length}`);
         state.fuelingRecords = allAbastecimentos;
 
-        // Carregar logs de alteração e mapeamento de usuários para o histórico
+        // Carregar logs de alteração/limpeza de alertas e mapeamento de usuários para o histórico
         let logsAlteracao = [];
         let userMap = {};
         if (supabaseClient) {
@@ -1797,7 +1805,7 @@ async function loadInitialData(options = {}) {
                     .from('logs_atividade')
                     .select('*')
                     .eq('modulo', 'abastecimento')
-                    .eq('acao', 'ALTERAÇÃO');
+                    .in('acao', ['ALTERAÇÃO', 'LIMPEZA ALERTA']);
                 logsAlteracao = logsData || [];
 
                 const { data: usersData } = await supabaseClient
@@ -1813,7 +1821,12 @@ async function loadInitialData(options = {}) {
             }
         } else {
             const localLogs = JSON.parse(localStorage.getItem('frotalink_audit_logs') || '[]');
-            logsAlteracao = localLogs.filter(log => log.modulo === 'abastecimento' && log.acao === 'ALTERAÇÃO');
+            logsAlteracao = localLogs.filter(log =>
+                log.modulo === 'abastecimento' && (log.acao === 'ALTERAÇÃO' || log.acao === 'LIMPEZA ALERTA')
+            );
+        }
+        if (window.currentUser?.email && window.currentUserAccess?.nome_completo && !userMap[window.currentUser.email]) {
+            userMap[window.currentUser.email] = window.currentUserAccess.nome_completo;
         }
         state.alterationLogs = logsAlteracao;
         state.userMap = userMap;
@@ -2812,49 +2825,121 @@ window.handleDateChange = async () => {
     renderFuelTable();
 };
 
-function findAlterationLogForRecord(record, logs, userMap) {
-    if (!logs || logs.length === 0) return null;
+function cleanAlertTitleLabel(title) {
+    return String(title || '').replace(/[^\w\s\(\)\[\]\-\/\u00C0-\u00FF]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function collectAlertsForSelectedRecords(selectedIds, activeAlerts, activeAlertFilter = null, onlyFilteredType = false) {
+    const idSet = new Set((selectedIds || []).map(id => String(id)));
+    const alertsToDismiss = [];
+    const seenKeys = new Set();
+    const byRecordId = {};
+
+    (activeAlerts || []).forEach(a => {
+        if (!a || !idSet.has(String(a.id))) return;
+        if (onlyFilteredType && activeAlertFilter && a.title !== activeAlertFilter) return;
+
+        const key = `${a.id}_${a.title}`;
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
+
+        alertsToDismiss.push(a);
+        const recKey = String(a.id);
+        if (!byRecordId[recKey]) byRecordId[recKey] = [];
+        byRecordId[recKey].push(a);
+    });
+
+    return {
+        alertsToDismiss,
+        affectedRecordIds: Object.keys(byRecordId),
+        byRecordId
+    };
+}
+
+function buildClearAlertLogDescription(record, alertTitles, motivo = '', plateFallback = '') {
+    const recId = record?.id || '';
+    const placa = record?.veiculo_placa || plateFallback || record?.veiculo_id || 'Veículo';
+    const dStr = record?.data ? String(record.data).slice(0, 10).split('-').reverse().join('/') : 'S/D';
+    const hStr = record?.horario ? String(record.horario).slice(0, 5) : '';
+    const cleanTitles = Array.from(new Set((alertTitles || []).map(cleanAlertTitleLabel).filter(Boolean)));
+    const motivoClean = String(motivo || '').trim();
+
+    let desc = `Limpeza de alerta(s) no abastecimento (ID: ${recId}) — veículo ${placa}${dStr !== 'S/D' ? ` na data ${dStr}` : ''}${hStr ? ` às ${hStr}` : ''}. ALERTAS_LIMPOS: ${cleanTitles.join(', ')}`;
+    if (motivoClean) {
+        desc += ` | Motivo: ${motivoClean}`;
+    }
+    return desc;
+}
+
+function findAlterationLogsForRecord(record, logs) {
+    if (!record || !logs || logs.length === 0) return [];
 
     const formatarDataBR = (d) => {
         if (!d) return '';
-        const pts = d.split('-');
-        return pts.length === 3 ? `${pts[2]}/${pts[1]}/${pts[0]}` : d;
+        const pts = String(d).slice(0, 10).split('-');
+        return pts.length === 3 ? `${pts[2]}/${pts[1]}/${pts[0]}` : String(d);
     };
     const recordPlaca = record.veiculo_placa || '';
     const recordDataBR = formatarDataBR(record.data);
-    const recordHorario = record.horario ? record.horario.substring(0, 5) : '';
+    const recordHorario = record.horario ? String(record.horario).substring(0, 5) : '';
 
-    for (const log of logs) {
+    const matched = logs.filter(log => {
+        if (!log) return false;
         const desc = log.descricao || '';
-        if (desc.includes(`(ID: ${record.id})`)) {
-            return log;
+        if (desc.includes(`(ID: ${record.id})`)) return true;
+        if (log.acao === 'ALTERAÇÃO') {
+            const hasPlate = recordPlaca && desc.includes(`veículo ${recordPlaca}`);
+            const hasDate = recordDataBR && desc.includes(`na data ${recordDataBR}`);
+            const hasHorario = recordHorario && desc.includes(`às ${recordHorario}`);
+            if (hasPlate && hasDate && hasHorario) return true;
         }
-        const hasPlate = recordPlaca && desc.includes(`veículo ${recordPlaca}`);
-        const hasDate = recordDataBR && desc.includes(`na data ${recordDataBR}`);
-        const hasHorario = recordHorario && desc.includes(`às ${recordHorario}`);
+        return false;
+    });
 
-        if (hasPlate && hasDate && hasHorario) {
-            return log;
-        }
-    }
-    return null;
+    // Mais recentes primeiro
+    return matched.slice().sort((a, b) => {
+        const ta = a.data_hora ? new Date(a.data_hora).getTime() : 0;
+        const tb = b.data_hora ? new Date(b.data_hora).getTime() : 0;
+        return tb - ta;
+    });
 }
 
-function getAlterationText(log, userMap) {
+function findAlterationLogForRecord(record, logs, userMap) {
+    const all = findAlterationLogsForRecord(record, logs, userMap);
+    return all.length > 0 ? all[0] : null;
+}
+
+function resolveLogUserDisplay(log, userMap) {
+    let userDisplay = log?.usuario_email || 'Sistema';
+    if (userMap && userMap[userDisplay]) {
+        userDisplay = userMap[userDisplay];
+    } else if (userDisplay.includes('@')) {
+        userDisplay = userDisplay.split('@')[0];
+    }
+    return userDisplay;
+}
+
+function formatSingleHistoryEntry(log, userMap) {
     if (!log) return '';
-    let userDisplay = log.usuario_email || 'Sistema';
-    if (userMap && userMap[log.usuario_email]) {
-        userDisplay = userMap[log.usuario_email];
-    } else {
-        const emailParts = userDisplay.split('@');
-        if (emailParts.length > 0) {
-            userDisplay = emailParts[0];
+    const userDisplay = resolveLogUserDisplay(log, userMap);
+    const dateTag = log.data_hora
+        ? ` (${new Date(log.data_hora).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })})`
+        : '';
+    const desc = log.descricao || '';
+
+    if (log.acao === 'LIMPEZA ALERTA') {
+        let alertasStr = 'alerta(s)';
+        if (desc.includes('ALERTAS_LIMPOS:')) {
+            alertasStr = desc.split('ALERTAS_LIMPOS:')[1].split('|')[0].trim();
         }
+        let motivoStr = '';
+        if (desc.includes('| Motivo:')) {
+            motivoStr = desc.split('| Motivo:')[1].trim();
+        }
+        return `[${userDisplay}]${dateTag} - limpou alerta(s): ${alertasStr}${motivoStr ? ` (Motivo: ${motivoStr})` : ''}`;
     }
 
-    const desc = log.descricao || '';
     let changesText = '';
-
     if (desc.includes('ALTERACAO:')) {
         const parts = desc.split('ALTERACAO:');
         if (parts.length > 1) {
@@ -2865,13 +2950,28 @@ function getAlterationText(log, userMap) {
             changesText = changePart;
         }
     }
-
-    if (!changesText) {
-        changesText = 'registro alterado';
-    }
-
-    return `[${userDisplay}] - alterou ${changesText}`;
+    if (!changesText) changesText = 'registro alterado';
+    return `[${userDisplay}]${dateTag} - alterou ${changesText}`;
 }
+
+function formatRecordHistoryEntries(logs, userMap) {
+    if (!Array.isArray(logs) || logs.length === 0) return '';
+    return logs.map(l => formatSingleHistoryEntry(l, userMap)).filter(Boolean).join('\n');
+}
+
+function getAlterationText(log, userMap) {
+    return formatSingleHistoryEntry(log, userMap);
+}
+
+window.showRecordHistoryAlert = (recordId) => {
+    const rec = (state.fuelingRecords || []).find(r => String(r.id) === String(recordId));
+    if (!rec) return;
+    const logs = findAlterationLogsForRecord(rec, state.alterationLogs || []);
+    const text = formatRecordHistoryEntries(logs, state.userMap || {});
+    if (text) {
+        alert(`Histórico do Registro (${rec.veiculo_placa || 'Veículo'}):\n\n${text}`);
+    }
+};
 
 function renderFuelTable() {
     if (typeof renderImportFilterBanner === 'function') renderImportFilterBanner();
@@ -2886,6 +2986,7 @@ function renderFuelTable() {
 
     const baseRecordsForAlerts = getFilteredRecords({ ignoreAlertFilter: true });
     const activeAlerts = checkFuelAlerts(false, baseRecordsForAlerts);
+    state.currentActiveAlerts = activeAlerts;
 
     if (state.activeAlertFilter && !activeAlerts.some(a => a.title === state.activeAlertFilter)) {
         state.activeAlertFilter = null;
@@ -3029,14 +3130,13 @@ function renderFuelTable() {
             `;
         }
 
-        const alterationLog = findAlterationLogForRecord(f, state.alterationLogs || [], state.userMap || {});
+        const recordLogs = findAlterationLogsForRecord(f, state.alterationLogs || []);
         let alterationIconHtml = '';
-        if (alterationLog) {
-            const tooltipText = getAlterationText(alterationLog, state.userMap || {});
-            const escapedTooltip = tooltipText.replace(/"/g, '&quot;');
-            const escapedAlert = tooltipText.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        if (recordLogs.length > 0) {
+            const tooltipText = formatRecordHistoryEntries(recordLogs, state.userMap || {});
+            const escapedTooltip = tooltipText.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
             alterationIconHtml = `
-                <span class="row-alteration-icon" title="${escapedTooltip}" style="color: #fbbf24; display: inline-flex; align-items: center; cursor: help; margin-left: 0.25rem;" onclick="event.stopPropagation(); alert('${escapedAlert}');">
+                <span class="row-alteration-icon" title="${escapedTooltip}" style="color: #fbbf24; display: inline-flex; align-items: center; cursor: help; margin-left: 0.25rem;" onclick="event.stopPropagation(); showRecordHistoryAlert('${f.id}');">
                     <i data-lucide="history" style="width: 14px; height: 14px; stroke-width: 2.5;"></i>
                 </span>
             `;
@@ -3183,13 +3283,13 @@ function renderFuelTable() {
                     `;
                 }
 
-                const alterationLog = findAlterationLogForRecord(f, state.alterationLogs || [], state.userMap || {});
+                const recordLogsMob = findAlterationLogsForRecord(f, state.alterationLogs || []);
                 let alterationIconHtml = '';
-                if (alterationLog) {
-                    const tooltipText = getAlterationText(alterationLog, state.userMap || {});
-                    const escapedAlert = tooltipText.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                if (recordLogsMob.length > 0) {
+                    const tooltipText = formatRecordHistoryEntries(recordLogsMob, state.userMap || {});
+                    const escapedTooltipMob = tooltipText.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
                     alterationIconHtml = `
-                        <span class="row-alteration-icon" title="${tooltipText}" style="color: #fbbf24; display: inline-flex; align-items: center; margin-left: 0.25rem;" onclick="event.stopPropagation(); alert('${escapedAlert}');">
+                        <span class="row-alteration-icon" title="${escapedTooltipMob}" style="color: #fbbf24; display: inline-flex; align-items: center; margin-left: 0.25rem;" onclick="event.stopPropagation(); showRecordHistoryAlert('${f.id}');">
                             <i data-lucide="history" style="width: 13px; height: 13px; stroke-width: 2.5;"></i>
                         </span>
                     `;
@@ -3989,8 +4089,10 @@ window.updateSelectedUI = () => {
     const selected = document.querySelectorAll('.fuel-checkbox:checked');
     const bulkBar = document.getElementById('bulkSelectionBar');
     const btn = document.getElementById('btnBulkDelete');
+    const btnClearAlerts = document.getElementById('btnBulkClearAlerts');
     const countSpan = document.getElementById('selectedCount');
     const btnCountSpan = document.getElementById('selectedBtnCount');
+    const btnAlertsCountSpan = document.getElementById('selectedAlertsBtnCount');
     const totalValSpan = document.getElementById('selectedTotalValue');
     const selectAllCb = document.getElementById('selectAllFuel');
 
@@ -4011,6 +4113,20 @@ window.updateSelectedUI = () => {
         totalValSpan.innerText = `Total: ${totalVal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`;
     }
 
+    const activeAlerts = Array.isArray(state.currentActiveAlerts) && state.currentActiveAlerts.length > 0
+        ? state.currentActiveAlerts
+        : checkFuelAlerts(false);
+    const alertInfoAll = collectAlertsForSelectedRecords(selectedIds, activeAlerts, null, false);
+    const hasAlertsInSelection = alertInfoAll.affectedRecordIds.length > 0;
+    const canEditAlerts = typeof canDo === 'function' ? canDo('abastecimento_lancamentos', 'edit') : true;
+
+    if (btnAlertsCountSpan) {
+        btnAlertsCountSpan.innerText = alertInfoAll.alertsToDismiss.length;
+    }
+    if (btnClearAlerts) {
+        btnClearAlerts.style.display = (selected.length > 0 && hasAlertsInSelection && canEditAlerts) ? 'inline-flex' : 'none';
+    }
+
     const canDelete = typeof canDo === 'function' ? canDo('abastecimento_lancamentos', 'delete') : true;
     if (btn) {
         btn.style.display = (selected.length > 0 && canDelete) ? 'inline-flex' : 'none';
@@ -4022,6 +4138,193 @@ window.updateSelectedUI = () => {
             if (window.lucide) lucide.createIcons();
         } else {
             bulkBar.style.display = 'none';
+        }
+    }
+};
+
+window.setBulkClearAlertsReason = (text) => {
+    const input = document.getElementById('bulkClearAlertsReason');
+    if (input) {
+        input.value = text;
+        input.focus();
+    }
+};
+
+window.refreshBulkClearAlertsPreview = () => {
+    const selectedIds = Array.from(document.querySelectorAll('.fuel-checkbox:checked')).map(cb => cb.value);
+    const activeAlerts = Array.isArray(state.currentActiveAlerts) && state.currentActiveAlerts.length > 0
+        ? state.currentActiveAlerts
+        : checkFuelAlerts(false);
+
+    const onlyFilteredEl = document.getElementById('bulkClearAlertsOnlyFiltered');
+    const onlyFiltered = !!(state.activeAlertFilter && onlyFilteredEl && onlyFilteredEl.checked);
+    const collected = collectAlertsForSelectedRecords(selectedIds, activeAlerts, state.activeAlertFilter, onlyFiltered);
+
+    const recCountEl = document.getElementById('bulkClearAlertsRecordCount');
+    const totCountEl = document.getElementById('bulkClearAlertsTotalCount');
+    const previewEl = document.getElementById('bulkClearAlertsPreviewList');
+
+    if (recCountEl) recCountEl.innerText = `${collected.affectedRecordIds.length} registro(s)`;
+    if (totCountEl) totCountEl.innerText = `${collected.alertsToDismiss.length} alerta(s)`;
+
+    if (previewEl) {
+        if (collected.affectedRecordIds.length === 0) {
+            previewEl.innerHTML = `<div style="font-size: 0.76rem; color: var(--text-muted); text-align: center; padding: 0.5rem;">Nenhum alerta ativo para limpar nos registros selecionados.</div>`;
+        } else {
+            const limit = 10;
+            const rowsHtml = collected.affectedRecordIds.slice(0, limit).map(recId => {
+                const r = state.fuelingRecords.find(item => String(item.id) === String(recId));
+                const dStr = r ? smartParseDate(r.data, r.horario).toLocaleDateString('pt-BR') : '';
+                const hStr = r ? formatTime24h(r.data, r.horario) : '';
+                const placa = r?.veiculo_placa || state.vehicles.find(v => String(v.id) === String(r?.veiculo_id))?.placa || 'Veículo';
+                const chipsHtml = (collected.byRecordId[recId] || [])
+                    .map(a => `<span class="bulk-alert-chip">${cleanAlertTitleLabel(a.title)}</span>`)
+                    .join(' ');
+                return `<div class="bulk-preview-item" style="flex-direction: column; align-items: flex-start; gap: 0.3rem;">
+                    <span><strong>${placa}</strong> • ${dStr} ${hStr}</span>
+                    <div style="display: flex; gap: 0.25rem; flex-wrap: wrap;">${chipsHtml}</div>
+                </div>`;
+            }).join('');
+            const extra = collected.affectedRecordIds.length > limit
+                ? `<div style="font-size: 0.72rem; color: var(--text-muted); text-align: center; padding: 0.25rem;">... e mais ${collected.affectedRecordIds.length - limit} registro(s)</div>`
+                : '';
+            previewEl.innerHTML = rowsHtml + extra;
+        }
+    }
+    return collected;
+};
+
+window.openBulkClearAlertsModal = () => {
+    if (typeof canDo === 'function' && !canDo('abastecimento_lancamentos', 'edit')) {
+        alert('Você não tem permissão para limpar alertas de abastecimento.');
+        return;
+    }
+
+    const selectedIds = Array.from(document.querySelectorAll('.fuel-checkbox:checked')).map(cb => cb.value);
+    const activeAlerts = Array.isArray(state.currentActiveAlerts) && state.currentActiveAlerts.length > 0
+        ? state.currentActiveAlerts
+        : checkFuelAlerts(false);
+
+    const anyAlert = collectAlertsForSelectedRecords(selectedIds, activeAlerts, null, false);
+    if (anyAlert.affectedRecordIds.length === 0) {
+        showToast('Nenhum dos registros selecionados possui alertas ativos.', 'warning');
+        return;
+    }
+
+    const scopeWrap = document.getElementById('bulkClearAlertsScopeWrap');
+    const onlyFilteredEl = document.getElementById('bulkClearAlertsOnlyFiltered');
+    const scopeLabel = document.getElementById('bulkClearAlertsScopeLabel');
+    if (scopeWrap && onlyFilteredEl) {
+        if (state.activeAlertFilter) {
+            scopeWrap.style.display = 'block';
+            onlyFilteredEl.checked = true;
+            if (scopeLabel) {
+                scopeLabel.innerText = `Limpar apenas alertas do tipo "${cleanAlertTitleLabel(state.activeAlertFilter)}" (desmarque para limpar todos os alertas dos selecionados)`;
+            }
+        } else {
+            scopeWrap.style.display = 'none';
+            onlyFilteredEl.checked = false;
+        }
+    }
+
+    const reasonEl = document.getElementById('bulkClearAlertsReason');
+    if (reasonEl) reasonEl.value = '';
+    const confirmBtn = document.getElementById('btnConfirmBulkClearAlerts');
+    if (confirmBtn) {
+        confirmBtn.disabled = false;
+        confirmBtn.innerHTML = '<i data-lucide="bell-off" style="width: 15px; height: 15px;"></i> Confirmar Limpeza';
+    }
+
+    refreshBulkClearAlertsPreview();
+
+    const modal = document.getElementById('modalBulkClearAlerts');
+    if (modal) {
+        modal.classList.add('active');
+        if (window.lucide) lucide.createIcons();
+    }
+};
+
+window.submitBulkClearAlertsModal = async (event) => {
+    event.preventDefault();
+    if (typeof canDo === 'function' && !canDo('abastecimento_lancamentos', 'edit')) {
+        alert('Você não tem permissão para limpar alertas de abastecimento.');
+        return;
+    }
+
+    const selectedIds = Array.from(document.querySelectorAll('.fuel-checkbox:checked')).map(cb => cb.value);
+    const activeAlerts = Array.isArray(state.currentActiveAlerts) && state.currentActiveAlerts.length > 0
+        ? state.currentActiveAlerts
+        : checkFuelAlerts(false);
+    const onlyFilteredEl = document.getElementById('bulkClearAlertsOnlyFiltered');
+    const onlyFiltered = !!(state.activeAlertFilter && onlyFilteredEl && onlyFilteredEl.checked);
+
+    const collected = collectAlertsForSelectedRecords(selectedIds, activeAlerts, state.activeAlertFilter, onlyFiltered);
+    if (collected.alertsToDismiss.length === 0) {
+        showToast('Nenhum alerta selecionado para limpar.', 'warning');
+        closeModal('modalBulkClearAlerts');
+        return;
+    }
+
+    const motivo = (document.getElementById('bulkClearAlertsReason')?.value || '').trim();
+    const confirmBtn = document.getElementById('btnConfirmBulkClearAlerts');
+    if (confirmBtn) {
+        confirmBtn.disabled = true;
+        confirmBtn.innerText = 'Limpando...';
+    }
+
+    try {
+        if (!state.dismissedAlerts) state.dismissedAlerts = [];
+        const newKeys = [];
+        collected.alertsToDismiss.forEach(a => {
+            const key = `${a.id}_${a.title}`;
+            if (!state.dismissedAlerts.includes(key)) {
+                state.dismissedAlerts.push(key);
+                newKeys.push(key);
+            }
+        });
+
+        await saveDismissedAlerts(newKeys);
+        if (!supabaseClient) saveLocalData();
+
+        const userEmail = window.currentUser?.email || 'sistema@frotalink.com.br';
+        if (window.currentUserAccess?.nome_completo && userEmail) {
+            if (!state.userMap) state.userMap = {};
+            state.userMap[userEmail] = window.currentUserAccess.nome_completo;
+        }
+        if (!Array.isArray(state.alterationLogs)) state.alterationLogs = [];
+
+        const nowIso = new Date().toISOString();
+        for (const recId of collected.affectedRecordIds) {
+            const rec = state.fuelingRecords.find(r => String(r.id) === String(recId));
+            const plateFallback = rec ? (state.vehicles.find(v => String(v.id) === String(rec.veiculo_id))?.placa || '') : '';
+            const titles = (collected.byRecordId[recId] || []).map(a => a.title);
+            const desc = buildClearAlertLogDescription(rec || { id: recId }, titles, motivo, plateFallback);
+
+            if (typeof window.registrarLog === 'function') {
+                await window.registrarLog('abastecimento', 'LIMPEZA ALERTA', desc);
+            }
+            state.alterationLogs.push({
+                usuario_email: userEmail,
+                modulo: 'abastecimento',
+                acao: 'LIMPEZA ALERTA',
+                descricao: desc,
+                data_hora: nowIso
+            });
+        }
+
+        closeModal('modalBulkClearAlerts');
+        clearBulkSelection();
+        checkFuelAlerts();
+        renderFuelTable();
+        showToast(`${collected.alertsToDismiss.length} alerta(s) limpo(s) em ${collected.affectedRecordIds.length} registro(s)!`, 'success');
+    } catch (err) {
+        console.error('Erro ao limpar alertas em lote:', err);
+        showToast('Erro ao limpar alertas: ' + err.message, 'error');
+    } finally {
+        if (confirmBtn) {
+            confirmBtn.disabled = false;
+            confirmBtn.innerHTML = '<i data-lucide="bell-off" style="width: 15px; height: 15px;"></i> Confirmar Limpeza';
+            if (window.lucide) lucide.createIcons();
         }
     }
 };
@@ -4546,6 +4849,7 @@ window.checkFuelAlerts = (includeDismissed = false, recordsOverride = null) => {
         const key = `${a.id}_${a.title}`;
         return !state.dismissedAlerts || !state.dismissedAlerts.includes(key);
     });
+    state.currentActiveAlerts = activeAlerts;
 
     const counts = {
         danger: activeAlerts.filter(a => a.type === 'danger').length,
@@ -4679,11 +4983,23 @@ window.dismissAlert = async (id, title) => {
     if (!state.dismissedAlerts) state.dismissedAlerts = [];
     state.dismissedAlerts.push(key);
 
-    await saveDismissedAlerts();
+    await saveDismissedAlerts([key]);
     if (!supabaseClient) saveLocalData(); // Persistir a exclusão no mock se necessário
+
+    const rec = state.fuelingRecords.find(r => String(r.id) === String(id));
+    const plateFallback = rec ? (state.vehicles.find(v => String(v.id) === String(rec.veiculo_id))?.placa || '') : '';
+    const descLog = buildClearAlertLogDescription(rec || { id }, [title], '', plateFallback);
     if (window.registrarLog) {
-        window.registrarLog('abastecimento', 'LIMPEZA ALERTA', `Removeu alerta "${title}" do abastecimento ID ${id}`);
+        await window.registrarLog('abastecimento', 'LIMPEZA ALERTA', descLog);
     }
+    if (!Array.isArray(state.alterationLogs)) state.alterationLogs = [];
+    state.alterationLogs.push({
+        usuario_email: window.currentUser?.email || 'sistema@frotalink.com.br',
+        modulo: 'abastecimento',
+        acao: 'LIMPEZA ALERTA',
+        descricao: descLog,
+        data_hora: new Date().toISOString()
+    });
     checkFuelAlerts(); // Atualizar a lista
     renderFuelTable(); // Forçar re-render para remover o estilo de alerta da linha na tabela
 };
@@ -6556,4 +6872,10 @@ window.exportComparativoToPDF = () => {
 };
 
 // Inicialização padrão de período é tratada em loadInitialData()
+window.__fuelAlertBatchHelpers = {
+    collectAlertsForSelectedRecords,
+    buildClearAlertLogDescription,
+    findAlterationLogsForRecord,
+    formatRecordHistoryEntries
+};
 
