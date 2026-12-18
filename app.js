@@ -7622,6 +7622,268 @@ function switchSetupSubTab(subTabKey) {
     if (window.lucide) lucide.createIcons();
 }
 window.switchSetupSubTab = switchSetupSubTab;
+
+// ============================================================
+//  LINK PÚBLICO DE CONSULTA RÁPIDA (CONDUTORES SEM LOGIN)
+// ============================================================
+
+let currentPublicFleetLinkRecord = null;
+
+function generateSecureFleetToken() {
+    const bytes = new Uint8Array(16);
+    if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+        window.crypto.getRandomValues(bytes);
+    } else {
+        for (let i = 0; i < bytes.length; i++) {
+            bytes[i] = Math.floor(Math.random() * 256);
+        }
+    }
+    return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function buildPublicFleetLinkUrl(token) {
+    const baseUrl = new URL('consulta-frota.html', window.location.href);
+    baseUrl.searchParams.set('k', token || '');
+    return baseUrl.toString();
+}
+
+function isMissingPublicFleetTableError(error) {
+    const msg = String(error?.message || error?.details || '').toLowerCase();
+    const code = String(error?.code || '');
+    return code === '42P01' || code === 'PGRST205' || msg.includes('frota_consulta_publica_links');
+}
+
+function renderPublicFleetLinkModalState() {
+    const rec = currentPublicFleetLinkRecord;
+    const input = document.getElementById('publicFleetLinkInput');
+    const badge = document.getElementById('publicFleetLinkStatusBadge');
+    const hint = document.getElementById('publicFleetLinkStatusHint');
+    const toggleBtn = document.getElementById('btnTogglePublicFleetLink');
+
+    if (!rec) return;
+    if (input) input.value = buildPublicFleetLinkUrl(rec.token);
+
+    const isActive = rec.ativo !== false;
+    if (badge) {
+        if (isActive) {
+            badge.textContent = '● ATIVO';
+            badge.style.background = 'rgba(16, 185, 129, 0.15)';
+            badge.style.color = '#10b981';
+            badge.style.borderColor = 'rgba(16, 185, 129, 0.32)';
+        } else {
+            badge.textContent = '● PAUSADO';
+            badge.style.background = 'rgba(239, 68, 68, 0.14)';
+            badge.style.color = '#ef4444';
+            badge.style.borderColor = 'rgba(239, 68, 68, 0.32)';
+        }
+    }
+    if (hint) {
+        hint.textContent = isActive
+            ? 'Somente leitura · Sem login'
+            : 'Acesso bloqueado temporariamente';
+    }
+    if (toggleBtn) {
+        toggleBtn.textContent = isActive ? 'Pausar Link' : 'Reativar Link';
+    }
+}
+
+async function openPublicFleetLinkModal() {
+    const modal = document.getElementById('publicFleetLinkModal');
+    const loadingEl = document.getElementById('publicFleetLinkLoading');
+    const bodyEl = document.getElementById('publicFleetLinkBody');
+    const warnEl = document.getElementById('publicFleetLinkSqlWarning');
+    if (!modal) return;
+
+    modal.style.display = 'flex';
+    modal.classList.add('active');
+    if (loadingEl) loadingEl.style.display = 'block';
+    if (bodyEl) bodyEl.style.display = 'none';
+    if (warnEl) warnEl.style.display = 'none';
+    if (window.lucide) lucide.createIcons();
+
+    try {
+        const empresaId = window.currentEmpresaId || null;
+        let query = client
+            .from('frota_consulta_publica_links')
+            .select('id, empresa_id, token, ativo, titulo, updated_by, updated_at')
+            .limit(1);
+        if (empresaId) {
+            query = query.eq('empresa_id', empresaId);
+        } else {
+            query = query.is('empresa_id', null);
+        }
+
+        const { data, error } = await query;
+        if (error) {
+            if (isMissingPublicFleetTableError(error)) {
+                if (loadingEl) loadingEl.style.display = 'none';
+                if (warnEl) warnEl.style.display = 'block';
+                if (window.lucide) lucide.createIcons();
+                return;
+            }
+            throw error;
+        }
+
+        let record = data && data.length > 0 ? data[0] : null;
+        if (!record) {
+            const userEmail = window.currentUser?.email || 'sistema';
+            const { data: created, error: createErr } = await client
+                .from('frota_consulta_publica_links')
+                .insert([{
+                    empresa_id: empresaId,
+                    token: generateSecureFleetToken(),
+                    ativo: true,
+                    titulo: 'Consulta Rápida da Frota',
+                    updated_by: userEmail
+                }])
+                .select('id, empresa_id, token, ativo, titulo, updated_by, updated_at')
+                .single();
+            if (createErr) throw createErr;
+            record = created;
+        }
+
+        currentPublicFleetLinkRecord = record;
+        renderPublicFleetLinkModalState();
+        if (loadingEl) loadingEl.style.display = 'none';
+        if (bodyEl) bodyEl.style.display = 'flex';
+        if (window.lucide) lucide.createIcons();
+    } catch (err) {
+        console.error('Erro ao carregar link de consulta rápida:', err);
+        if (loadingEl) loadingEl.style.display = 'none';
+        if (isMissingPublicFleetTableError(err)) {
+            if (warnEl) warnEl.style.display = 'block';
+        } else {
+            alert('Erro ao carregar link de consulta rápida: ' + (err?.message || err));
+            closePublicFleetLinkModal();
+        }
+    }
+}
+window.openPublicFleetLinkModal = openPublicFleetLinkModal;
+
+function closePublicFleetLinkModal() {
+    const modal = document.getElementById('publicFleetLinkModal');
+    if (modal) {
+        modal.style.display = 'none';
+        modal.classList.remove('active');
+    }
+}
+window.closePublicFleetLinkModal = closePublicFleetLinkModal;
+
+function copyPublicFleetLink() {
+    const input = document.getElementById('publicFleetLinkInput');
+    const url = input ? input.value.trim() : '';
+    if (!url) return;
+
+    const onSuccess = () => {
+        if (typeof showToast === 'function') {
+            showToast('Link copiado! Pronto para enviar aos condutores.', 'success');
+        } else {
+            alert('Link copiado com sucesso!');
+        }
+    };
+
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(url).then(onSuccess).catch(() => {
+            input.select();
+            document.execCommand('copy');
+            onSuccess();
+        });
+    } else {
+        input.select();
+        document.execCommand('copy');
+        onSuccess();
+    }
+}
+window.copyPublicFleetLink = copyPublicFleetLink;
+
+function sharePublicFleetLinkWhatsApp() {
+    const input = document.getElementById('publicFleetLinkInput');
+    const url = input ? input.value.trim() : '';
+    if (!url) return;
+    const msg = `🚗 *Consulta Rápida da Frota*\n\nAcesse o link abaixo para consultar placa, combustível, chassi e dados do seguro dos veículos ativos (não precisa de login):\n\n${url}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+}
+window.sharePublicFleetLinkWhatsApp = sharePublicFleetLinkWhatsApp;
+
+function previewPublicFleetLink() {
+    const input = document.getElementById('publicFleetLinkInput');
+    const url = input ? input.value.trim() : '';
+    if (!url) return;
+    window.open(url, '_blank', 'noopener');
+}
+window.previewPublicFleetLink = previewPublicFleetLink;
+
+async function togglePublicFleetLinkActive() {
+    if (!currentPublicFleetLinkRecord) return;
+    const newState = currentPublicFleetLinkRecord.ativo === false;
+    const userEmail = window.currentUser?.email || 'sistema';
+
+    try {
+        const { data, error } = await client
+            .from('frota_consulta_publica_links')
+            .update({
+                ativo: newState,
+                updated_by: userEmail,
+                updated_at: new Date().toISOString()
+            })
+            .eq('id', currentPublicFleetLinkRecord.id)
+            .select('id, empresa_id, token, ativo, titulo, updated_by, updated_at')
+            .single();
+        if (error) throw error;
+
+        currentPublicFleetLinkRecord = data;
+        renderPublicFleetLinkModalState();
+        if (typeof registrarLog === 'function') {
+            registrarLog('frota', 'ALTERAÇÃO', `DETALHE: ${newState ? 'Reativou' : 'Pausou'} o link público de consulta rápida da frota.`);
+        }
+        if (typeof showToast === 'function') {
+            showToast(newState ? 'Link reativado com sucesso!' : 'Link pausado com sucesso!', 'success');
+        }
+    } catch (err) {
+        alert('Erro ao atualizar status do link: ' + (err?.message || err));
+    }
+}
+window.togglePublicFleetLinkActive = togglePublicFleetLinkActive;
+
+async function regeneratePublicFleetLinkToken() {
+    if (!currentPublicFleetLinkRecord) return;
+    const ok = confirm(
+        'Tem certeza que deseja gerar um NOVO link?\n\n' +
+        'O link anterior deixará de funcionar IMEDIATAMENTE e você precisará enviar o novo endereço aos condutores.'
+    );
+    if (!ok) return;
+
+    const newToken = generateSecureFleetToken();
+    const userEmail = window.currentUser?.email || 'sistema';
+
+    try {
+        const { data, error } = await client
+            .from('frota_consulta_publica_links')
+            .update({
+                token: newToken,
+                ativo: true,
+                updated_by: userEmail,
+                updated_at: new Date().toISOString()
+            })
+            .eq('id', currentPublicFleetLinkRecord.id)
+            .select('id, empresa_id, token, ativo, titulo, updated_by, updated_at')
+            .single();
+        if (error) throw error;
+
+        currentPublicFleetLinkRecord = data;
+        renderPublicFleetLinkModalState();
+        if (typeof registrarLog === 'function') {
+            registrarLog('frota', 'ALTERAÇÃO', 'DETALHE: Gerou novo token e revogou o link anterior de consulta rápida da frota.');
+        }
+        if (typeof showToast === 'function') {
+            showToast('Novo link gerado! O anterior foi revogado.', 'success');
+        }
+    } catch (err) {
+        alert('Erro ao gerar novo link: ' + (err?.message || err));
+    }
+}
+window.regeneratePublicFleetLinkToken = regeneratePublicFleetLinkToken;
+
 window.__frotaMaintDraftHelpers = {
     inspectMaintDraftState
 };

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="pt-br" data-theme="green_pastel">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Consulta Rápida da Frota | FrotaLink</title>
+    <link rel="icon" type="image/x-icon" href="favicon.ico?v=20261215_logo">
+    <link rel="icon" type="image/png" sizes="32x32" href="img/icons/favicon-32x32.png?v=20261215_logo">
+    <link rel="icon" type="image/png" sizes="48x48" href="img/icons/favicon-48x48.png?v=20261215_logo">
+    <link rel="apple-touch-icon" sizes="180x180" href="img/icons/apple-touch-icon.png?v=20261215_logo">
+    <meta name="theme-color" content="#2d9e6b" id="cfThemeColorMeta">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Consulta Frota">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="consulta-frota.css?v=20261218_consulta_publica_frota">
+    <script defer src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+</head>
+
+<body>
+    <div class="cf-shell">
+        <!-- Header Fixo Estilo App -->
+        <header class="cf-header">
+            <div class="cf-brand">
+                <img src="img/icons/icon-logo-web.png?v=20261215_logo" alt="FrotaLink" class="cf-logo">
+                <div class="cf-brand-text">
+                    <div class="cf-title-row">
+                        <h1 id="cfHeaderTitle">Consulta Rápida</h1>
+                        <span class="cf-badge">FROTA</span>
+                    </div>
+                    <p class="cf-subtitle" id="cfVehicleCountText">Carregando veículos...</p>
+                </div>
+            </div>
+            <div class="cf-header-actions">
+                <button type="button" class="cf-icon-btn" id="cfRefreshBtn" onclick="window.cfReload()" title="Atualizar lista" aria-label="Atualizar lista">
+                    <i data-lucide="refresh-cw"></i>
+                </button>
+                <button type="button" class="cf-icon-btn" id="cfThemeToggleBtn" onclick="window.cfToggleTheme()" title="Alternar tema" aria-label="Alternar tema">
+                    <i data-lucide="moon"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Barra Sticky de Busca & Filtros de Combustível -->
+        <section class="cf-controls" id="cfControlsSection" style="display: none;">
+            <div class="cf-search-box">
+                <i data-lucide="search" class="cf-search-icon"></i>
+                <input
+                    type="search"
+                    id="cfSearchInput"
+                    placeholder="Buscar placa, modelo ou chassi..."
+                    autocomplete="off"
+                    autocapitalize="characters"
+                    spellcheck="false"
+                >
+                <button type="button" class="cf-clear-btn" id="cfClearSearch" onclick="window.cfClearSearch()" aria-label="Limpar busca" style="display: none;">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+            <div class="cf-fuel-filters" id="cfFuelFilters" role="tablist" aria-label="Filtrar por combustível"></div>
+        </section>
+
+        <!-- Conteúdo Principal -->
+        <main class="cf-main">
+            <!-- Estado: Carregando (Skeleton) -->
+            <div id="cfLoadingState" class="cf-skeleton-list" aria-busy="true">
+                <div class="cf-skeleton-card"></div>
+                <div class="cf-skeleton-card"></div>
+                <div class="cf-skeleton-card"></div>
+                <div class="cf-skeleton-card"></div>
+            </div>
+
+            <!-- Estado: Link Inválido / Pausado -->
+            <div id="cfInvalidState" class="cf-state-card" style="display: none;">
+                <div class="cf-state-icon cf-state-danger">
+                    <i data-lucide="shield-off"></i>
+                </div>
+                <h2 id="cfInvalidTitle">Acesso Indisponível</h2>
+                <p id="cfInvalidMsg">Este link de consulta está inválido ou foi pausado pela gestão. Solicite um link atualizado ao responsável pela frota.</p>
+            </div>
+
+            <!-- Estado: Nenhum Resultado na Busca -->
+            <div id="cfEmptyState" class="cf-state-card" style="display: none;">
+                <div class="cf-state-icon">
+                    <i data-lucide="search-x"></i>
+                </div>
+                <h2>Nenhum veículo encontrado</h2>
+                <p>Tente buscar por outra placa, modelo, chassi ou limpe o filtro de combustível.</p>
+                <button type="button" class="cf-btn cf-btn-primary" onclick="window.cfResetFilters()">
+                    <i data-lucide="rotate-ccw"></i> Limpar filtros
+                </button>
+            </div>
+
+            <!-- Lista de Veículos -->
+            <div id="cfVehiclesList" class="cf-list" style="display: none;"></div>
+        </main>
+
+        <!-- Rodapé Discreto -->
+        <footer class="cf-footer">
+            <span><i data-lucide="lock"></i> Consulta somente leitura · Somente veículos ativos</span>
+            <span id="cfLastUpdated"></span>
+        </footer>
+    </div>
+
+    <!-- Bottom-Sheet / Modal de Detalhes do Veículo -->
+    <div id="cfDetailModal" class="cf-modal-overlay" aria-hidden="true">
+        <div class="cf-sheet" role="dialog" aria-modal="true" aria-labelledby="cfDetailPlate">
+            <div class="cf-sheet-handle" aria-hidden="true"></div>
+            <div class="cf-sheet-header">
+                <div>
+                    <div class="cf-sheet-plate-row">
+                        <span id="cfDetailPlate" class="cf-sheet-plate">---</span>
+                        <span class="cf-active-pill">ATIVO</span>
+                    </div>
+                    <p id="cfDetailModel" class="cf-sheet-model">-</p>
+                </div>
+                <button type="button" class="cf-icon-btn" onclick="window.cfCloseDetail()" aria-label="Fechar">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+
+            <div class="cf-sheet-body" id="cfDetailBody"></div>
+
+            <div class="cf-sheet-footer">
+                <button type="button" class="cf-btn cf-btn-secondary" onclick="window.cfCloseDetail()">Fechar</button>
+                <button type="button" class="cf-btn cf-btn-primary" id="cfCopySummaryBtn" onclick="window.cfCopySummary()">
+                    <i data-lucide="copy"></i> Copiar Resumo
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast de Feedback -->
+    <div id="cfToast" class="cf-toast" role="status" aria-live="polite"></div>
+
+    <script src="consulta-frota.js?v=20261218_consulta_publica_frota"></script>
+</body>
+
+</html>

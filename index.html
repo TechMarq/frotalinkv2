@@ -3030,6 +3030,10 @@
                 </div>
 
 
+                <button class="btn" id="btnPublicFleetLink" onclick="openPublicFleetLinkModal()" title="Link de Consulta Rápida para Condutores (Sem Login)" data-perm="frota_veiculos:edit"
+                    style="background: rgba(14, 165, 233, 0.12); color: #0ea5e9; border: 1px solid rgba(14, 165, 233, 0.28); padding: 0.5rem 0.75rem; display: inline-flex; align-items: center; gap: 0.38rem; height: 40px; font-size: 0.78rem; font-weight: 700; white-space: nowrap;">
+                    <i data-lucide="link-2" style="width: 16px; height: 16px;"></i> Link Condutores
+                </button>
                 <button class="btn" onclick="openWhatsAppConfig()" title="Configurar Notificações WhatsApp"
                     style="background: rgba(37, 211, 102, 0.1); color: #25D366; border: 1px solid rgba(37, 211, 102, 0.2); padding: 0.5rem; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px;">
                     <i data-lucide="message-circle"></i>
@@ -4347,6 +4351,84 @@
         </div>
     </div>
 
+    <!-- Modal: Link Público de Consulta Rápida para Condutores -->
+    <div class="modal-overlay" id="publicFleetLinkModal" style="display: none; z-index: 10018;" onclick="if(event.target === this) closePublicFleetLinkModal()">
+        <div class="modal detail-modal" style="max-width: 580px; width: 92vw; border-radius: 16px; border: 1px solid var(--border-card);">
+            <div class="detail-modal-header" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-card); padding-bottom: 0.75rem; margin-bottom: 1rem;">
+                <h3 style="font-size: 1.05rem; font-weight: 800; color: var(--text-main); margin: 0; display: flex; align-items: center; gap: 0.5rem;">
+                    <i data-lucide="link-2" style="width: 19px; height: 19px; color: #0ea5e9;"></i>
+                    Link de Consulta Rápida (Condutores)
+                </h3>
+                <button type="button" class="detail-close-btn" onclick="closePublicFleetLinkModal()">&times;</button>
+            </div>
+
+            <div id="publicFleetLinkLoading" style="text-align: center; padding: 1.75rem 1rem; color: var(--text-muted); font-size: 0.86rem;">
+                Carregando configuração do link...
+            </div>
+
+            <div id="publicFleetLinkSqlWarning" style="display: none; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 12px; padding: 1rem; color: var(--text-main); font-size: 0.84rem; line-height: 1.5; margin-bottom: 0.8rem;">
+                <div style="font-weight: 800; color: #f59e0b; margin-bottom: 0.35rem; display: flex; align-items: center; gap: 0.4rem;">
+                    <i data-lucide="database" style="width: 16px; height: 16px;"></i>
+                    Migração SQL pendente no Supabase
+                </div>
+                Execute o arquivo <code>sql/61_consulta_publica_frota.sql</code> no <strong>SQL Editor</strong> do Supabase para ativar o link seguro somente leitura.
+            </div>
+
+            <div id="publicFleetLinkBody" style="display: none; flex-direction: column; gap: 0.9rem;">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 12px; padding: 0.75rem 0.95rem;">
+                    <div style="display: flex; align-items: center; gap: 0.55rem;">
+                        <span id="publicFleetLinkStatusBadge" style="display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.72rem; font-weight: 800; padding: 0.25rem 0.65rem; border-radius: 999px; background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.32);">
+                            ● ATIVO
+                        </span>
+                        <span id="publicFleetLinkStatusHint" style="font-size: 0.78rem; color: var(--text-muted); font-weight: 600;">
+                            Somente leitura · Sem login
+                        </span>
+                    </div>
+                    <button type="button" id="btnTogglePublicFleetLink" class="btn btn-secondary" onclick="togglePublicFleetLinkActive()" style="height: 32px; padding: 0 0.8rem; font-size: 0.75rem; font-weight: 700; border: 1px solid var(--border-card); border-radius: 8px; cursor: pointer;">
+                        Pausar Link
+                    </button>
+                </div>
+
+                <div>
+                    <label for="publicFleetLinkInput" style="display: block; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 0.35rem;">
+                        Endereço secreto para enviar aos condutores
+                    </label>
+                    <div style="display: flex; gap: 0.45rem; align-items: stretch;">
+                        <input type="text" id="publicFleetLinkInput" readonly
+                            style="flex: 1; min-width: 0; padding: 0.62rem 0.75rem; border-radius: 10px; border: 1px solid var(--border-card); background: var(--bg-card); color: var(--text-main); font-family: 'JetBrains Mono', monospace; font-size: 0.76rem; outline: none;">
+                        <button type="button" class="btn btn-primary" onclick="copyPublicFleetLink()" style="padding: 0 0.95rem; border-radius: 10px; font-size: 0.78rem; font-weight: 800; display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap;">
+                            <i data-lucide="copy" style="width: 14px; height: 14px;"></i> Copiar
+                        </button>
+                    </div>
+                </div>
+
+                <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                    <button type="button" class="btn" onclick="sharePublicFleetLinkWhatsApp()" style="flex: 1; min-width: 150px; background: #16a34a; color: #ffffff; border: none; border-radius: 10px; padding: 0.62rem 0.9rem; font-size: 0.8rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; cursor: pointer;">
+                        <i data-lucide="message-circle" style="width: 15px; height: 15px;"></i> Enviar no WhatsApp
+                    </button>
+                    <button type="button" class="btn btn-secondary" onclick="previewPublicFleetLink()" style="flex: 1; min-width: 130px; border: 1px solid var(--border-card); border-radius: 10px; padding: 0.62rem 0.9rem; font-size: 0.8rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; cursor: pointer;">
+                        <i data-lucide="external-link" style="width: 15px; height: 15px;"></i> Abrir Prévia
+                    </button>
+                </div>
+
+                <div style="background: rgba(14, 165, 233, 0.08); border: 1px solid rgba(14, 165, 233, 0.24); border-radius: 12px; padding: 0.75rem 0.9rem; font-size: 0.76rem; color: var(--text-muted); line-height: 1.5;">
+                    <strong style="color: var(--text-main); display: block; margin-bottom: 0.2rem;">Segurança &amp; Privacidade</strong>
+                    Exibe somente veículos com status <strong>ATIVO</strong> (Placa, Marca/Modelo/Ano, Combustível, Chassi e Seguro essencial).
+                    Não exibe valores financeiros, FIPE, RENAVAM, CPF/CNPJ ou dados de motoristas, e não dá acesso a nenhuma outra tela do sistema.
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap; padding-top: 0.55rem; border-top: 1px solid var(--border-card);">
+                    <button type="button" class="btn" onclick="regeneratePublicFleetLinkToken()" style="background: rgba(239, 68, 68, 0.12); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.28); border-radius: 9px; padding: 0.5rem 0.85rem; font-size: 0.76rem; font-weight: 700; display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer;">
+                        <i data-lucide="refresh-cw" style="width: 14px; height: 14px;"></i> Gerar Novo Link (Revogar Anterior)
+                    </button>
+                    <button type="button" class="btn btn-secondary" onclick="closePublicFleetLinkModal()" style="border: 1px solid var(--border-card); border-radius: 9px; padding: 0.5rem 1rem; font-size: 0.78rem; font-weight: 700; cursor: pointer;">
+                        Fechar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal: Informações do Seguro para WhatsApp -->
     <div class="modal-overlay" id="vehicleInsuranceModal" style="display: none; z-index: 10015;">
         <div class="modal detail-modal" style="max-width: 600px; width: 92vw; border-radius: 14px;">
@@ -4704,7 +4786,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=20261218_tema_maint_filtros_app"></script>
+    <script src="app.js?v=20261218_consulta_publica_frota"></script>
     <script src="orb_menu.js?v=20261208_hide_mobile_tools"></script>
 </body>
 
