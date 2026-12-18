@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>FROTALINK | Dashboard Principal</title>
     <link rel="icon" type="image/x-icon" href="favicon.ico?v=20261215_logo">
     <link rel="icon" type="image/png" sizes="32x32" href="img/icons/favicon-32x32.png?v=20261215_logo">
@@ -363,6 +363,310 @@
             font-size: 0.7rem;
             font-weight: 800;
             text-transform: uppercase;
+        }
+
+        /* ==========================================================================
+           📱 HOME MOBILE APP DESIGN SYSTEM (iPhone / Android <= 768px)
+           Compatível com Dark Mode e Clean Verde [data-theme="green_pastel"]
+           ========================================================================== */
+        @media (max-width: 768px) {
+            /* 1. Ocultar Orb Menu flutuante '+' e Widgets no Home mobile */
+            #globalOrbMenu,
+            .orb-menu-container,
+            .widgets-manager-trigger,
+            .widgets-manager-panel {
+                display: none !important;
+                visibility: hidden !important;
+                pointer-events: none !important;
+            }
+
+            /* 2. Container & Safe Area (folga inferior para banner Instalar App) */
+            .container {
+                padding: calc(env(safe-area-inset-top, 0px) + 0.75rem) 0.9rem 5.5rem 0.9rem !important;
+                max-width: 100vw !important;
+                overflow-x: hidden !important;
+            }
+
+            /* 3. Avatar de Usuário Compacto sem Sobreposição */
+            body #auth-user-widget {
+                position: fixed !important;
+                top: calc(env(safe-area-inset-top, 0px) + 0.7rem) !important;
+                right: 0.9rem !important;
+                z-index: 9999 !important;
+            }
+
+            body #auth-user-widget #auth-user-btn {
+                padding: 3px !important;
+                border-radius: 50% !important;
+                gap: 0 !important;
+                width: 38px !important;
+                height: 38px !important;
+                justify-content: center !important;
+                box-shadow: 0 3px 12px rgba(0, 0, 0, 0.22) !important;
+            }
+
+            body #auth-user-widget #auth-user-btn > div,
+            body #auth-user-widget #auth-user-btn > span:not(:first-child),
+            body #auth-user-widget #auth-user-btn > svg {
+                display: none !important;
+            }
+
+            body #auth-user-widget #auth-user-btn span:first-child {
+                width: 30px !important;
+                height: 30px !important;
+                font-size: 0.74rem !important;
+                margin: 0 !important;
+            }
+
+            /* 4. Header Estilo App */
+            header {
+                flex-direction: column !important;
+                align-items: flex-start !important;
+                gap: 0.55rem !important;
+                margin-bottom: 0.9rem !important;
+                padding: 0.05rem 3.1rem 0.75rem 0 !important;
+                border-bottom: 1px solid var(--border-card) !important;
+            }
+
+            header .brand {
+                gap: 0.65rem !important;
+            }
+
+            header .brand img {
+                width: 42px !important;
+                height: 42px !important;
+                border-radius: 12px !important;
+            }
+
+            header .brand p {
+                font-size: 0.6rem !important;
+                letter-spacing: 0.08rem !important;
+                margin-bottom: 0.05rem !important;
+            }
+
+            header h1 {
+                font-size: 1.32rem !important;
+                line-height: 1.15 !important;
+                display: flex !important;
+                align-items: center !important;
+                gap: 0.42rem !important;
+            }
+
+            header h1::after {
+                content: 'APP';
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 0.56rem;
+                font-weight: 800;
+                letter-spacing: 0.06em;
+                padding: 0.14rem 0.42rem;
+                border-radius: 6px;
+                background: rgba(99, 102, 241, 0.18);
+                color: #a5b4fc;
+                -webkit-text-fill-color: #a5b4fc !important;
+                border: 1px solid rgba(99, 102, 241, 0.35);
+                line-height: 1.1;
+            }
+
+            [data-theme="green_pastel"] header h1::after {
+                background: rgba(45, 158, 107, 0.14);
+                color: #1a7a50;
+                -webkit-text-fill-color: #1a7a50 !important;
+                border-color: rgba(45, 158, 107, 0.28);
+            }
+
+            .date-badge {
+                padding: 0.28rem 0.7rem !important;
+                font-size: 0.7rem !important;
+                font-weight: 600 !important;
+                gap: 0.35rem !important;
+                white-space: nowrap !important;
+                max-width: calc(100vw - 1.8rem) !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+            }
+
+            .date-badge svg,
+            .date-badge i {
+                width: 13px !important;
+                height: 13px !important;
+                flex-shrink: 0 !important;
+            }
+
+            /* 5. Carrossel Limpo de KPIs (sem barra de rolagem visível) */
+            .kpi-grid {
+                gap: 0.55rem !important;
+                margin: 0 -0.9rem 1.1rem -0.9rem !important;
+                padding: 0.2rem 0.9rem 0.35rem 0.9rem !important;
+                overflow-x: auto !important;
+                scroll-snap-type: x proximity !important;
+                scrollbar-width: none !important;
+                -ms-overflow-style: none !important;
+            }
+
+            .kpi-grid::-webkit-scrollbar {
+                display: none !important;
+                height: 0 !important;
+            }
+
+            .kpi-card {
+                scroll-snap-align: start !important;
+                min-width: 126px !important;
+                max-width: 152px !important;
+                padding: 0.7rem 0.8rem !important;
+                border-radius: 14px !important;
+                gap: 0.18rem !important;
+                background: rgba(30, 41, 59, 0.82) !important;
+                border: 1px solid rgba(255, 255, 255, 0.1) !important;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22) !important;
+            }
+
+            [data-theme="green_pastel"] .kpi-card {
+                background: rgba(255, 255, 255, 0.95) !important;
+                border-color: rgba(45, 158, 107, 0.18) !important;
+                box-shadow: 0 3px 10px rgba(45, 158, 107, 0.08) !important;
+            }
+
+            .kpi-card:hover {
+                transform: none !important;
+            }
+
+            .kpi-card:active {
+                transform: scale(0.96) !important;
+            }
+
+            .kpi-label {
+                font-size: 0.58rem !important;
+                padding-right: 18px !important;
+            }
+
+            .kpi-value {
+                font-size: 1.38rem !important;
+            }
+
+            .kpi-trend {
+                font-size: 0.6rem !important;
+            }
+
+            .kpi-icon {
+                width: 15px !important;
+                height: 15px !important;
+                top: 0.6rem !important;
+                right: 0.6rem !important;
+                opacity: 0.3 !important;
+            }
+
+            .class-tooltip {
+                display: none !important;
+            }
+
+            /* 6. Grade Launcher de Módulos (3 colunas estilo App) */
+            .section-title {
+                font-size: 0.76rem !important;
+                font-weight: 800 !important;
+                text-transform: uppercase !important;
+                letter-spacing: 0.06em !important;
+                color: var(--text-muted) !important;
+                margin-bottom: 0.75rem !important;
+                gap: 0.45rem !important;
+            }
+
+            .section-title svg,
+            .section-title i {
+                width: 15px !important;
+                height: 15px !important;
+            }
+
+            .module-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                gap: 0.65rem !important;
+                margin-bottom: 1.5rem !important;
+            }
+
+            body .module-grid .module-card {
+                padding: 0.82rem 0.38rem 0.72rem 0.38rem !important;
+                border-radius: 18px !important;
+                gap: 0.5rem !important;
+                align-items: center !important;
+                justify-content: flex-start !important;
+                text-align: center !important;
+                min-height: 104px !important;
+                background: rgba(30, 41, 59, 0.78) !important;
+                border: 1px solid rgba(255, 255, 255, 0.1) !important;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22) !important;
+                transition: transform 0.15s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
+            }
+
+            [data-theme="green_pastel"] body .module-grid .module-card {
+                background: rgba(255, 255, 255, 0.95) !important;
+                border-color: rgba(45, 158, 107, 0.16) !important;
+                box-shadow: 0 4px 12px rgba(45, 158, 107, 0.08) !important;
+            }
+
+            body .module-grid .module-card:hover {
+                transform: none !important;
+            }
+
+            body .module-grid .module-card:active {
+                transform: scale(0.94) !important;
+            }
+
+            .module-card .status-pill,
+            .module-card p {
+                display: none !important;
+            }
+
+            .module-card .module-icon {
+                width: 48px !important;
+                height: 48px !important;
+                border-radius: 14px !important;
+                flex-shrink: 0 !important;
+            }
+
+            .module-card .module-icon svg,
+            .module-card .module-icon i {
+                width: 23px !important;
+                height: 23px !important;
+            }
+
+            .module-card > div {
+                width: 100%;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+            }
+
+            .module-card h3 {
+                font-size: 0.72rem !important;
+                font-weight: 700 !important;
+                line-height: 1.2 !important;
+                color: #f8fafc !important;
+                -webkit-text-fill-color: #f8fafc !important;
+                background: none !important;
+                display: -webkit-box !important;
+                -webkit-line-clamp: 2;
+                -webkit-box-orient: vertical;
+                overflow: hidden;
+                word-break: break-word;
+            }
+
+            [data-theme="green_pastel"] .module-card h3 {
+                color: #1a2e25 !important;
+                -webkit-text-fill-color: #1a2e25 !important;
+            }
+
+            /* Borda sutil de destaque para módulos especiais mantendo uniformidade */
+            body .module-grid #module-card-gerencial {
+                border-color: rgba(129, 140, 248, 0.35) !important;
+            }
+            body .module-grid #module-card-condutor {
+                border-color: rgba(14, 165, 233, 0.35) !important;
+            }
+            body .module-grid #adminModuleCard,
+            body .module-grid #auditoriaModuleCard {
+                border-color: rgba(99, 102, 241, 0.32) !important;
+            }
         }
     </style>
     <script src="config.js"></script>
@@ -997,9 +1301,20 @@
             } catch (err) { console.error(err); }
         }
 
-        function updateDate() { const el = document.querySelector('#currentDate span'); if (el) el.innerText = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); }
+        function updateDate() {
+            const el = document.querySelector('#currentDate span');
+            if (!el) return;
+            const now = new Date();
+            if (window.innerWidth <= 768) {
+                const raw = now.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+                el.innerText = raw.charAt(0).toUpperCase() + raw.slice(1);
+            } else {
+                el.innerText = now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+            }
+        }
+        window.addEventListener('resize', updateDate);
     </script>
-    <script src="orb_menu.js?v=20261125_cloud_notes"></script>
+    <script src="orb_menu.js?v=20261208_hide_mobile_tools"></script>
 </body>
 
 </html>

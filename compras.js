@@ -233,8 +233,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             }
 
-            // CTRL + ENTER: Salvar
+            // CTRL + ENTER: Salvar (ignora se o modal de confirmação PIN estiver aberto)
             if (e.key === 'Enter' && e.ctrlKey) {
+                if (document.getElementById('pinModal')?.classList.contains('active')) {
+                    e.preventDefault();
+                    if (typeof window.confirmPin === 'function') window.confirmPin();
+                    return;
+                }
                 const saveBtn = activeModal.querySelector('.btn-save');
                 if (saveBtn && !saveBtn.disabled && activeModal.id !== 'viewCompraModal') {
                     e.preventDefault();
@@ -3955,17 +3960,30 @@ function calculateTotal() {
         document.querySelectorAll('#parcelasContainer .parc-val').forEach(inp => sumParc += parseFloat(inp.value) || 0);
         sumParc = Math.round(sumParc * 100) / 100;
         const totalArred = Math.round(totalGeral * 100) / 100;
+        const diff = Math.round((sumParc - totalArred) * 100) / 100;
         const sumParcEl = document.getElementById('sumParcelas');
         if (sumParcEl) sumParcEl.innerText = sumParc.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
-        const isValid = Math.abs(totalArred - sumParc) < 0.01;
+        const isValid = Math.abs(diff) < 0.01;
         const valMsg = document.getElementById('validationMsg');
+        const valDiffText = document.getElementById('validationDiffText');
         if (valMsg) valMsg.style.display = isValid ? 'none' : 'block';
+        if (valDiffText) {
+            if (isValid) {
+                valDiffText.innerText = '';
+            } else {
+                const sign = diff > 0 ? '+' : '-';
+                const absFmt = Math.abs(diff).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                valDiffText.innerText = `(Diferença: ${sign}${absFmt} — exigirá código de confirmação ao salvar)`;
+            }
+        }
         const btnSave = document.getElementById('btnSaveCompra');
         if (btnSave) {
-            btnSave.disabled = !isValid;
-            btnSave.style.opacity = isValid ? '1' : '0.5';
+            btnSave.disabled = false;
+            btnSave.style.opacity = '1';
         }
     } else {
+        const valMsg = document.getElementById('validationMsg');
+        if (valMsg) valMsg.style.display = 'none';
         const btnSave = document.getElementById('btnSaveCompra');
         if (btnSave) {
             btnSave.disabled = false;
@@ -4051,8 +4069,9 @@ window.checkDuplicateNota = async function() {
     }
 };
 
-async function handleSaveCompra(e) {
+async function handleSaveCompra(e, saveOptions = {}) {
     if (e) e.preventDefault();
+    const skipParcelasMismatchPin = !!saveOptions.skipParcelasMismatchPin;
     const formEditId = document.getElementById('compraEditId')?.value || editId || null;
     const isEditing = !!formEditId;
     if (isEditing) {
@@ -4121,7 +4140,8 @@ async function handleSaveCompra(e) {
             return;
         }
 
-        const finalTotal = calculateTotal();
+        let finalTotal = calculateTotal();
+        let parcelasMismatchAudit = null;
         console.log("💰 Total Calculado:", finalTotal);
 
         const items = [];
@@ -4317,9 +4337,54 @@ async function handleSaveCompra(e) {
                 return;
             }
 
-            if (Math.abs(finalTotal - sumParc) >= 1) { 
-                alert(`A soma das parcelas (R$ ${sumParc.toFixed(2)}) não coincide com o total (R$ ${finalTotal.toFixed(2)}).`);
-                return;
+            const sumParcArred = Math.round(sumParc * 100) / 100;
+            const totalItensArred = Math.round(finalTotal * 100) / 100;
+            const diffParc = Math.round((sumParcArred - totalItensArred) * 100) / 100;
+
+            if (Math.abs(diffParc) >= 0.01) {
+                const fmtBRL = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                const diffSign = diffParc > 0 ? '+' : '-';
+                const diffAbsStr = fmtBRL(Math.abs(diffParc));
+                if (!skipParcelasMismatchPin) {
+                    const detailsHtml = `
+                        <div style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 12px; padding: 0.85rem 1rem; text-align: left; font-size: 0.84rem; color: #f8fafc; line-height: 1.55;">
+                            <div style="display:flex; justify-content:space-between; gap:0.5rem;">
+                                <span style="color:#cbd5e1;">Valor dos Itens:</span>
+                                <strong>${fmtBRL(totalItensArred)}</strong>
+                            </div>
+                            <div style="display:flex; justify-content:space-between; gap:0.5rem;">
+                                <span style="color:#cbd5e1;">Soma das Parcelas:</span>
+                                <strong>${fmtBRL(sumParcArred)}</strong>
+                            </div>
+                            <div style="display:flex; justify-content:space-between; gap:0.5rem; border-top:1px solid rgba(245,158,11,0.28); margin-top:0.35rem; padding-top:0.35rem; color:#fcd34d; font-weight:800;">
+                                <span>Diferença:</span>
+                                <span>${diffSign}${diffAbsStr}</span>
+                            </div>
+                            <div style="margin-top:0.5rem; font-size:0.74rem; color:#fde68a;">
+                                Ao confirmar, o <strong>Valor Total da Compra</strong> será atualizado para a soma das parcelas (<strong>${fmtBRL(sumParcArred)}</strong>), mantendo os itens originais.
+                            </div>
+                        </div>
+                    `;
+                    window.openPinModal(async () => {
+                        await handleSaveCompra(null, { skipParcelasMismatchPin: true });
+                    }, {
+                        title: 'Divergência nas Parcelas',
+                        msg: 'A soma das parcelas não bate com o valor dos itens. Deseja continuar mesmo assim? Digite o código de 6 dígitos para confirmar:',
+                        btnText: 'CONFIRMAR E SALVAR MESMO ASSIM',
+                        btnBg: '#d97706',
+                        iconBg: 'rgba(245, 158, 11, 0.15)',
+                        iconColor: '#f59e0b',
+                        detailsHtml
+                    });
+                    return;
+                } else {
+                    parcelasMismatchAudit = {
+                        totalItens: totalItensArred,
+                        totalParcelas: sumParcArred,
+                        diferenca: diffParc
+                    };
+                    finalTotal = sumParcArred;
+                }
             }
 
             // Validação de datas retrógradas / virada de ano
@@ -4383,6 +4448,17 @@ async function handleSaveCompra(e) {
 
         const formEditId = document.getElementById('compraEditId')?.value || editId || null;
 
+        let obsCompraFinal = document.getElementById('obsCompra')?.value || '';
+        if (parcelasMismatchAudit) {
+            const fmtBRLObs = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            const signObs = parcelasMismatchAudit.diferenca > 0 ? '+' : '-';
+            const nowStrObs = new Date().toLocaleString('pt-BR');
+            const obsMismatchLine = `[DIVERGÊNCIA DE PARCELAS AUTORIZADA (${nowStrObs}) por ${activeUserName}]: Itens ${fmtBRLObs(parcelasMismatchAudit.totalItens)} | Parcelas ${fmtBRLObs(parcelasMismatchAudit.totalParcelas)} | Diferença: ${signObs}${fmtBRLObs(Math.abs(parcelasMismatchAudit.diferenca))} (Valor Total ajustado para soma das parcelas).`;
+            if (!obsCompraFinal.includes(obsMismatchLine)) {
+                obsCompraFinal = obsCompraFinal.trim() ? `${obsCompraFinal.trim()}\n${obsMismatchLine}` : obsMismatchLine;
+            }
+        }
+
         const compraData = {
             id: formEditId || codUnico, 
             codUnico: formEditId || codUnico,
@@ -4407,7 +4483,7 @@ async function handleSaveCompra(e) {
                 descricao: row.querySelector('.desc-desc')?.value?.trim() || 'Desconto',
                 valor: parseBr(row.querySelector('.desc-val')?.value)
             })).filter(d => d.valor > 0 || (d.descricao && d.descricao !== 'Desconto')),
-            observacoes: document.getElementById('obsCompra')?.value || '',
+            observacoes: obsCompraFinal,
             manutencao_os_id: linkedOsId || null,
             manutencao_os_numero: linkedOsNumero || null,
             usuario_registro: (existingCompra && (existingCompra.usuario_registro || existingCompra.responsavel)) ? (existingCompra.usuario_registro || existingCompra.responsavel) : activeUserName,
@@ -5079,8 +5155,11 @@ async function handleSaveCompra(e) {
             const itemsCount = (compraData.itens || []).length;
             const parcCount = compraData.financeiro ? (compraData.qtdParcelas || 1) : 1;
             const valLog = parseFloat(compraData.valorTotal || 0).toFixed(2);
+            const mismatchLogSuffix = parcelasMismatchAudit
+                ? ` | DIVERGÊNCIA DE PARCELAS AUTORIZADA POR CÓDIGO: Itens R$ ${parcelasMismatchAudit.totalItens.toFixed(2)} vs Parcelas R$ ${parcelasMismatchAudit.totalParcelas.toFixed(2)} (Diferença: ${parcelasMismatchAudit.diferenca > 0 ? '+' : '-'}R$ ${Math.abs(parcelasMismatchAudit.diferenca).toFixed(2)}) — Valor Total ajustado para R$ ${parcelasMismatchAudit.totalParcelas.toFixed(2)}`
+                : '';
             if (!isEditing) {
-                window.registrarLog('compras', 'INCLUSÃO', `DETALHE: [ID: ${savedId}] [NF: ${compraData.numeroNota || 'S/N'}] Lançou nota fiscal - Fornecedor: ${fornNomeLog} | Valor: R$ ${valLog} | Itens: ${itemsCount} | Parcelas: ${parcCount}`);
+                window.registrarLog('compras', 'INCLUSÃO', `DETALHE: [ID: ${savedId}] [NF: ${compraData.numeroNota || 'S/N'}] Lançou nota fiscal - Fornecedor: ${fornNomeLog} | Valor: R$ ${valLog} | Itens: ${itemsCount} | Parcelas: ${parcCount}${mismatchLogSuffix}`);
             } else {
                 const diffs = [];
                 if (prevCompraSnapshot) {
@@ -5105,7 +5184,7 @@ async function handleSaveCompra(e) {
                     }
                 }
                 const diffsText = diffs.length > 0 ? diffs.join(' | ') : 'Atualizou dados/itens da nota';
-                window.registrarLog('compras', 'ALTERAÇÃO', `DETALHE: [ID: ${savedId}] [NF: ${compraData.numeroNota || 'S/N'}] Alterou nota fiscal - ${diffsText} (Fornecedor: ${fornNomeLog} | Valor: R$ ${valLog})`);
+                window.registrarLog('compras', 'ALTERAÇÃO', `DETALHE: [ID: ${savedId}] [NF: ${compraData.numeroNota || 'S/N'}] Alterou nota fiscal - ${diffsText} (Fornecedor: ${fornNomeLog} | Valor: R$ ${valLog})${mismatchLogSuffix}`);
             }
         }
 
@@ -7945,9 +8024,28 @@ window.openPinModal = function(callback, options = {}) {
     const titleEl = modal.querySelector('h2');
     const msgEl = modal.querySelector('p');
     const confirmBtn = modal.querySelector('button[onclick="confirmPin()"]');
+    const iconCircle = modal.querySelector('.icon-circle');
+    const detailsEl = document.getElementById('pinDiffDetails');
     if (titleEl) titleEl.innerText = options.title || 'Confirmação de Segurança';
     if (msgEl) msgEl.innerText = options.msg || 'Insira o código abaixo para confirmar a exclusão:';
-    if (confirmBtn) confirmBtn.innerText = options.btnText || 'CONFIRMAR EXCLUSÃO';
+    if (confirmBtn) {
+        confirmBtn.innerText = options.btnText || 'CONFIRMAR EXCLUSÃO';
+        confirmBtn.style.background = options.btnBg || '#ef4444';
+    }
+    if (iconCircle) {
+        iconCircle.style.background = options.iconBg || 'rgba(239, 68, 68, 0.1)';
+        iconCircle.style.color = options.iconColor || '#ef4444';
+        iconCircle.style.boxShadow = options.iconColor ? `0 0 20px ${options.iconColor}33` : '0 0 20px rgba(239, 68, 68, 0.2)';
+    }
+    if (detailsEl) {
+        if (options.detailsHtml) {
+            detailsEl.innerHTML = options.detailsHtml;
+            detailsEl.style.display = 'block';
+        } else {
+            detailsEl.innerHTML = '';
+            detailsEl.style.display = 'none';
+        }
+    }
 
     modal.classList.add('active');
     setTimeout(() => {
@@ -7957,11 +8055,24 @@ window.openPinModal = function(callback, options = {}) {
 };
 
 window.movePinFocus = function(input) {
+    input.value = String(input.value || '').replace(/\D/g, '').slice(0, 1);
     if (input.value.length === 1) {
         const next = input.nextElementSibling;
         if (next && next.classList.contains('pin-field')) {
             next.focus();
         }
+    }
+};
+
+window.handlePinKeydown = function(e, input) {
+    if (e.key === 'Backspace' && !input.value) {
+        const prev = input.previousElementSibling;
+        if (prev && prev.classList.contains('pin-field')) {
+            prev.focus();
+        }
+    } else if (e.key === 'Enter') {
+        e.preventDefault();
+        window.confirmPin();
     }
 };
 

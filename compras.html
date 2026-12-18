@@ -2074,7 +2074,7 @@
                             </div>
                             <div id="validationMsg"
                                 style="display:none; text-align:right; color:#ef4444; font-size:0.75rem; font-weight:800; margin-top:0.5rem;">
-                                ⚠ A SOMA DAS PARCELAS NÃO CONFERE COM O TOTAL
+                                ⚠ A SOMA DAS PARCELAS NÃO CONFERE COM O TOTAL <span id="validationDiffText" style="font-weight:700;"></span>
                                 <button type="button" onclick="recalcularValoresParcelas()" style="background: none; border: none; color: #38bdf8; text-decoration: underline; cursor: pointer; font-weight: 800; font-size: 0.75rem; margin-left: 8px;">
                                     Recalcular agora
                                 </button>
@@ -2582,7 +2582,7 @@
     </div>
 
     <!-- MODAL: CONFIRMAÇÃO POR PIN (6 DÍGITOS) -->
-    <div id="pinModal" class="modal-overlay">
+    <div id="pinModal" class="modal-overlay" style="z-index: 10050;">
         <div class="modal-v2"
             style="max-width: 450px; text-align: center; padding: 2rem; background: #0f172a; border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; margin: 10% auto;">
             <div style="display: flex; flex-direction: column; align-items: center; gap: 1rem; margin-bottom: 1.5rem;">
@@ -2597,6 +2597,8 @@
                         confirmar a exclusão:</p>
                 </div>
 
+                <div id="pinDiffDetails" style="display: none; width: 100%;"></div>
+
                 <div id="generatedPinDisplay"
                     style="background: rgba(129, 140, 248, 0.1); border: 2px dashed rgba(129, 140, 248, 0.3); border-radius: 16px; padding: 1.2rem; width: 100%; max-width: 300px; margin: 0.5rem 0;">
                     <span id="pinChallengeValue"
@@ -2605,17 +2607,17 @@
             </div>
 
             <div class="pin-inputs" style="display: flex; gap: 0.6rem; justify-content: center; margin: 1.5rem 0;">
-                <input type="password" maxlength="1" class="pin-field" data-index="0" oninput="movePinFocus(this)"
+                <input type="password" inputmode="numeric" maxlength="1" class="pin-field" data-index="0" oninput="movePinFocus(this)" onkeydown="handlePinKeydown(event, this)"
                     style="width: 45px; height: 60px; background: rgba(255, 255, 255, 0.05); border: 2px solid rgba(255, 255, 255, 0.1); border-radius: 12px; font-size: 2rem; font-weight: 800; color: white; text-align: center; outline: none; transition: all 0.3s;">
-                <input type="password" maxlength="1" class="pin-field" data-index="1" oninput="movePinFocus(this)"
+                <input type="password" inputmode="numeric" maxlength="1" class="pin-field" data-index="1" oninput="movePinFocus(this)" onkeydown="handlePinKeydown(event, this)"
                     style="width: 45px; height: 60px; background: rgba(255, 255, 255, 0.05); border: 2px solid rgba(255, 255, 255, 0.1); border-radius: 12px; font-size: 2rem; font-weight: 800; color: white; text-align: center; outline: none; transition: all 0.3s;">
-                <input type="password" maxlength="1" class="pin-field" data-index="2" oninput="movePinFocus(this)"
+                <input type="password" inputmode="numeric" maxlength="1" class="pin-field" data-index="2" oninput="movePinFocus(this)" onkeydown="handlePinKeydown(event, this)"
                     style="width: 45px; height: 60px; background: rgba(255, 255, 255, 0.05); border: 2px solid rgba(255, 255, 255, 0.1); border-radius: 12px; font-size: 2rem; font-weight: 800; color: white; text-align: center; outline: none; transition: all 0.3s;">
-                <input type="password" maxlength="1" class="pin-field" data-index="3" oninput="movePinFocus(this)"
+                <input type="password" inputmode="numeric" maxlength="1" class="pin-field" data-index="3" oninput="movePinFocus(this)" onkeydown="handlePinKeydown(event, this)"
                     style="width: 45px; height: 60px; background: rgba(255, 255, 255, 0.05); border: 2px solid rgba(255, 255, 255, 0.1); border-radius: 12px; font-size: 2rem; font-weight: 800; color: white; text-align: center; outline: none; transition: all 0.3s;">
-                <input type="password" maxlength="1" class="pin-field" data-index="4" oninput="movePinFocus(this)"
+                <input type="password" inputmode="numeric" maxlength="1" class="pin-field" data-index="4" oninput="movePinFocus(this)" onkeydown="handlePinKeydown(event, this)"
                     style="width: 45px; height: 60px; background: rgba(255, 255, 255, 0.05); border: 2px solid rgba(255, 255, 255, 0.1); border-radius: 12px; font-size: 2rem; font-weight: 800; color: white; text-align: center; outline: none; transition: all 0.3s;">
-                <input type="password" maxlength="1" class="pin-field" data-index="5" oninput="movePinFocus(this)"
+                <input type="password" inputmode="numeric" maxlength="1" class="pin-field" data-index="5" oninput="movePinFocus(this)" onkeydown="handlePinKeydown(event, this)"
                     style="width: 45px; height: 60px; background: rgba(255, 255, 255, 0.05); border: 2px solid rgba(255, 255, 255, 0.1); border-radius: 12px; font-size: 2rem; font-weight: 800; color: white; text-align: center; outline: none; transition: all 0.3s;">
             </div>
 
@@ -2689,7 +2691,7 @@
     </div>
 
     <!-- SCRIPTS -->
-    <script src="compras.js?v=20261215_parcelas_auto_distribuicao"></script>
+    <script src="compras.js?v=20261218_parcelas_divergencia_pin"></script>
     <script src="orb_menu.js?v=20260901_06"></script>
     <script>
         if (typeof lucide !== 'undefined') lucide.createIcons();

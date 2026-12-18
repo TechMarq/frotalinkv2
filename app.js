@@ -1394,8 +1394,12 @@ document.addEventListener('click', (e) => {
     // Também fechar modais de detalhe ao clicar no overlay
     const vModal = document.getElementById('vehicleDetailModal');
     const dModal = document.getElementById('driverDetailModal');
+    const mModal = document.getElementById('maintenanceModal');
     if (e.target === vModal) closeVehicleDetail();
     if (e.target === dModal) closeDriverDetail();
+    if (mModal && mModal.style.display === 'flex' && e.target === mModal) {
+        closeMaintenanceModal();
+    }
 });
 
 
@@ -2303,7 +2307,7 @@ function openMaintenanceModal(vehicleId, intendedStatus = null) {
     if (modalTitle) {
         const placa = v.placa || 'Veículo';
         const modelo = v.modelo ? ` · ${v.modelo}` : '';
-        modalTitle.innerHTML = `Situação Atual e Histórico <span style="font-size: 0.84rem; font-weight: 700; color: #15803d; background: rgba(45, 158, 107, 0.12); padding: 3px 10px; border-radius: 8px; border: 1px solid rgba(45, 158, 107, 0.25); margin-left: 0.5rem; display: inline-flex; align-items: center; gap: 0.3rem;"><i data-lucide="truck" style="width: 14px; height: 14px; color: #2d9e6b;"></i> ${placa}${modelo}</span>`;
+        modalTitle.innerHTML = `Situação Atual e Histórico <span class="maint-title-vehicle-badge"><i data-lucide="truck"></i> ${placa}${modelo}</span>`;
     }
 
     const oficinaInput = document.getElementById('maintOficinaSelect');
@@ -2728,12 +2732,169 @@ if (!window._maintLightboxEscListener) {
     });
 }
 
-function closeMaintenanceModal() {
-    document.getElementById('maintPendingStatus').value = '';
-    document.getElementById('maintenanceModal').style.display = 'none';
+let pendingMaintDiscardAction = null;
+
+function inspectMaintDraftState({ desc = '', prazo = '', semPrazo = true, filesCount = 0 } = {}) {
+    const trimmedDesc = String(desc || '').trim();
+    const hasDesc = trimmedDesc.length > 0;
+    const count = Math.max(0, Number(filesCount) || 0);
+    const trimmedPrazo = String(prazo || '').trim();
+    const hasPrazo = !semPrazo && trimmedPrazo.length > 0;
+    const hasDraft = hasDesc || count > 0 || hasPrazo;
+
+    const summaryItems = [];
+    if (hasDesc) {
+        const snippet = trimmedDesc.length > 80 ? `${trimmedDesc.slice(0, 77)}...` : trimmedDesc;
+        summaryItems.push(`Descrição: "${snippet}"`);
+    }
+    if (hasPrazo) {
+        const pts = trimmedPrazo.slice(0, 10).split('-');
+        const dateBr = pts.length === 3 ? `${pts[2]}/${pts[1]}/${pts[0]}` : trimmedPrazo;
+        summaryItems.push(`Prazo definido: ${dateBr}`);
+    }
+    if (count > 0) {
+        summaryItems.push(`${count} anexo(s) selecionado(s)`);
+    }
+
+    return {
+        hasDraft,
+        hasDesc,
+        hasPrazo,
+        filesCount: count,
+        summaryItems
+    };
+}
+
+function hasPendingMaintNewLogDraft() {
+    const modal = document.getElementById('maintenanceModal');
+    if (!modal || modal.style.display !== 'flex') {
+        return inspectMaintDraftState({});
+    }
+    const newLogGrid = document.getElementById('maintNewLogGrid');
+    if (newLogGrid && newLogGrid.style.display === 'none') {
+        return inspectMaintDraftState({});
+    }
+
+    const desc = document.getElementById('newLogDesc')?.value || '';
+    const prazo = document.getElementById('newLogPrazo')?.value || '';
+    const semPrazoEl = document.getElementById('newLogSemPrazo');
+    const semPrazo = semPrazoEl ? !!semPrazoEl.checked : true;
+    const filesCount = Array.isArray(selectedMaintFiles) ? selectedMaintFiles.length : 0;
+
+    return inspectMaintDraftState({ desc, prazo, semPrazo, filesCount });
+}
+
+function resetMaintNewLogDraftFields() {
+    const descEl = document.getElementById('newLogDesc');
+    if (descEl) {
+        descEl.value = '';
+        descEl.style.height = 'auto';
+    }
+    const prazoEl = document.getElementById('newLogPrazo');
+    if (prazoEl) prazoEl.value = '';
+    const semPrazoEl = document.getElementById('newLogSemPrazo');
+    if (semPrazoEl) semPrazoEl.checked = true;
     selectedMaintFiles = [];
     renderSelectedMaintFiles();
+}
+
+function openMaintDiscardConfirmModal(mode = 'close') {
+    const modal = document.getElementById('maintDiscardConfirmModal');
+    const info = hasPendingMaintNewLogDraft();
+    if (!modal || !info.hasDraft) return false;
+
+    pendingMaintDiscardAction = mode;
+
+    const titleEl = document.getElementById('maintDiscardTitle');
+    const msgEl = document.getElementById('maintDiscardMsg');
+    const summaryEl = document.getElementById('maintDiscardSummary');
+    const addSaveBtn = document.getElementById('btnMaintDiscardAddAndSave');
+    const confirmBtn = document.getElementById('btnMaintDiscardConfirm');
+
+    const isSaveHeader = mode === 'save_header';
+    const hasAddPerm = window.canDo ? window.canDo('frota_alocacoes', 'add') : true;
+    const isAdmin = window.currentUserRole === 'admin';
+
+    if (titleEl) {
+        titleEl.textContent = isSaveHeader
+            ? 'Situação preenchida ainda não adicionada'
+            : 'Descartar situação preenchida?';
+    }
+    if (msgEl) {
+        msgEl.textContent = isSaveHeader
+            ? 'Você preencheu informações em "Novo Registro de Situação", mas clicou em "Salvar Cabeçalho" antes de clicar em "+ Adicionar Situação". O que deseja fazer?'
+            : 'Você preencheu informações em "Novo Registro de Situação" e ainda não clicou em "+ Adicionar Situação". Se sair agora, esses dados serão perdidos.';
+    }
+    if (summaryEl) {
+        summaryEl.innerHTML = info.summaryItems
+            .map(item => `<div>• ${escapeMaintHtml(item)}</div>`)
+            .join('');
+    }
+    if (addSaveBtn) {
+        addSaveBtn.style.display = (isSaveHeader && (hasAddPerm || isAdmin)) ? 'inline-flex' : 'none';
+    }
+    if (confirmBtn) {
+        confirmBtn.textContent = isSaveHeader
+            ? 'Descartar situação e salvar só o cabeçalho'
+            : 'Descartar e fechar';
+    }
+
+    modal.style.display = 'flex';
+    if (window.lucide) lucide.createIcons();
+    return true;
+}
+
+window.closeMaintDiscardConfirmModal = function(shouldFocusDesc = true) {
+    const modal = document.getElementById('maintDiscardConfirmModal');
+    if (modal) modal.style.display = 'none';
+    pendingMaintDiscardAction = null;
+    if (shouldFocusDesc) {
+        setTimeout(() => {
+            const descEl = document.getElementById('newLogDesc');
+            if (descEl && document.getElementById('maintenanceModal')?.style.display === 'flex') {
+                descEl.focus();
+            }
+        }, 40);
+    }
+};
+
+window.confirmMaintDiscardAndProceed = async function() {
+    const mode = pendingMaintDiscardAction || 'close';
+    window.closeMaintDiscardConfirmModal(false);
+    resetMaintNewLogDraftFields();
+
+    if (mode === 'save_header') {
+        await executeMaintenanceHeaderSave();
+    } else {
+        closeMaintenanceModal(true);
+    }
+};
+
+window.confirmMaintAddLogAndSaveHeader = async function() {
+    window.closeMaintDiscardConfirmModal(false);
+    const added = await addMaintLog();
+    if (added) {
+        await executeMaintenanceHeaderSave();
+    } else {
+        const descEl = document.getElementById('newLogDesc');
+        if (descEl) descEl.focus();
+    }
+};
+
+function closeMaintenanceModal(force = false) {
+    if (!force && hasPendingMaintNewLogDraft().hasDraft) {
+        openMaintDiscardConfirmModal('close');
+        return false;
+    }
+    const discardModal = document.getElementById('maintDiscardConfirmModal');
+    if (discardModal) discardModal.style.display = 'none';
+    pendingMaintDiscardAction = null;
+
+    document.getElementById('maintPendingStatus').value = '';
+    document.getElementById('maintenanceModal').style.display = 'none';
+    resetMaintNewLogDraftFields();
     renderAll();
+    return true;
 }
 
 function escapeMaintHtml(str) {
@@ -3136,16 +3297,19 @@ async function sendMaintLogNotification(logId, event) {
 async function addMaintLog() {
     const vehicleId = document.getElementById('maintVehicleId').value;
     const data = document.getElementById('newLogDate').value;
-    const desc = document.getElementById('newLogDesc').value;
+    const desc = (document.getElementById('newLogDesc').value || '').trim();
 
-    if (!desc) return alert('Descreva a situação.');
+    if (!desc) {
+        alert('Descreva a situação.');
+        return false;
+    }
 
     // Check permissions
     const hasAdd = window.canDo ? window.canDo('frota_alocacoes', 'add') : true;
     const isAdmin = window.currentUserRole === 'admin';
     if (!hasAdd && !isAdmin) {
         alert('Você não tem permissão para adicionar históricos.');
-        return;
+        return false;
     }
 
     const btnAdd = document.getElementById('btnAddMaintLog');
@@ -3292,8 +3456,10 @@ async function addMaintLog() {
         if (usedFallbackNoMeta) {
             alert('Situação salva! Aviso: execute sql/56_veiculo_situacoes_log_oficina_motivo.sql e sql/58_frota_prazo_e_tipo_seguro.sql no Supabase para gravar Oficina, Motivo e Prazo em cada registro.');
         }
+        return true;
     } catch (err) {
         alert('Erro ao salvar log: ' + err.message);
+        return false;
     } finally {
         if (btnAdd) {
             btnAdd.disabled = false;
@@ -3714,6 +3880,17 @@ async function handleMaintenanceSubmit(e) {
     e.preventDefault();
     if (!client) return;
 
+    if (hasPendingMaintNewLogDraft().hasDraft) {
+        openMaintDiscardConfirmModal('save_header');
+        return;
+    }
+
+    await executeMaintenanceHeaderSave();
+}
+
+async function executeMaintenanceHeaderSave() {
+    if (!client) return;
+
     const vehicleId = document.getElementById('maintVehicleId').value;
     const oficinaInput = document.getElementById('maintOficinaSelect');
     const oficinaNome = oficinaInput ? oficinaInput.value : 'Não informado';
@@ -3744,8 +3921,7 @@ async function handleMaintenanceSubmit(e) {
         }
 
         alert('Informações atualizadas com sucesso!');
-        document.getElementById('maintPendingStatus').value = '';
-        document.getElementById('maintenanceModal').style.display = 'none';
+        closeMaintenanceModal(true);
         // Atualiza o veículo em memória com os novos dados de manutenção
         updateVehicleInMemory(vehicleId, {
             status_alocacao: newStatus,
@@ -5822,6 +5998,9 @@ window.addEventListener('keydown', (e) => {
     // 1. ESC: Fechar modal ativo
     if (e.key === 'Escape') {
         const modalsToClose = [
+            { el: document.getElementById('maintDiscardConfirmModal'), closeFn: () => typeof closeMaintDiscardConfirmModal === 'function' && closeMaintDiscardConfirmModal() },
+            { el: document.getElementById('maintImageLightbox'), closeFn: () => typeof closeMaintLightbox === 'function' && closeMaintLightbox() },
+            { el: document.getElementById('editMaintLogModal'), closeFn: () => typeof closeEditMaintLogModal === 'function' && closeEditMaintLogModal() },
             { el: document.getElementById('addModal'), closeFn: closeAddModal },
             { el: document.getElementById('driverModal'), closeFn: closeDriverModal },
             { el: document.getElementById('vehicleDetailModal'), closeFn: () => typeof closeVehicleDetail === 'function' && closeVehicleDetail() },
@@ -5844,6 +6023,11 @@ window.addEventListener('keydown', (e) => {
 
     // 2. Ctrl + Enter ou Cmd + Enter: Salvar formulário do modal ativo
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        const discardModal = document.getElementById('maintDiscardConfirmModal');
+        const lightboxModal = document.getElementById('maintImageLightbox');
+        if ((discardModal && discardModal.style.display === 'flex') || (lightboxModal && lightboxModal.style.display === 'flex')) {
+            return;
+        }
         const activeModal = document.querySelector('.modal-overlay[style*="display: flex"], .modal-overlay.active, .modal-overlay.open');
         if (activeModal) {
             e.preventDefault();
@@ -7438,6 +7622,9 @@ function switchSetupSubTab(subTabKey) {
     if (window.lucide) lucide.createIcons();
 }
 window.switchSetupSubTab = switchSetupSubTab;
+window.__frotaMaintDraftHelpers = {
+    inspectMaintDraftState
+};
 
 
 

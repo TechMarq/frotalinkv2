@@ -22,7 +22,7 @@
         href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@700&display=swap"
         rel="stylesheet">
     <!-- CSS -->
-    <link rel="stylesheet" href="style.css?v=20261203_colunas_padrao_usuario">
+    <link rel="stylesheet" href="style.css?v=20261218_tema_maint_filtros_app">
     <link rel="stylesheet" href="orb_menu.css">
     <!-- Lucide Icons -->
     <script defer src="https://unpkg.com/lucide@latest"></script>
@@ -44,22 +44,30 @@
            ========================================================================== */
 
         /* Desktop vs Mobile Visibilidade Base */
+        .mobile-frota-filters-row1 {
+            display: contents;
+        }
+
         @media (min-width: 769px) {
             .desktop-table-view {
                 display: block !important;
             }
+
             .mobile-fleet-cards-container {
                 display: none !important;
             }
+
             .mobile-bottom-nav {
                 display: none !important;
             }
+
             .mobile-alerts-wrapper {
                 display: none !important;
             }
         }
 
         @media (max-width: 768px) {
+
             /* Container Geral Mobile */
             .container {
                 padding: 0.5rem 0.65rem 95px 0.65rem !important;
@@ -71,8 +79,8 @@
 
             /* Ocultar elementos desnecessários e de escrita/edição no celular */
             .nav-tabs,
-            .admin-actions > button,
-            .admin-actions .notification-wrapper > button,
+            .admin-actions>button,
+            .admin-actions .notification-wrapper>button,
             .btn-col-config,
             .col-panel,
             #setupView,
@@ -87,10 +95,10 @@
             #btnImport,
             #importExcel,
             #selectionBadge-vehicles,
-            .col-config-bar > div:not(.status-filters),
-            .view-header-actions > div:not(.status-filters),
+            .col-config-bar>div:not(.status-filters),
+            .view-header-actions>div:not(.status-filters):not(.mobile-frota-filters-wrap),
             .btn-add,
-            .controls > div > a[href="home.html"] {
+            .controls>div>a[href="home.html"] {
                 display: none !important;
                 visibility: hidden !important;
                 pointer-events: none !important;
@@ -280,9 +288,9 @@
                 border: 1px solid var(--border-card) !important;
             }
 
-            #auth-user-btn > div,
-            #auth-user-btn > span:not(:first-child),
-            #auth-user-btn > svg {
+            #auth-user-btn>div,
+            #auth-user-btn>span:not(:first-child),
+            #auth-user-btn>svg {
                 display: none !important;
             }
 
@@ -327,6 +335,73 @@
             .view-header-actions {
                 margin-bottom: 0.55rem !important;
                 padding: 0 !important;
+            }
+
+            /* --- Filtros da Aba Frota no App (Mobile) --- */
+            .status-filter-separator {
+                display: none !important;
+            }
+
+            #vehiclesView .view-header-actions {
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: stretch !important;
+                gap: 0.45rem !important;
+                margin-bottom: 0.55rem !important;
+            }
+
+            .mobile-frota-filters-wrap {
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: stretch !important;
+                gap: 0.42rem !important;
+                width: 100% !important;
+            }
+
+            .mobile-frota-filters-row1 {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                gap: 0.35rem !important;
+                width: 100% !important;
+                flex-wrap: nowrap !important;
+                overflow-x: auto !important;
+                -webkit-overflow-scrolling: touch !important;
+                scrollbar-width: none !important;
+            }
+
+            .mobile-frota-filters-row1::-webkit-scrollbar {
+                display: none;
+            }
+
+            #vehicleStatusFilterGroup {
+                flex-shrink: 0 !important;
+                padding: 2px !important;
+                gap: 2px !important;
+            }
+
+            #vehicleStatusFilterGroup .vehicle-status-btn {
+                padding: 0.3rem 0.5rem !important;
+                font-size: 0.64rem !important;
+                gap: 0.25rem !important;
+            }
+
+            #vehicleStatusFilterGroup .vehicle-status-btn svg,
+            #vehicleStatusFilterGroup .vehicle-status-btn i {
+                width: 12px !important;
+                height: 12px !important;
+            }
+
+            #vehicleStatusFilterGroup .status-pill-count {
+                padding: 0.08rem 0.34rem !important;
+                font-size: 0.6rem !important;
+            }
+
+            #filter-veh-alertas {
+                flex-shrink: 0 !important;
+                padding: 0.32rem 0.58rem !important;
+                font-size: 0.65rem !important;
+                border-radius: 10px !important;
             }
 
             .status-filters {
@@ -562,7 +637,7 @@
                 background: var(--bg-card, #ffffff) !important;
                 border: 1px solid var(--border-card, #cbd5e1) !important;
                 color: var(--text-main, #0f172a) !important;
-                box-shadow: 0 1px 3px rgba(0,0,0,0.06) !important;
+                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06) !important;
             }
 
             .maint-file-chip-preview .chip-remove {
@@ -1082,8 +1157,8 @@
             }
 
             .detail-item.full-width,
-            .detail-grid > div[style*="grid-column: span 2"],
-            .detail-grid > div[style*="grid-column: 1 / -1"] {
+            .detail-grid>div[style*="grid-column: span 2"],
+            .detail-grid>div[style*="grid-column: 1 / -1"] {
                 grid-column: 1 / -1 !important;
             }
 
@@ -1128,14 +1203,26 @@
                 color: var(--text-muted) !important;
             }
 
-            .maint-grid-top input,
-            .maint-grid-new input {
-                height: 34px !important;
-                font-size: 0.78rem !important;
+            .maint-grid-top input:not([type="checkbox"]),
+            .maint-grid-new input:not([type="checkbox"]) {
+                height: 36px !important;
+                font-size: 0.8rem !important;
                 padding: 0.35rem 0.6rem !important;
                 border-radius: 8px !important;
                 box-sizing: border-box !important;
                 width: 100% !important;
+                background: #0f172a !important;
+                border: 1px solid rgba(148, 163, 184, 0.26) !important;
+                color: #f8fafc !important;
+                color-scheme: dark;
+            }
+
+            [data-theme="green_pastel"] .maint-grid-top input:not([type="checkbox"]),
+            [data-theme="green_pastel"] .maint-grid-new input:not([type="checkbox"]) {
+                background: #ffffff !important;
+                border: 1px solid rgba(45, 158, 107, 0.28) !important;
+                color: #1a2e25 !important;
+                color-scheme: light;
             }
 
             .maint-grid-new {
@@ -1168,16 +1255,28 @@
                 word-break: break-word !important;
                 white-space: pre-wrap !important;
                 font-family: inherit !important;
-                background: rgba(0, 0, 0, 0.25) !important;
-                border: 1px solid rgba(255, 255, 255, 0.12) !important;
-                color: var(--text-main) !important;
+                background: #0f172a !important;
+                border: 1px solid rgba(148, 163, 184, 0.26) !important;
+                color: #f8fafc !important;
+                color-scheme: dark;
+            }
+
+            #newLogDesc::placeholder,
+            #editMaintLogDesc::placeholder {
+                color: #94a3b8 !important;
             }
 
             [data-theme="green_pastel"] #newLogDesc,
             [data-theme="green_pastel"] #editMaintLogDesc {
                 background: #ffffff !important;
-                border: 1px solid rgba(45, 158, 107, 0.25) !important;
+                border: 1px solid rgba(45, 158, 107, 0.28) !important;
                 color: #1a2e25 !important;
+                color-scheme: light;
+            }
+
+            [data-theme="green_pastel"] #newLogDesc::placeholder,
+            [data-theme="green_pastel"] #editMaintLogDesc::placeholder {
+                color: #5a7a6a !important;
             }
 
             .maint-add-btn-wrapper {
@@ -1201,8 +1300,8 @@
                 max-height: 240px !important;
                 padding: 0.5rem 0.4rem !important;
                 border-radius: 10px !important;
-                background: #fbfdfc !important;
-                border: 1px solid rgba(45, 158, 107, 0.2) !important;
+                background: rgba(15, 23, 42, 0.72) !important;
+                border: 1px solid rgba(255, 255, 255, 0.1) !important;
                 margin-bottom: 0.4rem !important;
                 display: flex !important;
                 flex-direction: column !important;
@@ -1211,6 +1310,11 @@
                 box-sizing: border-box !important;
                 overflow-y: auto !important;
                 -webkit-overflow-scrolling: touch !important;
+            }
+
+            [data-theme="green_pastel"] #maintLogHistory {
+                background: #f6fbf8 !important;
+                border: 1px solid rgba(45, 158, 107, 0.22) !important;
             }
 
             .maint-timeline-card {
@@ -1356,6 +1460,7 @@
             -webkit-overflow-scrolling: touch;
             scrollbar-width: none;
         }
+
         .vehicle-status-segmented::-webkit-scrollbar {
             display: none;
         }
@@ -1395,12 +1500,12 @@
         }
 
         [data-theme="green_pastel"] .vehicle-status-btn {
-            color: #64748b;
+            color: #5a7a6a;
         }
 
         [data-theme="green_pastel"] .vehicle-status-btn .status-pill-count {
-            background: #f1f5f9;
-            color: #64748b;
+            background: rgba(45, 158, 107, 0.12);
+            color: #5a7a6a;
         }
 
         .vehicle-status-btn:hover {
@@ -1409,8 +1514,8 @@
         }
 
         [data-theme="green_pastel"] .vehicle-status-btn:hover {
-            color: #0f172a;
-            background: #f8fafc;
+            color: #1a2e25;
+            background: #f0f7f4;
         }
 
         /* Ativo - ATIVOS */
@@ -1419,16 +1524,19 @@
             color: #10b981;
             border: 1px solid rgba(16, 185, 129, 0.4);
         }
+
         [data-theme="green_pastel"] .vehicle-status-btn.active.btn-status-ativo {
             background: #10b981;
             color: #ffffff;
             border: 1px solid #059669;
             box-shadow: 0 2px 8px rgba(16, 185, 129, 0.35);
         }
+
         .vehicle-status-btn.active.btn-status-ativo .status-pill-count {
             background: rgba(16, 185, 129, 0.3);
             color: #ffffff;
         }
+
         [data-theme="green_pastel"] .vehicle-status-btn.active.btn-status-ativo .status-pill-count {
             background: rgba(255, 255, 255, 0.25);
             color: #ffffff;
@@ -1440,16 +1548,19 @@
             color: #ef4444;
             border: 1px solid rgba(239, 68, 68, 0.4);
         }
+
         [data-theme="green_pastel"] .vehicle-status-btn.active.btn-status-inativo {
             background: #ef4444;
             color: #ffffff;
             border: 1px solid #dc2626;
             box-shadow: 0 2px 8px rgba(239, 68, 68, 0.35);
         }
+
         .vehicle-status-btn.active.btn-status-inativo .status-pill-count {
             background: rgba(239, 68, 68, 0.3);
             color: #ffffff;
         }
+
         [data-theme="green_pastel"] .vehicle-status-btn.active.btn-status-inativo .status-pill-count {
             background: rgba(255, 255, 255, 0.25);
             color: #ffffff;
@@ -1461,16 +1572,19 @@
             color: #818cf8;
             border: 1px solid rgba(99, 102, 241, 0.4);
         }
+
         [data-theme="green_pastel"] .vehicle-status-btn.active.btn-status-todos {
             background: #059669;
             color: #ffffff;
             border: 1px solid #047857;
             box-shadow: 0 2px 8px rgba(5, 150, 105, 0.35);
         }
+
         .vehicle-status-btn.active.btn-status-todos .status-pill-count {
             background: rgba(99, 102, 241, 0.3);
             color: #ffffff;
         }
+
         [data-theme="green_pastel"] .vehicle-status-btn.active.btn-status-todos .status-pill-count {
             background: rgba(255, 255, 255, 0.25);
             color: #ffffff;
@@ -1487,65 +1601,447 @@
             font-weight: 800;
             transition: all 0.2s ease;
         }
+
         .filter-chip.filter-alertas .filter-count {
             background: rgba(239, 68, 68, 0.16);
             color: #ef4444;
             font-weight: 800;
         }
+
         .filter-chip.filter-alertas:hover {
             background: rgba(239, 68, 68, 0.15);
             border-color: rgba(239, 68, 68, 0.45);
             color: #dc2626;
             transform: translateY(-1px);
         }
+
         .filter-chip.filter-alertas.active {
             background: #ef4444 !important;
             color: #ffffff !important;
             border-color: #dc2626 !important;
             box-shadow: 0 0 12px rgba(239, 68, 68, 0.35) !important;
         }
+
         .filter-chip.filter-alertas.active .filter-count {
             background: rgba(255, 255, 255, 0.3) !important;
             color: #ffffff !important;
         }
+
         [data-theme="green_pastel"] .filter-chip.filter-alertas {
             background: #fff1f2;
             color: #e11d48;
             border-color: #fecdd3;
         }
+
         [data-theme="green_pastel"] .filter-chip.filter-alertas .filter-count {
             background: #ffe4e6;
             color: #be123c;
         }
+
         [data-theme="green_pastel"] .filter-chip.filter-alertas:hover {
             background: #ffe4e6;
             border-color: #fda4af;
             color: #be123c;
         }
+
         [data-theme="green_pastel"] .filter-chip.filter-alertas.active {
             background: #e11d48 !important;
             color: #ffffff !important;
             border-color: #be123c !important;
             box-shadow: 0 2px 8px rgba(225, 29, 72, 0.3) !important;
         }
+
         [data-theme="green_pastel"] .filter-chip.filter-alertas.active .filter-count {
             background: rgba(255, 255, 255, 0.3) !important;
             color: #ffffff !important;
         }
 
         /* =======================================================
-           🌿 HISTÓRICO DE MOVIMENTAÇÕES (MODAL) - 100% CLEAN VERDE
+           🌑 HISTÓRICO DE MOVIMENTAÇÕES & MODAIS (DARK MODE)
            ======================================================= */
-        #maintenanceModal #maintLogHistory,
-        #maintLogHistory,
+        #maintenanceModal .modal-title-vehicle-badge,
+        .maint-title-vehicle-badge {
+            font-size: 0.84rem;
+            font-weight: 700;
+            color: #a5b4fc;
+            background: rgba(99, 102, 241, 0.18);
+            padding: 3px 10px;
+            border-radius: 8px;
+            border: 1px solid rgba(99, 102, 241, 0.35);
+            margin-left: 0.25rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+        }
+
+        .maint-title-vehicle-badge svg,
+        .maint-title-vehicle-badge i {
+            width: 14px;
+            height: 14px;
+            color: #818cf8;
+        }
+
+        [data-theme="green_pastel"] .maint-title-vehicle-badge {
+            color: #15803d;
+            background: rgba(45, 158, 107, 0.12);
+            border-color: rgba(45, 158, 107, 0.25);
+        }
+
+        [data-theme="green_pastel"] .maint-title-vehicle-badge svg,
+        [data-theme="green_pastel"] .maint-title-vehicle-badge i {
+            color: #2d9e6b;
+        }
+
+        /* Inputs, Selects e Textareas nos Modais de Situação (Desktop + Mobile) */
+        #maintenanceModal .maint-section-card input:not([type="checkbox"]),
+        #maintenanceModal .maint-section-card textarea,
+        #editMaintLogModal input:not([type="checkbox"]),
+        #editMaintLogModal textarea {
+            background: #0f172a !important;
+            border: 1px solid rgba(148, 163, 184, 0.26) !important;
+            color: #f8fafc !important;
+            color-scheme: dark;
+            border-radius: 8px;
+            padding: 0.45rem 0.65rem;
+            font-family: inherit;
+        }
+
+        #maintenanceModal .maint-section-card input::placeholder,
+        #maintenanceModal .maint-section-card textarea::placeholder,
+        #editMaintLogModal input::placeholder,
+        #editMaintLogModal textarea::placeholder {
+            color: #94a3b8 !important;
+        }
+
+        #maintenanceModal .maint-section-card input:not([type="checkbox"]):focus,
+        #maintenanceModal .maint-section-card textarea:focus,
+        #editMaintLogModal input:not([type="checkbox"]):focus,
+        #editMaintLogModal textarea:focus {
+            border-color: #6366f1 !important;
+            box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25) !important;
+            outline: none !important;
+        }
+
+        [data-theme="green_pastel"] #maintenanceModal .maint-section-card input:not([type="checkbox"]),
+        [data-theme="green_pastel"] #maintenanceModal .maint-section-card textarea,
+        [data-theme="green_pastel"] #editMaintLogModal input:not([type="checkbox"]),
+        [data-theme="green_pastel"] #editMaintLogModal textarea {
+            background: #ffffff !important;
+            border: 1px solid rgba(45, 158, 107, 0.28) !important;
+            color: #1a2e25 !important;
+            color-scheme: light;
+        }
+
+        [data-theme="green_pastel"] #maintenanceModal .maint-section-card input::placeholder,
+        [data-theme="green_pastel"] #maintenanceModal .maint-section-card textarea::placeholder,
+        [data-theme="green_pastel"] #editMaintLogModal input::placeholder,
+        [data-theme="green_pastel"] #editMaintLogModal textarea::placeholder {
+            color: #5a7a6a !important;
+        }
+
+        [data-theme="green_pastel"] #maintenanceModal .maint-section-card input:not([type="checkbox"]):focus,
+        [data-theme="green_pastel"] #maintenanceModal .maint-section-card textarea:focus,
+        [data-theme="green_pastel"] #editMaintLogModal input:not([type="checkbox"]):focus,
+        [data-theme="green_pastel"] #editMaintLogModal textarea:focus {
+            border-color: #2d9e6b !important;
+            box-shadow: 0 0 0 3px rgba(45, 158, 107, 0.15) !important;
+        }
+
+        /* Botões secundários com contraste garantido nos modais de Situação */
+        #maintenanceModal .btn-secondary,
+        #editMaintLogModal .btn-secondary,
+        #maintDiscardConfirmModal .btn-secondary,
+        #maintImageLightbox .btn-secondary {
+            background: rgba(255, 255, 255, 0.08) !important;
+            border: 1px solid rgba(255, 255, 255, 0.16) !important;
+            color: #f8fafc !important;
+        }
+
+        #maintenanceModal .btn-secondary:hover,
+        #editMaintLogModal .btn-secondary:hover,
+        #maintDiscardConfirmModal .btn-secondary:hover,
+        #maintImageLightbox .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.14) !important;
+        }
+
+        [data-theme="green_pastel"] #maintenanceModal .btn-secondary,
+        [data-theme="green_pastel"] #editMaintLogModal .btn-secondary,
+        [data-theme="green_pastel"] #maintDiscardConfirmModal .btn-secondary,
+        [data-theme="green_pastel"] #maintImageLightbox .btn-secondary {
+            background: #f0f7f4 !important;
+            border: 1px solid rgba(45, 158, 107, 0.28) !important;
+            color: #1a7a50 !important;
+        }
+
+        [data-theme="green_pastel"] #maintenanceModal .btn-secondary:hover,
+        [data-theme="green_pastel"] #editMaintLogModal .btn-secondary:hover,
+        [data-theme="green_pastel"] #maintDiscardConfirmModal .btn-secondary:hover,
+        [data-theme="green_pastel"] #maintImageLightbox .btn-secondary:hover {
+            background: rgba(45, 158, 107, 0.14) !important;
+        }
+
+        /* Submodal Editar Situação */
+        #editMaintLogCard {
+            background: #0f172a !important;
+            border: 1px solid rgba(255, 255, 255, 0.12) !important;
+            color: #f8fafc !important;
+        }
+
+        [data-theme="green_pastel"] #editMaintLogCard {
+            background: #ffffff !important;
+            border: 1px solid rgba(45, 158, 107, 0.22) !important;
+            color: #1a2e25 !important;
+            box-shadow: 0 20px 50px rgba(45, 158, 107, 0.16) !important;
+        }
+
+        /* Viewer Lightbox de Anexos */
+        .maint-viewer-card {
+            background: #0f172a;
+            border-radius: 14px;
+            box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
+            max-width: 860px;
+            width: 92vw;
+            max-height: 88vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+
+        .maint-viewer-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem 1.1rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            background: #1e293b;
+        }
+
+        .maint-viewer-title {
+            font-size: 0.92rem;
+            color: #f8fafc;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 420px;
+        }
+
+        .maint-viewer-icon {
+            display: inline-flex;
+            align-items: center;
+            color: #818cf8;
+        }
+
+        .maint-viewer-close {
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            color: #94a3b8;
+            cursor: pointer;
+            padding: 0 0.3rem;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+        }
+
+        .maint-viewer-body {
+            padding: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #0b1120;
+            min-height: 250px;
+            max-height: 72vh;
+            overflow: auto;
+        }
+
+        [data-theme="green_pastel"] .maint-viewer-card {
+            background: #ffffff;
+            border-color: rgba(45, 158, 107, 0.22);
+            box-shadow: 0 16px 48px rgba(45, 158, 107, 0.22);
+        }
+
+        [data-theme="green_pastel"] .maint-viewer-header {
+            border-bottom-color: rgba(45, 158, 107, 0.16);
+            background: #f6fbf8;
+        }
+
+        [data-theme="green_pastel"] .maint-viewer-title {
+            color: #1a2e25;
+        }
+
+        [data-theme="green_pastel"] .maint-viewer-icon {
+            color: #2d9e6b;
+        }
+
+        [data-theme="green_pastel"] .maint-viewer-close {
+            color: #5a7a6a;
+        }
+
+        [data-theme="green_pastel"] .maint-viewer-body {
+            background: #f0f7f4;
+        }
+
+        /* Caixa de arquivos selecionados */
+        #maintSelectedFilesContainer {
+            width: 100%;
+            padding: 0.45rem 0.55rem;
+            border-radius: 8px;
+            background: rgba(99, 102, 241, 0.1);
+            border: 1px dashed rgba(129, 140, 248, 0.4);
+            gap: 0.4rem;
+            flex-wrap: wrap;
+            align-items: center;
+            box-sizing: border-box;
+        }
+
+        [data-theme="green_pastel"] #maintSelectedFilesContainer {
+            background: rgba(45, 158, 107, 0.06);
+            border-color: rgba(45, 158, 107, 0.32);
+        }
+
+        /* Botões de ação dentro dos cards da timeline (WhatsApp / Editar / Excluir) */
+        .maint-timeline-actions .btn-edit {
+            color: #a5b4fc !important;
+            background: rgba(99, 102, 241, 0.16) !important;
+            border: 1px solid rgba(99, 102, 241, 0.32) !important;
+        }
+
+        .maint-timeline-actions .btn-edit.btn-delete {
+            color: #fca5a5 !important;
+            background: rgba(239, 68, 68, 0.14) !important;
+            border: 1px solid rgba(239, 68, 68, 0.32) !important;
+        }
+
+        .maint-timeline-actions .btn-edit[onclick*="sendMaintLogNotification"] {
+            color: #34d399 !important;
+            background: rgba(16, 185, 129, 0.14) !important;
+            border: 1px solid rgba(16, 185, 129, 0.32) !important;
+        }
+
+        [data-theme="green_pastel"] .maint-timeline-actions .btn-edit {
+            color: #1a7a50 !important;
+            background: rgba(45, 158, 107, 0.12) !important;
+            border-color: rgba(45, 158, 107, 0.25) !important;
+        }
+
+        [data-theme="green_pastel"] .maint-timeline-actions .btn-edit.btn-delete {
+            color: #dc2626 !important;
+            background: rgba(224, 82, 82, 0.1) !important;
+            border-color: rgba(224, 82, 82, 0.25) !important;
+        }
+
+        [data-theme="green_pastel"] .maint-timeline-actions .btn-edit[onclick*="sendMaintLogNotification"] {
+            color: #15803d !important;
+            background: rgba(37, 211, 102, 0.12) !important;
+            border-color: rgba(37, 211, 102, 0.32) !important;
+        }
+
+        /* Timeline base (Dark) */
+        #maintLogHistory {
+            background: rgba(15, 23, 42, 0.72) !important;
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.25) !important;
+        }
+
+        .maint-count-badge {
+            background: rgba(99, 102, 241, 0.16) !important;
+            color: #a5b4fc !important;
+            border: 1px solid rgba(99, 102, 241, 0.35) !important;
+            font-weight: 700 !important;
+        }
+
+        .maint-timeline-card {
+            background: rgba(30, 41, 59, 0.88) !important;
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28) !important;
+            color: #f8fafc !important;
+        }
+
+        .maint-timeline-card:hover {
+            border-color: rgba(129, 140, 248, 0.55) !important;
+            box-shadow: 0 4px 14px rgba(99, 102, 241, 0.22) !important;
+        }
+
+        .maint-timeline-card-header {
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+        }
+
+        .maint-timeline-node {
+            background: #1e293b !important;
+            border: 2px solid #818cf8 !important;
+            box-shadow: 0 2px 6px rgba(99, 102, 241, 0.28) !important;
+        }
+
+        .maint-timeline-node svg,
+        .maint-timeline-node i {
+            color: #818cf8 !important;
+        }
+
+        .maint-timeline-line {
+            background: rgba(129, 140, 248, 0.28) !important;
+        }
+
+        .maint-timeline-date {
+            color: #a5b4fc !important;
+            font-weight: 800 !important;
+        }
+
+        .maint-timeline-date svg,
+        .maint-timeline-date i {
+            color: #818cf8 !important;
+        }
+
+        .maint-timeline-relative {
+            color: #a5b4fc !important;
+            background: rgba(99, 102, 241, 0.18) !important;
+            border: 1px solid rgba(99, 102, 241, 0.35) !important;
+        }
+
+        .maint-timeline-att-badge {
+            color: #fbbf24 !important;
+            background: rgba(245, 158, 11, 0.16) !important;
+            border: 1px solid rgba(245, 158, 11, 0.35) !important;
+        }
+
+        .maint-timeline-text {
+            color: #f8fafc !important;
+            font-size: 0.86rem !important;
+        }
+
+        .maint-timeline-footer {
+            border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+        }
+
+        .maint-timeline-author {
+            color: #94a3b8 !important;
+        }
+
+        #maintLogSearchInput {
+            background: #1e293b !important;
+            border: 1px solid rgba(148, 163, 184, 0.26) !important;
+            color: #f8fafc !important;
+        }
+
+        #maintLogSearchInput::placeholder {
+            color: #94a3b8 !important;
+        }
+
+        #maintLogSearchInput:focus {
+            border-color: #6366f1 !important;
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22) !important;
+            outline: none !important;
+        }
+
+        /* =======================================================
+           🌿 HISTÓRICO DE MOVIMENTAÇÕES - 100% CLEAN VERDE
+           ======================================================= */
         [data-theme="green_pastel"] #maintLogHistory {
-            background: #fbfdfc !important;
+            background: #f6fbf8 !important;
             border: 1px solid rgba(45, 158, 107, 0.22) !important;
             box-shadow: inset 0 1px 3px rgba(45, 158, 107, 0.05) !important;
         }
 
-        #maintenanceModal .maint-count-badge,
-        .maint-count-badge,
         [data-theme="green_pastel"] .maint-count-badge {
             background: rgba(45, 158, 107, 0.12) !important;
             color: #15803d !important;
@@ -1553,8 +2049,6 @@
             font-weight: 700 !important;
         }
 
-        #maintenanceModal .maint-timeline-card,
-        .maint-timeline-card,
         [data-theme="green_pastel"] .maint-timeline-card {
             background: #ffffff !important;
             border: 1px solid rgba(45, 158, 107, 0.22) !important;
@@ -1562,103 +2056,75 @@
             color: #1a2e25 !important;
         }
 
-        #maintenanceModal .maint-timeline-card:hover,
-        .maint-timeline-card:hover,
         [data-theme="green_pastel"] .maint-timeline-card:hover {
             border-color: #2d9e6b !important;
             box-shadow: 0 4px 14px rgba(45, 158, 107, 0.16) !important;
         }
 
-        #maintenanceModal .maint-timeline-card-header,
-        .maint-timeline-card-header,
         [data-theme="green_pastel"] .maint-timeline-card-header {
             border-bottom: 1px solid rgba(45, 158, 107, 0.12) !important;
         }
 
-        #maintenanceModal .maint-timeline-node,
-        .maint-timeline-node,
         [data-theme="green_pastel"] .maint-timeline-node {
             background: #ffffff !important;
             border: 2px solid #2d9e6b !important;
             box-shadow: 0 2px 6px rgba(45, 158, 107, 0.2) !important;
         }
 
-        #maintenanceModal .maint-timeline-node svg,
-        #maintenanceModal .maint-timeline-node i,
-        .maint-timeline-node svg,
-        .maint-timeline-node i,
         [data-theme="green_pastel"] .maint-timeline-node svg,
         [data-theme="green_pastel"] .maint-timeline-node i {
             color: #2d9e6b !important;
         }
 
-        #maintenanceModal .maint-timeline-line,
-        .maint-timeline-line,
         [data-theme="green_pastel"] .maint-timeline-line {
             background: rgba(45, 158, 107, 0.22) !important;
         }
 
-        #maintenanceModal .maint-timeline-date,
-        .maint-timeline-date,
         [data-theme="green_pastel"] .maint-timeline-date {
             color: #15803d !important;
             font-weight: 800 !important;
         }
 
-        #maintenanceModal .maint-timeline-date svg,
-        #maintenanceModal .maint-timeline-date i,
-        .maint-timeline-date svg,
-        .maint-timeline-date i,
         [data-theme="green_pastel"] .maint-timeline-date svg,
         [data-theme="green_pastel"] .maint-timeline-date i {
             color: #2d9e6b !important;
         }
 
-        #maintenanceModal .maint-timeline-relative,
-        .maint-timeline-relative,
         [data-theme="green_pastel"] .maint-timeline-relative {
             color: #15803d !important;
             background: rgba(45, 158, 107, 0.12) !important;
             border: 1px solid rgba(45, 158, 107, 0.22) !important;
         }
 
-        #maintenanceModal .maint-timeline-att-badge,
-        .maint-timeline-att-badge,
         [data-theme="green_pastel"] .maint-timeline-att-badge {
             color: #b45309 !important;
             background: rgba(245, 158, 11, 0.12) !important;
             border: 1px solid rgba(245, 158, 11, 0.3) !important;
         }
 
-        #maintenanceModal .maint-timeline-text,
-        .maint-timeline-text,
         [data-theme="green_pastel"] .maint-timeline-text {
             color: #1a2e25 !important;
             font-size: 0.86rem !important;
         }
 
-        #maintenanceModal .maint-timeline-footer,
-        .maint-timeline-footer,
         [data-theme="green_pastel"] .maint-timeline-footer {
-            border-top: 1px solid rgba(45, 158, 107, 0.08) !important;
+            border-top: 1px solid rgba(45, 158, 107, 0.1) !important;
         }
 
-        #maintenanceModal .maint-timeline-author,
-        .maint-timeline-author,
         [data-theme="green_pastel"] .maint-timeline-author {
             color: #5a7a6a !important;
         }
 
-        #maintenanceModal #maintLogSearchInput,
-        #maintLogSearchInput,
         [data-theme="green_pastel"] #maintLogSearchInput {
             background: #ffffff !important;
-            border: 1px solid rgba(45, 158, 107, 0.25) !important;
+            border: 1px solid rgba(45, 158, 107, 0.28) !important;
             color: #1a2e25 !important;
         }
 
-        #maintenanceModal #maintLogSearchInput:focus,
-        #maintLogSearchInput:focus,
+        [data-theme="green_pastel"] #maintLogSearchInput::placeholder {
+            color: #5a7a6a !important;
+        }
+
         [data-theme="green_pastel"] #maintLogSearchInput:focus {
             border-color: #2d9e6b !important;
             box-shadow: 0 0 0 3px rgba(45, 158, 107, 0.15) !important;
@@ -1691,11 +2157,19 @@
         }
 
         .maint-section-card {
-            background: #fbfdfc !important;
-            border: 1px solid rgba(45, 158, 107, 0.2) !important;
+            background: rgba(30, 41, 59, 0.82) !important;
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
             border-radius: 12px !important;
             padding: 0.85rem 1rem !important;
-            box-shadow: 0 1px 4px rgba(45, 158, 107, 0.05) !important;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28) !important;
+            color: #f8fafc !important;
+        }
+
+        [data-theme="green_pastel"] .maint-section-card {
+            background: #f6fbf8 !important;
+            border: 1px solid rgba(45, 158, 107, 0.22) !important;
+            box-shadow: 0 1px 4px rgba(45, 158, 107, 0.06) !important;
+            color: #1a2e25 !important;
         }
 
         .maint-split-right {
@@ -1717,6 +2191,7 @@
                 grid-template-columns: 1fr !important;
                 gap: 0.9rem !important;
             }
+
             .maint-split-timeline {
                 height: 320px !important;
                 max-height: 320px !important;
@@ -1732,7 +2207,11 @@
             flex-wrap: wrap !important;
             margin-top: 0.45rem !important;
             padding-top: 0.45rem !important;
-            border-top: 1px solid rgba(45, 158, 107, 0.12) !important;
+            border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+        }
+
+        [data-theme="green_pastel"] .maint-log-attachments {
+            border-top-color: rgba(45, 158, 107, 0.14) !important;
         }
 
         .maint-attach-thumb {
@@ -1745,10 +2224,10 @@
             max-height: 64px !important;
             border-radius: 8px !important;
             overflow: hidden !important;
-            border: 1px solid rgba(45, 158, 107, 0.28) !important;
+            border: 1px solid rgba(129, 140, 248, 0.35) !important;
             cursor: pointer !important;
-            background: #fbfdfc !important;
-            box-shadow: 0 1px 4px rgba(45, 158, 107, 0.08) !important;
+            background: #0f172a !important;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25) !important;
             transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease !important;
             display: flex !important;
             align-items: center !important;
@@ -1759,6 +2238,17 @@
 
         .maint-attach-thumb:hover {
             transform: translateY(-2px) scale(1.04) !important;
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3) !important;
+            border-color: #818cf8 !important;
+        }
+
+        [data-theme="green_pastel"] .maint-attach-thumb {
+            border-color: rgba(45, 158, 107, 0.28) !important;
+            background: #f6fbf8 !important;
+            box-shadow: 0 1px 4px rgba(45, 158, 107, 0.08) !important;
+        }
+
+        [data-theme="green_pastel"] .maint-attach-thumb:hover {
             box-shadow: 0 4px 12px rgba(45, 158, 107, 0.22) !important;
             border-color: #2d9e6b !important;
         }
@@ -1773,7 +2263,7 @@
         .maint-attach-thumb-overlay {
             position: absolute !important;
             inset: 0 !important;
-            background: rgba(0, 0, 0, 0.28) !important;
+            background: rgba(0, 0, 0, 0.35) !important;
             opacity: 0 !important;
             display: flex !important;
             align-items: center !important;
@@ -1795,8 +2285,8 @@
             max-width: 64px !important;
             max-height: 64px !important;
             border-radius: 8px !important;
-            border: 1px solid rgba(239, 68, 68, 0.28) !important;
-            background: #fff5f5 !important;
+            border: 1px solid rgba(239, 68, 68, 0.38) !important;
+            background: rgba(239, 68, 68, 0.14) !important;
             cursor: pointer !important;
             display: flex !important;
             flex-direction: column !important;
@@ -1805,26 +2295,36 @@
             gap: 2px !important;
             padding: 4px !important;
             box-sizing: border-box !important;
-            box-shadow: 0 1px 4px rgba(239, 68, 68, 0.08) !important;
+            box-shadow: 0 1px 4px rgba(239, 68, 68, 0.14) !important;
             transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease !important;
             flex-shrink: 0 !important;
         }
 
         .maint-attach-pdf-thumb:hover {
             transform: translateY(-2px) scale(1.04) !important;
-            box-shadow: 0 4px 12px rgba(239, 68, 68, 0.22) !important;
+            box-shadow: 0 4px 12px rgba(239, 68, 68, 0.25) !important;
             border-color: #ef4444 !important;
         }
 
         .maint-attach-pdf-thumb span {
             font-size: 0.58rem !important;
             font-weight: 700 !important;
-            color: #b91c1c !important;
+            color: #fca5a5 !important;
             max-width: 100% !important;
             overflow: hidden !important;
             text-overflow: ellipsis !important;
             white-space: nowrap !important;
             line-height: 1.1 !important;
+        }
+
+        [data-theme="green_pastel"] .maint-attach-pdf-thumb {
+            border-color: rgba(224, 82, 82, 0.28) !important;
+            background: #fff5f5 !important;
+            box-shadow: 0 1px 4px rgba(224, 82, 82, 0.08) !important;
+        }
+
+        [data-theme="green_pastel"] .maint-attach-pdf-thumb span {
+            color: #b91c1c !important;
         }
 
         /* Sub-abas horizontais em Cadastros */
@@ -1887,35 +2387,51 @@
             position: relative;
             transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
         }
+
         #maintNewLogCard.maint-drag-active,
         #editMaintLogCard.maint-drag-active {
+            border: 2px dashed #6366f1 !important;
+            background: rgba(99, 102, 241, 0.12) !important;
+            box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.18) !important;
+        }
+
+        [data-theme="green_pastel"] #maintNewLogCard.maint-drag-active,
+        [data-theme="green_pastel"] #editMaintLogCard.maint-drag-active {
             border: 2px dashed #2d9e6b !important;
             background: rgba(45, 158, 107, 0.08) !important;
             box-shadow: 0 0 0 4px rgba(45, 158, 107, 0.14) !important;
         }
+
         .maint-drop-overlay {
             display: none;
             position: absolute;
             inset: 0;
             z-index: 20;
             border-radius: inherit;
-            background: rgba(240, 253, 244, 0.92);
+            background: rgba(15, 23, 42, 0.92);
             backdrop-filter: blur(2px);
             pointer-events: none;
             align-items: center;
             justify-content: center;
             flex-direction: column;
             gap: 0.35rem;
-            color: #15803d;
+            color: #a5b4fc;
             font-weight: 800;
             font-size: 0.84rem;
             text-align: center;
             padding: 1rem;
         }
+
+        [data-theme="green_pastel"] .maint-drop-overlay {
+            background: rgba(240, 247, 244, 0.94);
+            color: #15803d;
+        }
+
         #maintNewLogCard.maint-drag-active .maint-drop-overlay,
         #editMaintLogCard.maint-drag-active .maint-drop-overlay {
             display: flex;
         }
+
         .maint-dropzone {
             display: flex;
             align-items: center;
@@ -1924,9 +2440,9 @@
             width: 100%;
             padding: 0.48rem 0.65rem;
             border-radius: 8px;
-            border: 1.5px dashed rgba(45, 158, 107, 0.38);
-            background: rgba(45, 158, 107, 0.04);
-            color: var(--text-muted);
+            border: 1.5px dashed rgba(129, 140, 248, 0.42);
+            background: rgba(99, 102, 241, 0.08);
+            color: #cbd5e1;
             font-size: 0.72rem;
             font-weight: 600;
             cursor: pointer;
@@ -1934,22 +2450,43 @@
             transition: all 0.16s ease;
             box-sizing: border-box;
         }
+
         .maint-dropzone:hover {
-            border-color: #2d9e6b;
-            background: rgba(45, 158, 107, 0.09);
-            color: #1b6d48;
+            border-color: #818cf8;
+            background: rgba(99, 102, 241, 0.16);
+            color: #f8fafc;
         }
+
+        [data-theme="green_pastel"] .maint-dropzone {
+            border-color: rgba(45, 158, 107, 0.38);
+            background: rgba(45, 158, 107, 0.05);
+            color: #5a7a6a;
+        }
+
+        [data-theme="green_pastel"] .maint-dropzone:hover {
+            border-color: #2d9e6b;
+            background: rgba(45, 158, 107, 0.1);
+            color: #1a7a50;
+        }
+
         .maint-file-preview-item {
             display: inline-flex;
             align-items: center;
             gap: 0.45rem;
             padding: 0.28rem 0.45rem 0.28rem 0.3rem;
             border-radius: 8px;
-            background: #ffffff;
-            border: 1px solid rgba(45, 158, 107, 0.25);
+            background: #1e293b;
+            border: 1px solid rgba(129, 140, 248, 0.32);
             max-width: 100%;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
         }
+
+        [data-theme="green_pastel"] .maint-file-preview-item {
+            background: #ffffff;
+            border-color: rgba(45, 158, 107, 0.25);
+            box-shadow: 0 1px 3px rgba(45, 158, 107, 0.08);
+        }
+
         .maint-file-preview-thumb {
             width: 38px;
             height: 38px;
@@ -1957,50 +2494,74 @@
             object-fit: cover;
             flex-shrink: 0;
             cursor: pointer;
-            border: 1px solid rgba(45, 158, 107, 0.2);
+            border: 1px solid rgba(129, 140, 248, 0.32);
             transition: transform 0.12s ease;
         }
+
+        [data-theme="green_pastel"] .maint-file-preview-thumb {
+            border-color: rgba(45, 158, 107, 0.24);
+        }
+
         .maint-file-preview-thumb:hover {
             transform: scale(1.06);
         }
+
         .maint-file-preview-pdf-icon {
             width: 38px;
             height: 38px;
             border-radius: 6px;
-            background: #fff5f5;
-            border: 1px solid rgba(239, 68, 68, 0.25);
-            color: #ef4444;
+            background: rgba(239, 68, 68, 0.16);
+            border: 1px solid rgba(239, 68, 68, 0.35);
+            color: #fca5a5;
             display: inline-flex;
             align-items: center;
             justify-content: center;
             flex-shrink: 0;
         }
+
+        [data-theme="green_pastel"] .maint-file-preview-pdf-icon {
+            background: #fff5f5;
+            border-color: rgba(224, 82, 82, 0.28);
+            color: #e05252;
+        }
+
         .maint-file-preview-meta {
             display: flex;
             flex-direction: column;
             min-width: 0;
             max-width: 135px;
         }
+
         .maint-file-preview-name {
             font-size: 0.72rem;
             font-weight: 700;
-            color: #0f172a;
+            color: #f8fafc;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
         }
+
+        [data-theme="green_pastel"] .maint-file-preview-name {
+            color: #1a2e25;
+        }
+
         .maint-file-preview-size {
             font-size: 0.63rem;
-            color: #64748b;
+            color: #94a3b8;
             font-weight: 600;
         }
+
+        [data-theme="green_pastel"] .maint-file-preview-size {
+            color: #5a7a6a;
+        }
+
         .maint-file-preview-remove {
             width: 20px;
             height: 20px;
             border-radius: 50%;
             border: none;
-            background: rgba(239, 68, 68, 0.12);
-            color: #ef4444;
+            background: rgba(239, 68, 68, 0.18);
+            color: #fca5a5;
             font-size: 0.9rem;
             line-height: 1;
             cursor: pointer;
@@ -2010,32 +2571,52 @@
             flex-shrink: 0;
             margin-left: 2px;
         }
+
+        [data-theme="green_pastel"] .maint-file-preview-remove {
+            background: rgba(224, 82, 82, 0.12);
+            color: #e05252;
+        }
+
         .maint-file-preview-remove:hover {
             background: #ef4444;
             color: #ffffff;
         }
+
         .maint-file-badge-new {
             font-size: 0.58rem;
             font-weight: 800;
             text-transform: uppercase;
-            color: #15803d;
-            background: rgba(45, 158, 107, 0.14);
+            color: #a5b4fc;
+            background: rgba(99, 102, 241, 0.22);
             padding: 1px 5px;
             border-radius: 999px;
             margin-left: 4px;
             vertical-align: middle;
         }
+
+        [data-theme="green_pastel"] .maint-file-badge-new {
+            color: #15803d;
+            background: rgba(45, 158, 107, 0.14);
+        }
+
         .maint-edit-removed-hint {
             font-size: 0.7rem;
             font-weight: 600;
-            color: #b45309;
-            background: rgba(245, 158, 11, 0.1);
-            border: 1px solid rgba(245, 158, 11, 0.25);
+            color: #fcd34d;
+            background: rgba(245, 158, 11, 0.14);
+            border: 1px solid rgba(245, 158, 11, 0.35);
             border-radius: 6px;
             padding: 0.3rem 0.55rem;
             margin-top: 0.45rem;
             display: none;
         }
+
+        [data-theme="green_pastel"] .maint-edit-removed-hint {
+            color: #b45309;
+            background: rgba(245, 158, 11, 0.1);
+            border-color: rgba(245, 158, 11, 0.25);
+        }
+
         /* --- Chips de Oficina / Motivo na Timeline do Histórico --- */
         .maint-timeline-meta-chips {
             display: flex;
@@ -2043,6 +2624,7 @@
             gap: 0.35rem;
             margin-bottom: 0.45rem;
         }
+
         .maint-meta-chip {
             display: inline-flex;
             align-items: center;
@@ -2055,36 +2637,60 @@
             max-width: 100%;
             word-break: break-word;
         }
+
         .maint-meta-oficina {
+            background: rgba(16, 185, 129, 0.14);
+            color: #6ee7b7;
+            border: 1px solid rgba(16, 185, 129, 0.32);
+        }
+
+        [data-theme="green_pastel"] .maint-meta-oficina {
             background: rgba(45, 158, 107, 0.1);
             color: #166534;
-            border: 1px solid rgba(45, 158, 107, 0.24);
+            border-color: rgba(45, 158, 107, 0.24);
         }
+
         .maint-meta-motivo {
+            background: rgba(245, 158, 11, 0.14);
+            color: #fcd34d;
+            border: 1px solid rgba(245, 158, 11, 0.32);
+        }
+
+        [data-theme="green_pastel"] .maint-meta-motivo {
             background: rgba(245, 158, 11, 0.1);
             color: #92400e;
-            border: 1px solid rgba(245, 158, 11, 0.28);
+            border-color: rgba(245, 158, 11, 0.28);
         }
+
         /* --- Tags e Controle de Prazo no Histórico e Alocações --- */
         .maint-sem-prazo-toggle {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.35rem;
-            font-size: 0.76rem;
-            font-weight: 700;
-            color: var(--text-muted);
-            cursor: pointer;
-            user-select: none;
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 0.35rem !important;
+            width: auto !important;
+            white-space: nowrap !important;
+            font-size: 0.74rem !important;
+            font-weight: 700 !important;
+            color: var(--text-muted) !important;
+            cursor: pointer !important;
+            user-select: none !important;
             margin: 0 !important;
             text-transform: none !important;
+            flex-shrink: 0 !important;
         }
+
         .maint-sem-prazo-toggle input[type="checkbox"] {
-            width: 15px;
-            height: 15px;
-            accent-color: #2d9e6b;
-            cursor: pointer;
-            margin: 0;
+            width: 16px !important;
+            height: 16px !important;
+            min-width: 16px !important;
+            max-width: 16px !important;
+            padding: 0 !important;
+            flex-shrink: 0 !important;
+            accent-color: var(--primary) !important;
+            cursor: pointer !important;
+            margin: 0 !important;
         }
+
         .maint-aloc-subrow {
             display: flex;
             align-items: center;
@@ -2092,6 +2698,7 @@
             gap: 0.4rem;
             margin-top: 4px;
         }
+
         .maint-prazo-tag {
             display: inline-flex;
             align-items: center;
@@ -2103,21 +2710,43 @@
             line-height: 1.25;
             white-space: nowrap;
         }
+
         .maint-prazo-ok {
-            background: rgba(16, 185, 129, 0.12);
-            color: #15803d;
-            border: 1px solid rgba(16, 185, 129, 0.3);
+            background: rgba(16, 185, 129, 0.16);
+            color: #6ee7b7;
+            border: 1px solid rgba(16, 185, 129, 0.35);
         }
+
+        [data-theme="green_pastel"] .maint-prazo-ok {
+            background: rgba(45, 158, 107, 0.12);
+            color: #15803d;
+            border-color: rgba(45, 158, 107, 0.3);
+        }
+
         .maint-prazo-today {
+            background: rgba(245, 158, 11, 0.16);
+            color: #fcd34d;
+            border: 1px solid rgba(245, 158, 11, 0.38);
+        }
+
+        [data-theme="green_pastel"] .maint-prazo-today {
             background: rgba(245, 158, 11, 0.14);
             color: #b45309;
-            border: 1px solid rgba(245, 158, 11, 0.35);
+            border-color: rgba(245, 158, 11, 0.35);
         }
+
         .maint-prazo-expired {
-            background: rgba(239, 68, 68, 0.13);
-            color: #dc2626;
-            border: 1px solid rgba(239, 68, 68, 0.35);
+            background: rgba(239, 68, 68, 0.16);
+            color: #fca5a5;
+            border: 1px solid rgba(239, 68, 68, 0.38);
         }
+
+        [data-theme="green_pastel"] .maint-prazo-expired {
+            background: rgba(224, 82, 82, 0.13);
+            color: #dc2626;
+            border-color: rgba(224, 82, 82, 0.35);
+        }
+
         /* --- Modal Relatório de Status da Frota --- */
         .sr-summary-badges {
             display: flex;
@@ -2125,6 +2754,7 @@
             gap: 0.45rem;
             margin-bottom: 0.75rem;
         }
+
         .sr-badge {
             display: inline-flex;
             align-items: center;
@@ -2134,6 +2764,7 @@
             font-size: 0.72rem;
             font-weight: 700;
         }
+
         .sr-opt-chip {
             display: inline-flex;
             align-items: center;
@@ -2148,11 +2779,13 @@
             cursor: pointer;
             user-select: none;
         }
+
         .sr-opt-chip input {
             accent-color: #2d9e6b;
             cursor: pointer;
             margin: 0;
         }
+
         .sr-textarea {
             width: 100%;
             min-height: 280px;
@@ -2168,6 +2801,7 @@
             color: #0f172a;
             box-sizing: border-box;
         }
+
         /* Barra de Atalhos Rápidos por Veículo (Detalhes do Veículo) */
         .vehicle-quick-modules {
             grid-column: 1 / -1;
@@ -2177,6 +2811,7 @@
             padding: 0.75rem 0.9rem;
             margin-bottom: 0.35rem;
         }
+
         .vehicle-quick-modules-title {
             font-size: 0.68rem;
             font-weight: 800;
@@ -2188,11 +2823,13 @@
             align-items: center;
             gap: 0.35rem;
         }
+
         .vehicle-quick-modules-grid {
             display: grid;
             grid-template-columns: repeat(5, minmax(0, 1fr));
             gap: 0.5rem;
         }
+
         .vqm-btn {
             display: inline-flex;
             flex-direction: column;
@@ -2210,36 +2847,44 @@
             text-align: center;
             transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
         }
+
         .vqm-btn:hover {
             transform: translateY(-2px);
             background: var(--vqm-hover-bg, #f8fafc);
             box-shadow: 0 6px 14px rgba(15, 23, 42, 0.09);
         }
+
         .vqm-btn i,
         .vqm-btn svg {
             width: 18px;
             height: 18px;
             flex-shrink: 0;
         }
+
         .vqm-label-full {
             display: inline;
         }
+
         .vqm-label-short {
             display: none;
         }
+
         @media (max-width: 720px) {
             .vehicle-quick-modules {
                 padding: 0.5rem 0.55rem;
                 margin-bottom: 0.25rem;
             }
+
             .vehicle-quick-modules-title {
                 font-size: 0.62rem;
                 margin-bottom: 0.4rem;
             }
+
             .vehicle-quick-modules-grid {
                 grid-template-columns: repeat(5, minmax(0, 1fr));
                 gap: 0.3rem;
             }
+
             .vqm-btn {
                 padding: 0.42rem 0.15rem;
                 gap: 0.2rem;
@@ -2247,14 +2892,17 @@
                 font-size: 0.6rem;
                 line-height: 1.1;
             }
+
             .vqm-btn i,
             .vqm-btn svg {
                 width: 15px;
                 height: 15px;
             }
+
             .vqm-label-full {
                 display: none;
             }
+
             .vqm-label-short {
                 display: inline;
                 white-space: nowrap;
@@ -2289,21 +2937,25 @@
                     <i data-lucide="chevron-left" style="width: 16px; height: 16px;"></i> Voltar ao Dashboard
                 </a>
                 <div class="mobile-alerts-wrapper" id="mobileAlertsWrapper">
-                    <button type="button" id="mobileStatusReportBtn" class="mobile-noti-btn mobile-status-report-btn" onclick="openStatusReportModal()" title="Relatório de Status (WhatsApp)">
+                    <button type="button" id="mobileStatusReportBtn" class="mobile-noti-btn mobile-status-report-btn"
+                        onclick="openStatusReportModal()" title="Relatório de Status (WhatsApp)">
                         <i data-lucide="message-square-text"></i>
                     </button>
-                    <button type="button" id="mobileUnlinkedBtn" class="mobile-noti-btn mobile-unlinked-btn" onclick="toggleUnlinkedPanel(event)" title="Condutores Disponíveis">
+                    <button type="button" id="mobileUnlinkedBtn" class="mobile-noti-btn mobile-unlinked-btn"
+                        onclick="toggleUnlinkedPanel(event)" title="Condutores Disponíveis">
                         <i data-lucide="users"></i>
                         <span id="mobileUnlinkedBadge" class="noti-badge" style="display: none;">0</span>
                     </button>
-                    <button type="button" id="mobileNotiBtn" class="mobile-noti-btn" onclick="toggleNotiPanel(event)" title="Notificações e Alertas">
+                    <button type="button" id="mobileNotiBtn" class="mobile-noti-btn" onclick="toggleNotiPanel(event)"
+                        title="Notificações e Alertas">
                         <i data-lucide="bell"></i>
                         <span id="mobileNotiBadge" class="noti-badge" style="display: none;">0</span>
                     </button>
                 </div>
             </div>
             <div class="frotalink-brand-inline">
-                <img src="img/icons/logo-frotalink-web.png?v=20261215_logo" alt="FrotaLink" class="frotalink-header-logo">
+                <img src="img/icons/logo-frotalink-web.png?v=20261215_logo" alt="FrotaLink"
+                    class="frotalink-header-logo">
                 <h1>FrotaLink</h1>
             </div>
             <p class="subtitle">Gestão Integrada de Veículos e Motoristas</p>
@@ -2407,15 +3059,18 @@
                             id="count-status-DISPONIVEL">0</span></button>
                 </div>
                 <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-                    <button class="btn btn-secondary" id="btnStatusReportWA" onclick="openStatusReportModal()" title="Gerar texto organizacional de Manutenção, Disponíveis e Condutores para copiar ou enviar via WhatsApp"
+                    <button class="btn btn-secondary" id="btnStatusReportWA" onclick="openStatusReportModal()"
+                        title="Gerar texto organizacional de Manutenção, Disponíveis e Condutores para copiar ou enviar via WhatsApp"
                         style="border: 1px solid rgba(37, 211, 102, 0.45); background: rgba(37, 211, 102, 0.12); color: #15803d; font-weight: 800; gap: 0.4rem; padding: 0.45rem 0.85rem; font-size: 0.8rem; border-radius: 8px; cursor: pointer; display: flex; align-items: center;">
                         <i data-lucide="message-square-text" style="width: 15px; height: 15px;"></i> Relatório Status
                     </button>
-                    <button class="btn btn-secondary" onclick="exportAllocationsToExcel()" title="Exportar Alocações para Excel"
+                    <button class="btn btn-secondary" onclick="exportAllocationsToExcel()"
+                        title="Exportar Alocações para Excel"
                         style="border: 1px solid rgba(16, 185, 129, 0.3); background: rgba(16, 185, 129, 0.1); color: #059669; font-weight: 700; gap: 0.4rem; padding: 0.45rem 0.8rem; font-size: 0.8rem; border-radius: 8px; cursor: pointer; display: flex; align-items: center;">
                         <i data-lucide="file-spreadsheet" style="width: 15px; height: 15px;"></i> Excel
                     </button>
-                    <button class="btn btn-secondary" onclick="exportAllocationsToPDF()" title="Exportar Alocações para PDF"
+                    <button class="btn btn-secondary" onclick="exportAllocationsToPDF()"
+                        title="Exportar Alocações para PDF"
                         style="border: 1px solid rgba(239, 68, 68, 0.3); background: rgba(239, 68, 68, 0.1); color: #ef4444; font-weight: 700; gap: 0.4rem; padding: 0.45rem 0.8rem; font-size: 0.8rem; border-radius: 8px; cursor: pointer; display: flex; align-items: center;">
                         <i data-lucide="file-text" style="width: 15px; height: 15px;"></i> PDF
                     </button>
@@ -2433,8 +3088,9 @@
                         <i data-lucide="bookmark-check" style="width:12px;height:12px;"></i> Padrão pessoal ativo
                     </span>
                     <div class="col-panel-actions-btns">
-                        <button type="button" id="btnColSystemReset-dashboard" class="btn-col-system-reset" style="display:none;"
-                            onclick="resetColumnsToSystemDefault('dashboard')" title="Limpar padrão pessoal e voltar ao padrão original do sistema">
+                        <button type="button" id="btnColSystemReset-dashboard" class="btn-col-system-reset"
+                            style="display:none;" onclick="resetColumnsToSystemDefault('dashboard')"
+                            title="Limpar padrão pessoal e voltar ao padrão original do sistema">
                             Padrão do sistema
                         </button>
                         <button type="button" class="btn-col-reset" onclick="resetColumns('dashboard')"
@@ -2467,36 +3123,45 @@
         <div id="vehiclesView" class="view-section">
             <div class="view-header-actions"
                 style="margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-                <div style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap;">
-                    <!-- Filtro Segmentado de Operação/Status do Veículo -->
-                    <div class="vehicle-status-segmented" id="vehicleStatusFilterGroup">
-                        <button type="button" class="vehicle-status-btn active btn-status-ativo" id="filter-veh-status-ATIVO"
-                            onclick="setVehicleStatusFilter('ATIVO')" title="Exibir apenas veículos ativos">
-                            <i data-lucide="check-circle-2" style="width: 14px; height: 14px;"></i> ATIVOS <span class="status-pill-count"
-                                id="count-veh-status-ATIVO">0</span>
-                        </button>
-                        <button type="button" class="vehicle-status-btn btn-status-inativo" id="filter-veh-status-INATIVO"
-                            onclick="setVehicleStatusFilter('INATIVO')" title="Exibir apenas veículos inativos">
-                            <i data-lucide="slash" style="width: 14px; height: 14px;"></i> INATIVOS <span class="status-pill-count"
-                                id="count-veh-status-INATIVO">0</span>
-                        </button>
-                        <button type="button" class="vehicle-status-btn btn-status-todos" id="filter-veh-status-TODOS"
-                            onclick="setVehicleStatusFilter('TODOS')" title="Exibir todos os veículos (ativos e inativos)">
-                            <i data-lucide="layers" style="width: 14px; height: 14px;"></i> TODOS <span class="status-pill-count"
-                                id="count-veh-status-TODOS">0</span>
+                <div class="mobile-frota-filters-wrap"
+                    style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap;">
+                    <div class="mobile-frota-filters-row1">
+                        <!-- Filtro Segmentado de Operação/Status do Veículo -->
+                        <div class="vehicle-status-segmented" id="vehicleStatusFilterGroup">
+                            <button type="button" class="vehicle-status-btn active btn-status-ativo"
+                                id="filter-veh-status-ATIVO" onclick="setVehicleStatusFilter('ATIVO')"
+                                title="Exibir apenas veículos ativos">
+                                <i data-lucide="check-circle-2" style="width: 14px; height: 14px;"></i> ATIVOS <span
+                                    class="status-pill-count" id="count-veh-status-ATIVO">0</span>
+                            </button>
+                            <button type="button" class="vehicle-status-btn btn-status-inativo"
+                                id="filter-veh-status-INATIVO" onclick="setVehicleStatusFilter('INATIVO')"
+                                title="Exibir apenas veículos inativos">
+                                <i data-lucide="slash" style="width: 14px; height: 14px;"></i> INATIVOS <span
+                                    class="status-pill-count" id="count-veh-status-INATIVO">0</span>
+                            </button>
+                            <button type="button" class="vehicle-status-btn btn-status-todos"
+                                id="filter-veh-status-TODOS" onclick="setVehicleStatusFilter('TODOS')"
+                                title="Exibir todos os veículos (ativos e inativos)">
+                                <i data-lucide="layers" style="width: 14px; height: 14px;"></i> TODOS <span
+                                    class="status-pill-count" id="count-veh-status-TODOS">0</span>
+                            </button>
+                        </div>
+
+                        <div style="width: 1px; height: 26px; background: var(--border-card);"
+                            class="status-filter-separator"></div>
+
+                        <!-- Filtro de Alertas da Frota (Seguro a Vencer / Vencido) -->
+                        <button type="button" id="filter-veh-alertas" class="filter-chip filter-alertas"
+                            onclick="toggleVehicleAlertsFilter()"
+                            title="Exibir apenas veículos com alertas (seguro a vencer ou vencido)">
+                            <i data-lucide="bell" style="width: 13px; height: 13px;"></i> ALERTAS <span
+                                class="filter-count" id="count-veh-alertas">0</span>
                         </button>
                     </div>
 
-                    <div style="width: 1px; height: 26px; background: rgba(0,0,0,0.12);" class="status-filter-separator"></div>
-
-                    <!-- Filtro de Alertas da Frota (Seguro a Vencer / Vencido) -->
-                    <button type="button" id="filter-veh-alertas" class="filter-chip filter-alertas"
-                        onclick="toggleVehicleAlertsFilter()" title="Exibir apenas veículos com alertas (seguro a vencer ou vencido)">
-                        <i data-lucide="bell" style="width: 13px; height: 13px;"></i> ALERTAS <span class="filter-count"
-                            id="count-veh-alertas">0</span>
-                    </button>
-
-                    <div style="width: 1px; height: 26px; background: rgba(0,0,0,0.12);" class="status-filter-separator"></div>
+                    <div style="width: 1px; height: 26px; background: var(--border-card);"
+                        class="status-filter-separator"></div>
 
                     <!-- Filtros por Classificação -->
                     <div class="status-filters" id="classificationFilters"
@@ -2522,48 +3187,55 @@
                     </div>
                 </div>
                 <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
-                    <div id="selectionBadge-vehicles" style="display:none; align-items:center; gap:0.5rem; background:rgba(99,102,241,0.12); border:1px solid rgba(99,102,241,0.3); padding:0.35rem 0.8rem; border-radius:8px; font-size:0.78rem; font-weight:700; color:#818cf8;">
+                    <div id="selectionBadge-vehicles"
+                        style="display:none; align-items:center; gap:0.5rem; background:rgba(99,102,241,0.12); border:1px solid rgba(99,102,241,0.3); padding:0.35rem 0.8rem; border-radius:8px; font-size:0.78rem; font-weight:700; color:#818cf8;">
                         <span id="selectionCountText-vehicles">0 selecionados</span>
-                        <button type="button" onclick="clearVehicleSelection()" style="background:none; border:none; color:#ef4444; cursor:pointer; font-weight:800; font-size:0.75rem; padding:0 2px; margin-left:4px; transition: opacity 0.2s;" title="Limpar seleção">&times; Limpar</button>
+                        <button type="button" onclick="clearVehicleSelection()"
+                            style="background:none; border:none; color:#ef4444; cursor:pointer; font-weight:800; font-size:0.75rem; padding:0 2px; margin-left:4px; transition: opacity 0.2s;"
+                            title="Limpar seleção">&times; Limpar</button>
                     </div>
                     <button class="btn-col-config" onclick="toggleColPanel('vehicles')">
                         <i data-lucide="settings-2" style="width:14px;"></i> Colunas
                     </button>
                     <!-- Botão Excel com dropdown de opções -->
-                    <div class="excel-export-dropdown" id="excelDropdownWrapper" style="position:relative; display:inline-block;">
-                        <button class="btn" id="excelDropdownBtn"
-                            onclick="toggleExcelDropdown(event)"
+                    <div class="excel-export-dropdown" id="excelDropdownWrapper"
+                        style="position:relative; display:inline-block;">
+                        <button class="btn" id="excelDropdownBtn" onclick="toggleExcelDropdown(event)"
                             style="padding: 0.5rem 1rem; background: rgba(16, 185, 129, 0.1); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.2); font-size: 0.8rem; display:inline-flex; align-items:center; gap:0.4rem; cursor:pointer;">
                             <i data-lucide="file-spreadsheet" style="width: 14px;"></i> Excel
                             <i data-lucide="chevron-down" style="width:12px; margin-left:2px;"></i>
                         </button>
-                        <div id="excelDropdownMenu" style="display:none; position:absolute; top:calc(100% + 4px); left:0; z-index:999; background:#1e293b; border:1px solid rgba(255,255,255,0.1); border-radius:10px; min-width:210px; box-shadow:0 8px 24px rgba(0,0,0,0.35); overflow:hidden;">
-                            <button type="button"
-                                onclick="exportFleetToExcelFiltered(); toggleExcelDropdown()"
+                        <div id="excelDropdownMenu"
+                            style="display:none; position:absolute; top:calc(100% + 4px); left:0; z-index:999; background:#1e293b; border:1px solid rgba(255,255,255,0.1); border-radius:10px; min-width:210px; box-shadow:0 8px 24px rgba(0,0,0,0.35); overflow:hidden;">
+                            <button type="button" onclick="exportFleetToExcelFiltered(); toggleExcelDropdown()"
                                 style="width:100%; padding:0.65rem 1rem; background:none; border:none; color:#f1f5f9; font-size:0.82rem; font-weight:600; text-align:left; cursor:pointer; display:flex; align-items:center; gap:0.5rem; transition:background 0.15s;"
-                                onmouseover="this.style.background='rgba(16,185,129,0.15)'" onmouseout="this.style.background='none'">
+                                onmouseover="this.style.background='rgba(16,185,129,0.15)'"
+                                onmouseout="this.style.background='none'">
                                 <i data-lucide="table-2" style="width:14px; color:#10b981;"></i>
                                 <div>
                                     <div style="color:#10b981; font-weight:700;">Dados Filtrados</div>
-                                    <div style="font-size:0.72rem; color:#94a3b8; margin-top:1px;">Veículos e colunas visíveis na tela</div>
+                                    <div style="font-size:0.72rem; color:#94a3b8; margin-top:1px;">Veículos e colunas
+                                        visíveis na tela</div>
                                 </div>
                             </button>
                             <div style="height:1px; background:rgba(255,255,255,0.07); margin:0 0.5rem;"></div>
-                            <button type="button"
-                                onclick="exportFleetToExcelFull(); toggleExcelDropdown()"
+                            <button type="button" onclick="exportFleetToExcelFull(); toggleExcelDropdown()"
                                 style="width:100%; padding:0.65rem 1rem; background:none; border:none; color:#f1f5f9; font-size:0.82rem; font-weight:600; text-align:left; cursor:pointer; display:flex; align-items:center; gap:0.5rem; transition:background 0.15s;"
-                                onmouseover="this.style.background='rgba(99,102,241,0.15)'" onmouseout="this.style.background='none'">
+                                onmouseover="this.style.background='rgba(99,102,241,0.15)'"
+                                onmouseout="this.style.background='none'">
                                 <i data-lucide="database" style="width:14px; color:#818cf8;"></i>
                                 <div>
                                     <div style="color:#818cf8; font-weight:700;">Todos os Dados</div>
-                                    <div style="font-size:0.72rem; color:#94a3b8; margin-top:1px;">Exporta todos os campos da frota</div>
+                                    <div style="font-size:0.72rem; color:#94a3b8; margin-top:1px;">Exporta todos os
+                                        campos da frota</div>
                                 </div>
                             </button>
                         </div>
                     </div>
                     <button class="btn" onclick="exportFleetToPDF()"
                         style="padding: 0.5rem 1rem; background: rgba(239, 68, 68, 0.1); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.2); font-size: 0.8rem;">
-                        <span id="pdfBtnLabel" style="display: inline-flex; align-items: center; gap: 0.4rem;"><i data-lucide="file-text" style="width: 14px;"></i> PDF</span>
+                        <span id="pdfBtnLabel" style="display: inline-flex; align-items: center; gap: 0.4rem;"><i
+                                data-lucide="file-text" style="width: 14px;"></i> PDF</span>
                     </button>
                     <button class="btn btn-primary" id="btnImport"
                         onclick="document.getElementById('importExcel').click()"
@@ -2583,8 +3255,9 @@
                         <i data-lucide="bookmark-check" style="width:12px;height:12px;"></i> Padrão pessoal ativo
                     </span>
                     <div class="col-panel-actions-btns">
-                        <button type="button" id="btnColSystemReset-vehicles" class="btn-col-system-reset" style="display:none;"
-                            onclick="resetColumnsToSystemDefault('vehicles')" title="Limpar padrão pessoal e voltar ao padrão original do sistema">
+                        <button type="button" id="btnColSystemReset-vehicles" class="btn-col-system-reset"
+                            style="display:none;" onclick="resetColumnsToSystemDefault('vehicles')"
+                            title="Limpar padrão pessoal e voltar ao padrão original do sistema">
                             Padrão do sistema
                         </button>
                         <button type="button" class="btn-col-reset" onclick="resetColumns('vehicles')"
@@ -2620,20 +3293,23 @@
                 <div class="status-filters" style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap;">
                     <!-- Filtro Segmentado de Operação/Status do Motorista -->
                     <div class="vehicle-status-segmented" id="driverStatusFilterGroup">
-                        <button type="button" class="vehicle-status-btn active btn-status-ativo" id="filter-drv-status-ATIVO"
-                            onclick="setDriverStatusFilter('ATIVO')" title="Exibir apenas motoristas ativos">
-                            <i data-lucide="check-circle-2" style="width: 14px; height: 14px;"></i> ATIVOS <span class="status-pill-count"
-                                id="count-drv-status-ATIVO">0</span>
+                        <button type="button" class="vehicle-status-btn active btn-status-ativo"
+                            id="filter-drv-status-ATIVO" onclick="setDriverStatusFilter('ATIVO')"
+                            title="Exibir apenas motoristas ativos">
+                            <i data-lucide="check-circle-2" style="width: 14px; height: 14px;"></i> ATIVOS <span
+                                class="status-pill-count" id="count-drv-status-ATIVO">0</span>
                         </button>
-                        <button type="button" class="vehicle-status-btn btn-status-inativo" id="filter-drv-status-INATIVO"
-                            onclick="setDriverStatusFilter('INATIVO')" title="Exibir apenas motoristas inativos">
-                            <i data-lucide="slash" style="width: 14px; height: 14px;"></i> INATIVOS <span class="status-pill-count"
-                                id="count-drv-status-INATIVO">0</span>
+                        <button type="button" class="vehicle-status-btn btn-status-inativo"
+                            id="filter-drv-status-INATIVO" onclick="setDriverStatusFilter('INATIVO')"
+                            title="Exibir apenas motoristas inativos">
+                            <i data-lucide="slash" style="width: 14px; height: 14px;"></i> INATIVOS <span
+                                class="status-pill-count" id="count-drv-status-INATIVO">0</span>
                         </button>
                         <button type="button" class="vehicle-status-btn btn-status-todos" id="filter-drv-status-TODOS"
-                            onclick="setDriverStatusFilter('TODOS')" title="Exibir todos os motoristas (ativos e inativos)">
-                            <i data-lucide="layers" style="width: 14px; height: 14px;"></i> TODOS <span class="status-pill-count"
-                                id="count-drv-status-TODOS">0</span>
+                            onclick="setDriverStatusFilter('TODOS')"
+                            title="Exibir todos os motoristas (ativos e inativos)">
+                            <i data-lucide="layers" style="width: 14px; height: 14px;"></i> TODOS <span
+                                class="status-pill-count" id="count-drv-status-TODOS">0</span>
                         </button>
                     </div>
                 </div>
@@ -2661,8 +3337,9 @@
                         <i data-lucide="bookmark-check" style="width:12px;height:12px;"></i> Padrão pessoal ativo
                     </span>
                     <div class="col-panel-actions-btns">
-                        <button type="button" id="btnColSystemReset-drivers" class="btn-col-system-reset" style="display:none;"
-                            onclick="resetColumnsToSystemDefault('drivers')" title="Limpar padrão pessoal e voltar ao padrão original do sistema">
+                        <button type="button" id="btnColSystemReset-drivers" class="btn-col-system-reset"
+                            style="display:none;" onclick="resetColumnsToSystemDefault('drivers')"
+                            title="Limpar padrão pessoal e voltar ao padrão original do sistema">
                             Padrão do sistema
                         </button>
                         <button type="button" class="btn-col-reset" onclick="resetColumns('drivers')"
@@ -2695,17 +3372,22 @@
         <!-- Aba Cadastros (Setup) -->
         <div id="setupView" class="view-section">
             <!-- Sub-abas Horizontais sem Ícones -->
-            <div class="setup-subtabs-nav" style="display: flex; gap: 0.5rem; border-bottom: 1px solid var(--border-card); padding-bottom: 0.75rem; margin-bottom: 1.25rem; flex-wrap: wrap;">
-                <button type="button" class="setup-subtab-btn active" id="subtab-btn-marcas" onclick="switchSetupSubTab('marcas')">
+            <div class="setup-subtabs-nav"
+                style="display: flex; gap: 0.5rem; border-bottom: 1px solid var(--border-card); padding-bottom: 0.75rem; margin-bottom: 1.25rem; flex-wrap: wrap;">
+                <button type="button" class="setup-subtab-btn active" id="subtab-btn-marcas"
+                    onclick="switchSetupSubTab('marcas')">
                     Marcas de Veículos
                 </button>
-                <button type="button" class="setup-subtab-btn" id="subtab-btn-seguradoras" onclick="switchSetupSubTab('seguradoras')">
+                <button type="button" class="setup-subtab-btn" id="subtab-btn-seguradoras"
+                    onclick="switchSetupSubTab('seguradoras')">
                     Seguradoras
                 </button>
-                <button type="button" class="setup-subtab-btn" id="subtab-btn-formas_pagamento" onclick="switchSetupSubTab('formas_pagamento')">
+                <button type="button" class="setup-subtab-btn" id="subtab-btn-formas_pagamento"
+                    onclick="switchSetupSubTab('formas_pagamento')">
                     Formas de Pagamento
                 </button>
-                <button type="button" class="setup-subtab-btn" id="subtab-btn-motivos_inativo" onclick="switchSetupSubTab('motivos_inativo')">
+                <button type="button" class="setup-subtab-btn" id="subtab-btn-motivos_inativo"
+                    onclick="switchSetupSubTab('motivos_inativo')">
                     Motivos de Inativação
                 </button>
             </div>
@@ -2713,23 +3395,31 @@
             <div style="max-width: 720px;">
                 <!-- Painel 1: Marcas de Veículos -->
                 <div id="setupPanel-marcas" class="setup-panel active">
-                    <div class="card" style="background: var(--bg-card); border: 1px solid var(--border-card); padding: 1.5rem; border-radius: 12px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                    <div class="card"
+                        style="background: var(--bg-card); border: 1px solid var(--border-card); padding: 1.5rem; border-radius: 12px;">
+                        <div
+                            style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
                             <h2 style="font-size: 1.15rem; font-weight: 800; margin: 0; color: var(--text-main);">
                                 Marcas de Veículos
                             </h2>
-                            <span id="marcas_count_badge" style="font-size: 0.75rem; font-weight: 700; background: rgba(45, 158, 107, 0.12); color: #15803d; padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(45, 158, 107, 0.25);">0 marcas</span>
+                            <span id="marcas_count_badge"
+                                style="font-size: 0.75rem; font-weight: 700; background: rgba(45, 158, 107, 0.12); color: #15803d; padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(45, 158, 107, 0.25);">0
+                                marcas</span>
                         </div>
-                        <div data-perm="frota_cadastros:add" style="display: flex; gap: 0.5rem; margin-bottom: 1.25rem;">
-                            <input type="text" id="new_veiculo_marca" placeholder="Nome da nova marca (ex: Volvo, Kia, Scania)..."
+                        <div data-perm="frota_cadastros:add"
+                            style="display: flex; gap: 0.5rem; margin-bottom: 1.25rem;">
+                            <input type="text" id="new_veiculo_marca"
+                                placeholder="Nome da nova marca (ex: Volvo, Kia, Scania)..."
                                 style="flex: 1; height: 42px; background: var(--bg-main); border: 1px solid var(--border-card); border-radius: 8px; color: var(--text-main); padding: 0 0.8rem; font-size: 0.85rem;"
                                 onkeydown="if(event.key==='Enter'){event.preventDefault();addVeiculoMarca();}">
                             <button onclick="addVeiculoMarca()" class="btn btn-primary"
-                                style="height: 42px; display: flex; align-items: center; justify-content: center; width: 42px; min-width: 42px; padding: 0;" title="Adicionar Marca">
+                                style="height: 42px; display: flex; align-items: center; justify-content: center; width: 42px; min-width: 42px; padding: 0;"
+                                title="Adicionar Marca">
                                 <i data-lucide="plus"></i>
                             </button>
                         </div>
-                        <div id="veiculo_marcas_list" style="max-height: 450px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem;">
+                        <div id="veiculo_marcas_list"
+                            style="max-height: 450px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem;">
                             <!-- Carregado via JS -->
                         </div>
                     </div>
@@ -2737,31 +3427,42 @@
 
                 <!-- Painel 2: Seguradoras & Contatos -->
                 <div id="setupPanel-seguradoras" class="setup-panel" style="display: none;">
-                    <div class="card" style="background: var(--bg-card); border: 1px solid var(--border-card); padding: 1.5rem; border-radius: 12px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                    <div class="card"
+                        style="background: var(--bg-card); border: 1px solid var(--border-card); padding: 1.5rem; border-radius: 12px;">
+                        <div
+                            style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
                             <h2 style="font-size: 1.15rem; font-weight: 800; margin: 0; color: var(--text-main);">
                                 Seguradoras & Contatos de Assistência
                             </h2>
-                            <span id="seguradoras_count_badge" style="font-size: 0.75rem; font-weight: 700; background: rgba(45, 158, 107, 0.12); color: #15803d; padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(45, 158, 107, 0.25);">0 seguradoras</span>
+                            <span id="seguradoras_count_badge"
+                                style="font-size: 0.75rem; font-weight: 700; background: rgba(45, 158, 107, 0.12); color: #15803d; padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(45, 158, 107, 0.25);">0
+                                seguradoras</span>
                         </div>
-                        <div data-perm="frota_cadastros:add" style="display: flex; gap: 0.5rem; margin-bottom: 1.25rem; flex-wrap: wrap; align-items: center;">
+                        <div data-perm="frota_cadastros:add"
+                            style="display: flex; gap: 0.5rem; margin-bottom: 1.25rem; flex-wrap: wrap; align-items: center;">
                             <input type="hidden" id="edit_seguradora_id" value="">
-                            <input type="text" id="new_seguradora_nome" placeholder="Nome da seguradora (ex: Porto Seguro)..."
+                            <input type="text" id="new_seguradora_nome"
+                                placeholder="Nome da seguradora (ex: Porto Seguro)..."
                                 style="flex: 1; min-width: 180px; height: 42px; background: var(--bg-main); border: 1px solid var(--border-card); border-radius: 8px; color: var(--text-main); padding: 0 0.8rem; font-size: 0.85rem;"
                                 onkeydown="if(event.key==='Enter'){event.preventDefault();saveVeiculoSeguradora();}">
-                            <input type="text" id="new_seguradora_contato" placeholder="0800 ou telefone de assistência..."
+                            <input type="text" id="new_seguradora_contato"
+                                placeholder="0800 ou telefone de assistência..."
                                 style="flex: 1; min-width: 180px; height: 42px; background: var(--bg-main); border: 1px solid var(--border-card); border-radius: 8px; color: var(--text-main); padding: 0 0.8rem; font-size: 0.85rem;"
                                 onkeydown="if(event.key==='Enter'){event.preventDefault();saveVeiculoSeguradora();}">
                             <button id="btn_save_seguradora" onclick="saveVeiculoSeguradora()" class="btn btn-primary"
-                                style="height: 42px; display: flex; align-items: center; justify-content: center; width: 42px; min-width: 42px; padding: 0;" title="Adicionar / Salvar Seguradora">
+                                style="height: 42px; display: flex; align-items: center; justify-content: center; width: 42px; min-width: 42px; padding: 0;"
+                                title="Adicionar / Salvar Seguradora">
                                 <i id="btn_save_seguradora_icon" data-lucide="plus"></i>
                             </button>
-                            <button id="btn_cancel_seguradora" onclick="cancelEditVeiculoSeguradora()" class="btn btn-secondary"
-                                style="height: 42px; display: none; align-items: center; justify-content: center; width: 42px; min-width: 42px; padding: 0; color: #ef4444;" title="Cancelar Edição">
+                            <button id="btn_cancel_seguradora" onclick="cancelEditVeiculoSeguradora()"
+                                class="btn btn-secondary"
+                                style="height: 42px; display: none; align-items: center; justify-content: center; width: 42px; min-width: 42px; padding: 0; color: #ef4444;"
+                                title="Cancelar Edição">
                                 <i data-lucide="x"></i>
                             </button>
                         </div>
-                        <div id="veiculo_seguradoras_list" style="max-height: 450px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem;">
+                        <div id="veiculo_seguradoras_list"
+                            style="max-height: 450px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem;">
                             <!-- Carregado via JS -->
                         </div>
                     </div>
@@ -2769,23 +3470,31 @@
 
                 <!-- Painel 3: Formas de Pagamento de Seguro -->
                 <div id="setupPanel-formas_pagamento" class="setup-panel" style="display: none;">
-                    <div class="card" style="background: var(--bg-card); border: 1px solid var(--border-card); padding: 1.5rem; border-radius: 12px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                    <div class="card"
+                        style="background: var(--bg-card); border: 1px solid var(--border-card); padding: 1.5rem; border-radius: 12px;">
+                        <div
+                            style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
                             <h2 style="font-size: 1.15rem; font-weight: 800; margin: 0; color: var(--text-main);">
                                 Formas de Pagamento (Seguro)
                             </h2>
-                            <span id="formas_pagamento_count_badge" style="font-size: 0.75rem; font-weight: 700; background: rgba(45, 158, 107, 0.12); color: #15803d; padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(45, 158, 107, 0.25);">0 opções</span>
+                            <span id="formas_pagamento_count_badge"
+                                style="font-size: 0.75rem; font-weight: 700; background: rgba(45, 158, 107, 0.12); color: #15803d; padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(45, 158, 107, 0.25);">0
+                                opções</span>
                         </div>
-                        <div data-perm="frota_cadastros:add" style="display: flex; gap: 0.5rem; margin-bottom: 1.25rem;">
-                            <input type="text" id="new_seguro_forma_pagamento" placeholder="Nova forma de pagamento (ex: Débito em Conta, Boleto)..."
+                        <div data-perm="frota_cadastros:add"
+                            style="display: flex; gap: 0.5rem; margin-bottom: 1.25rem;">
+                            <input type="text" id="new_seguro_forma_pagamento"
+                                placeholder="Nova forma de pagamento (ex: Débito em Conta, Boleto)..."
                                 style="flex: 1; height: 42px; background: var(--bg-main); border: 1px solid var(--border-card); border-radius: 8px; color: var(--text-main); padding: 0 0.8rem; font-size: 0.85rem;"
                                 onkeydown="if(event.key==='Enter'){event.preventDefault();addSeguroFormaPagamento();}">
                             <button onclick="addSeguroFormaPagamento()" class="btn btn-primary"
-                                style="height: 42px; display: flex; align-items: center; justify-content: center; width: 42px; min-width: 42px; padding: 0;" title="Adicionar Forma de Pagamento">
+                                style="height: 42px; display: flex; align-items: center; justify-content: center; width: 42px; min-width: 42px; padding: 0;"
+                                title="Adicionar Forma de Pagamento">
                                 <i data-lucide="plus"></i>
                             </button>
                         </div>
-                        <div id="seguro_formas_pagamento_list" style="max-height: 450px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem;">
+                        <div id="seguro_formas_pagamento_list"
+                            style="max-height: 450px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem;">
                             <!-- Carregado via JS -->
                         </div>
                     </div>
@@ -2793,23 +3502,30 @@
 
                 <!-- Painel 3: Motivos de Inativação -->
                 <div id="setupPanel-motivos_inativo" class="setup-panel" style="display: none;">
-                    <div class="card" style="background: var(--bg-card); border: 1px solid var(--border-card); padding: 1.5rem; border-radius: 12px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                    <div class="card"
+                        style="background: var(--bg-card); border: 1px solid var(--border-card); padding: 1.5rem; border-radius: 12px;">
+                        <div
+                            style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
                             <h2 style="font-size: 1.15rem; font-weight: 800; margin: 0; color: var(--text-main);">
                                 Motivos de Inativação
                             </h2>
-                            <span id="motivos_inativos_count_badge" style="font-size: 0.75rem; font-weight: 700; background: rgba(239, 68, 68, 0.12); color: #dc2626; padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(239, 68, 68, 0.25);">0 motivos</span>
+                            <span id="motivos_inativos_count_badge"
+                                style="font-size: 0.75rem; font-weight: 700; background: rgba(239, 68, 68, 0.12); color: #dc2626; padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(239, 68, 68, 0.25);">0
+                                motivos</span>
                         </div>
-                        <div data-perm="frota_cadastros:add" style="display: flex; gap: 0.5rem; margin-bottom: 1.25rem;">
+                        <div data-perm="frota_cadastros:add"
+                            style="display: flex; gap: 0.5rem; margin-bottom: 1.25rem;">
                             <input type="text" id="new_motivo_inativo" placeholder="Novo motivo de inativação..."
                                 style="flex: 1; height: 42px; background: var(--bg-main); border: 1px solid var(--border-card); border-radius: 8px; color: var(--text-main); padding: 0 0.8rem; font-size: 0.85rem;"
                                 onkeydown="if(event.key==='Enter'){event.preventDefault();addMotivoInativo();}">
                             <button onclick="addMotivoInativo()" class="btn btn-primary"
-                                style="height: 42px; display: flex; align-items: center; justify-content: center; width: 42px; min-width: 42px; padding: 0;" title="Adicionar Motivo">
+                                style="height: 42px; display: flex; align-items: center; justify-content: center; width: 42px; min-width: 42px; padding: 0;"
+                                title="Adicionar Motivo">
                                 <i data-lucide="plus"></i>
                             </button>
                         </div>
-                        <div id="motivos_inativos_list" style="max-height: 450px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem;">
+                        <div id="motivos_inativos_list"
+                            style="max-height: 450px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem;">
                             <!-- JS content -->
                         </div>
                     </div>
@@ -2854,7 +3570,8 @@
                         </select>
                     </div>
                     <div class="form-group" style="grid-column: 1 / -1;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem; flex-wrap: wrap; gap: 0.4rem;">
+                        <div
+                            style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem; flex-wrap: wrap; gap: 0.4rem;">
                             <label style="margin: 0;">Tipo de Combustível (Selecione um ou mais)</label>
                             <button type="button" class="btn btn-secondary" onclick="openFuelTypeModal()"
                                 style="height: 28px; padding: 0 0.65rem; font-size: 0.72rem; display: inline-flex; align-items: center; gap: 0.3rem;"
@@ -2863,7 +3580,8 @@
                             </button>
                         </div>
                         <input type="hidden" id="addTipoCombustivel">
-                        <div id="fuelTypeBadgesContainer" style="display: flex; flex-wrap: wrap; gap: 0.45rem; padding: 0.5rem; background: var(--bg-main); border: 1px solid var(--border-card); border-radius: 8px; min-height: 42px; align-items: center;">
+                        <div id="fuelTypeBadgesContainer"
+                            style="display: flex; flex-wrap: wrap; gap: 0.45rem; padding: 0.5rem; background: var(--bg-main); border: 1px solid var(--border-card); border-radius: 8px; min-height: 42px; align-items: center;">
                             <!-- Badges/Chips carregados dinamicamente via JS -->
                         </div>
                     </div>
@@ -2912,19 +3630,27 @@
                     <!-- Documentos Ext -->
                     <div class="form-section-header">Documentação, Canvas & FIPE</div>
                     <div class="form-group">
-                        <label><i data-lucide="folder-git-2" style="width:14px; vertical-align:middle; color:#3b82f6;"></i> Link Pasta de Documentos (Google Drive)</label>
+                        <label><i data-lucide="folder-git-2"
+                                style="width:14px; vertical-align:middle; color:#3b82f6;"></i> Link Pasta de Documentos
+                            (Google Drive)</label>
                         <div style="display: flex; gap: 0.5rem;">
-                            <input type="url" id="addDriveFolderUrl" placeholder="https://drive.google.com/drive/folders/..." style="flex:1;">
-                            <button type="button" class="btn" onclick="openDriveLink()" title="Abrir pasta no Google Drive" style="background: rgba(59, 130, 246, 0.15); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.3); padding: 0 0.8rem; border-radius: 8px;">
+                            <input type="url" id="addDriveFolderUrl"
+                                placeholder="https://drive.google.com/drive/folders/..." style="flex:1;">
+                            <button type="button" class="btn" onclick="openDriveLink()"
+                                title="Abrir pasta no Google Drive"
+                                style="background: rgba(59, 130, 246, 0.15); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.3); padding: 0 0.8rem; border-radius: 8px;">
                                 <i data-lucide="external-link" style="width:16px;"></i>
                             </button>
                         </div>
                     </div>
                     <div class="form-group">
-                        <label><i data-lucide="file-warning" style="width:14px; vertical-align:middle; color:#f59e0b;"></i> Link Canvas Avarias</label>
+                        <label><i data-lucide="file-warning"
+                                style="width:14px; vertical-align:middle; color:#f59e0b;"></i> Link Canvas
+                            Avarias</label>
                         <div style="display: flex; gap: 0.5rem;">
                             <input type="url" id="addCanvasUrl" placeholder="https://..." style="flex:1;">
-                            <button type="button" class="btn" onclick="openCanvasLink()" title="Abrir Canvas de Avarias" style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3); padding: 0 0.8rem; border-radius: 8px;">
+                            <button type="button" class="btn" onclick="openCanvasLink()" title="Abrir Canvas de Avarias"
+                                style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3); padding: 0 0.8rem; border-radius: 8px;">
                                 <i data-lucide="external-link" style="width:16px;"></i>
                             </button>
                         </div>
@@ -2964,14 +3690,17 @@
                         </select>
                     </div>
                     <div class="form-group">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem;">
+                        <div
+                            style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem;">
                             <label style="margin: 0;">Contato do Seguro</label>
-                            <button type="button" onclick="toggleEditContatoSeguro()" id="btnToggleEditContato" 
-                                style="background: none; border: none; color: #3b82f6; font-size: 0.72rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 0.25rem; padding: 0;" title="Desbloquear para editar">
+                            <button type="button" onclick="toggleEditContatoSeguro()" id="btnToggleEditContato"
+                                style="background: none; border: none; color: #3b82f6; font-size: 0.72rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 0.25rem; padding: 0;"
+                                title="Desbloquear para editar">
                                 <i data-lucide="edit-3" style="width: 12px; height: 12px;"></i> Editar
                             </button>
                         </div>
-                        <input type="text" id="addContatoSeguro" placeholder="Vinculado à seguradora ou digite..." readonly style="background: var(--bg-main); opacity: 0.85; cursor: not-allowed;">
+                        <input type="text" id="addContatoSeguro" placeholder="Vinculado à seguradora ou digite..."
+                            readonly style="background: var(--bg-main); opacity: 0.85; cursor: not-allowed;">
                     </div>
                     <div class="form-group">
                         <label>Vencimento Seguro</label>
@@ -2983,7 +3712,8 @@
                     </div>
                     <div class="form-group">
                         <label>CPF / CNPJ do Proponente</label>
-                        <input type="text" id="addProponenteSeguroCnpj" placeholder="000.000.000-00 ou 00.000.000/0000-00">
+                        <input type="text" id="addProponenteSeguroCnpj"
+                            placeholder="000.000.000-00 ou 00.000.000/0000-00">
                     </div>
                     <div class="form-group">
                         <label>Condutor Principal (CNH)</label>
@@ -3164,11 +3894,14 @@
                     <div class="form-group"
                         style="grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; background: rgba(99, 102, 241, 0.05); padding: 0.85rem 1rem; border-radius: 10px; border: 1px solid rgba(99, 102, 241, 0.18); margin-top: 0.5rem;">
                         <div style="display: flex; align-items: center; gap: 0.65rem;">
-                            <div style="width: 34px; height: 34px; border-radius: 8px; background: rgba(99, 102, 241, 0.15); color: #818cf8; display: flex; align-items: center; justify-content: center;">
+                            <div
+                                style="width: 34px; height: 34px; border-radius: 8px; background: rgba(99, 102, 241, 0.15); color: #818cf8; display: flex; align-items: center; justify-content: center;">
                                 <i data-lucide="building-2" style="width: 18px; height: 18px;"></i>
                             </div>
                             <div>
-                                <label style="margin: 0; cursor: pointer; font-weight: 700; color: var(--text-main); font-size: 0.9rem;" onclick="toggleDriverPjSwitch()">
+                                <label
+                                    style="margin: 0; cursor: pointer; font-weight: 700; color: var(--text-main); font-size: 0.9rem;"
+                                    onclick="toggleDriverPjSwitch()">
                                     Contrato Pessoa Jurídica (PJ)
                                 </label>
                                 <span style="display: block; font-size: 0.75rem; color: var(--text-muted);">
@@ -3177,7 +3910,8 @@
                             </div>
                         </div>
                         <input type="hidden" id="driverIsPj" value="false">
-                        <div class="switch" id="driverPjToggle" onclick="toggleDriverPjSwitch()" title="Ativar/Desativar Pessoa Jurídica"></div>
+                        <div class="switch" id="driverPjToggle" onclick="toggleDriverPjSwitch()"
+                            title="Ativar/Desativar Pessoa Jurídica"></div>
                     </div>
 
                     <!-- Seção de Dados da Pessoa Jurídica (PJ) -->
@@ -3221,7 +3955,8 @@
                         style="display: none; grid-column: 1 / -1; background: rgba(255, 71, 87, 0.05); padding: 1.25rem; border-radius: 12px; border: 1px solid rgba(255, 71, 87, 0.1); margin-top: 1rem; width: 100%; box-sizing: border-box;">
                         <h4
                             style="margin-top: 0; margin-bottom: 1rem; color: #ff4757; display: flex; align-items: center; gap: 0.5rem; font-size: 0.95rem;">
-                            <i data-lucide="alert-triangle" style="width: 18px;"></i> Detalhes da Inativação do Motorista
+                            <i data-lucide="alert-triangle" style="width: 18px;"></i> Detalhes da Inativação do
+                            Motorista
                         </h4>
                         <div
                             style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; width: 100%;">
@@ -3245,7 +3980,8 @@
                             <div class="form-group" style="grid-column: 1 / -1; margin:0;">
                                 <label>Observação / Detalhes</label>
                                 <input type="text" id="driverInativoObs"
-                                    placeholder="Ex: Informações adicionais, detalhes do acordo, etc." style="width: 100%; height: 42px;">
+                                    placeholder="Ex: Informações adicionais, detalhes do acordo, etc."
+                                    style="width: 100%; height: 42px;">
                             </div>
                         </div>
                     </div>
@@ -3295,7 +4031,8 @@
     <div class="modal-overlay" id="maintenanceModal">
         <div class="modal detail-modal maint-split-modal" style="max-width: 1080px; width: 94vw;">
             <div class="detail-modal-header">
-                <h2 id="maintModalTitle" style="display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin: 0;">
+                <h2 id="maintModalTitle"
+                    style="display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin: 0;">
                     Situação Atual e Histórico
                 </h2>
                 <button class="detail-close-btn" onclick="closeMaintenanceModal()">&times;</button>
@@ -3310,13 +4047,17 @@
                     <!-- Coluna Esquerda: Dados de Entrada & Novo Registro -->
                     <div class="maint-split-left">
                         <div class="maint-section-card">
-                            <div class="form-section-header" style="margin-top: 0; margin-bottom: 0.55rem; font-size: 0.85rem; font-weight: 800; display: flex; align-items: center; gap: 0.35rem;">
-                                <i data-lucide="map-pin" style="width: 14px; height: 14px; color: var(--primary);"></i> Dados da Entrada
+                            <div class="form-section-header"
+                                style="margin-top: 0; margin-bottom: 0.55rem; font-size: 0.85rem; font-weight: 800; display: flex; align-items: center; gap: 0.35rem;">
+                                <i data-lucide="map-pin" style="width: 14px; height: 14px; color: var(--primary);"></i>
+                                Dados da Entrada
                             </div>
-                            <div class="form-grid maint-grid-top" style="display: flex; flex-direction: column; gap: 0.6rem;">
+                            <div class="form-grid maint-grid-top"
+                                style="display: flex; flex-direction: column; gap: 0.6rem;">
                                 <div class="form-group" style="margin: 0;">
                                     <label>Oficina / Localização</label>
-                                    <input type="text" id="maintOficinaSelect" placeholder="Opcional: Oficina ou Local...">
+                                    <input type="text" id="maintOficinaSelect"
+                                        placeholder="Opcional: Oficina ou Local...">
                                 </div>
                                 <div class="form-group" style="margin: 0;">
                                     <label>Motivo da Entrada</label>
@@ -3331,45 +4072,66 @@
                                 <i data-lucide="upload-cloud" style="width: 28px; height: 28px;"></i>
                                 <span>Solte fotos ou PDFs aqui para anexar</span>
                             </div>
-                            <div class="form-section-header" id="maintNewLogHeader" style="margin-top: 0; margin-bottom: 0.55rem; font-size: 0.85rem; font-weight: 800; display: flex; align-items: center; gap: 0.35rem;">
-                                <i data-lucide="plus-circle" style="width: 14px; height: 14px; color: var(--primary);"></i> Novo Registro de Situação
+                            <div class="form-section-header" id="maintNewLogHeader"
+                                style="margin-top: 0; margin-bottom: 0.55rem; font-size: 0.85rem; font-weight: 800; display: flex; align-items: center; gap: 0.35rem;">
+                                <i data-lucide="plus-circle"
+                                    style="width: 14px; height: 14px; color: var(--primary);"></i> Novo Registro de
+                                Situação
                             </div>
-                            <div class="maint-grid-new" id="maintNewLogGrid" style="display: flex; flex-direction: column; gap: 0.6rem;">
-                                <div class="maint-new-log-top-row" style="display: flex; gap: 0.45rem; align-items: flex-end; justify-content: space-between;">
+                            <div class="maint-grid-new" id="maintNewLogGrid"
+                                style="display: flex; flex-direction: column; gap: 0.6rem;">
+                                <div class="maint-new-log-top-row"
+                                    style="display: flex; gap: 0.45rem; align-items: flex-end; justify-content: space-between;">
                                     <div class="form-group" style="flex: 1; margin: 0;">
                                         <label>Data</label>
                                         <input type="date" id="newLogDate" style="width: 100%;">
                                     </div>
                                     <div class="maint-add-btn-wrapper" style="margin: 0;">
-                                        <input type="file" id="maintLogFileInput" multiple accept="image/*,application/pdf" style="display: none;" onchange="handleMaintLogFilesSelected(event)">
-                                        <button type="button" class="btn btn-secondary" onclick="document.getElementById('maintLogFileInput').click()" title="Anexar Fotos e PDFs" style="display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 700; height: 38px; padding: 0 0.8rem; font-size: 0.78rem;">
+                                        <input type="file" id="maintLogFileInput" multiple
+                                            accept="image/*,application/pdf" style="display: none;"
+                                            onchange="handleMaintLogFilesSelected(event)">
+                                        <button type="button" class="btn btn-secondary"
+                                            onclick="document.getElementById('maintLogFileInput').click()"
+                                            title="Anexar Fotos e PDFs"
+                                            style="display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 700; height: 38px; padding: 0 0.8rem; font-size: 0.78rem;">
                                             <i data-lucide="paperclip" style="width: 13px; height: 13px;"></i> Anexar
                                         </button>
                                     </div>
                                 </div>
                                 <div class="form-group" style="margin: 0;">
-                                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem;">
+                                    <div
+                                        style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem;">
                                         <label style="margin: 0;">Prazo (Opcional)</label>
-                                        <label class="maint-sem-prazo-toggle" title="Marque se este registro não possui prazo">
-                                            <input type="checkbox" id="newLogSemPrazo" checked onchange="handleMaintPrazoToggle('new')">
+                                        <label class="maint-sem-prazo-toggle"
+                                            title="Marque se este registro não possui prazo">
+                                            <input type="checkbox" id="newLogSemPrazo" checked
+                                                onchange="handleMaintPrazoToggle('new')">
                                             <span>Sem prazo</span>
                                         </label>
                                     </div>
-                                    <input type="date" id="newLogPrazo" style="width: 100%;" oninput="handleMaintPrazoDateInput('new')" onchange="handleMaintPrazoDateInput('new')">
+                                    <input type="date" id="newLogPrazo" style="width: 100%;"
+                                        oninput="handleMaintPrazoDateInput('new')"
+                                        onchange="handleMaintPrazoDateInput('new')">
                                 </div>
-                                <div id="maintDropzone" class="maint-dropzone" onclick="document.getElementById('maintLogFileInput').click()" title="Arraste arquivos aqui, clique para escolher ou cole um print com Ctrl+V">
-                                    <i data-lucide="upload-cloud" style="width: 15px; height: 15px; color: var(--primary); flex-shrink: 0;"></i>
+                                <div id="maintDropzone" class="maint-dropzone"
+                                    onclick="document.getElementById('maintLogFileInput').click()"
+                                    title="Arraste arquivos aqui, clique para escolher ou cole um print com Ctrl+V">
+                                    <i data-lucide="upload-cloud"
+                                        style="width: 15px; height: 15px; color: var(--primary); flex-shrink: 0;"></i>
                                     <span>Arraste fotos/PDFs aqui, clique ou cole (<strong>Ctrl+V</strong>)</span>
                                 </div>
                                 <!-- Container de Pré-visualização de Arquivos Selecionados -->
-                                <div id="maintSelectedFilesContainer" style="display: none; width: 100%; padding: 0.4rem 0.5rem; border-radius: 8px; background: rgba(45,158,107,0.06); border: 1px dashed rgba(45,158,107,0.3); gap: 0.4rem; flex-wrap: wrap; align-items: center;"></div>
+                                <div id="maintSelectedFilesContainer" style="display: none;"></div>
                                 <div class="form-group" style="margin: 0; width: 100%;">
                                     <label>Descrição da Atualização</label>
-                                    <textarea id="newLogDesc" rows="3" placeholder="Escreva a descrição detalhada da situação..."
+                                    <textarea id="newLogDesc" rows="3"
+                                        placeholder="Escreva a descrição detalhada da situação..."
                                         style="min-height: 80px; resize: vertical;"
                                         oninput="this.style.height='auto'; this.style.height=(this.scrollHeight)+'px';"></textarea>
                                 </div>
-                                <button type="button" class="btn btn-primary" onclick="addMaintLog()" id="btnAddMaintLog" style="display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; height: 38px; width: 100%; font-weight: 700; border-radius: 8px; font-size: 0.82rem;">
+                                <button type="button" class="btn btn-primary" onclick="addMaintLog()"
+                                    id="btnAddMaintLog"
+                                    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; height: 38px; width: 100%; font-weight: 700; border-radius: 8px; font-size: 0.82rem;">
                                     <i data-lucide="plus"></i> Adicionar Situação
                                 </button>
                             </div>
@@ -3379,31 +4141,43 @@
                     <!-- Coluna Direita: Histórico de Movimentações Ocupando Toda Altura -->
                     <div class="maint-split-right">
                         <!-- Cabeçalho Dinâmico da Seção de Histórico de Movimentações -->
-                        <div class="maint-history-header-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.55rem; flex-wrap: wrap; gap: 0.6rem;">
+                        <div class="maint-history-header-row"
+                            style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.55rem; flex-wrap: wrap; gap: 0.6rem;">
                             <div style="display: flex; align-items: center; gap: 0.55rem;">
-                                <div class="form-section-header" style="margin: 0; font-size: 0.95rem; font-weight: 800; display: flex; align-items: center; gap: 0.4rem;">
-                                    <i data-lucide="history" style="width: 17px; height: 17px; color: var(--primary);"></i> Histórico de Movimentações
+                                <div class="form-section-header"
+                                    style="margin: 0; font-size: 0.95rem; font-weight: 800; display: flex; align-items: center; gap: 0.4rem;">
+                                    <i data-lucide="history"
+                                        style="width: 17px; height: 17px; color: var(--primary);"></i> Histórico de
+                                    Movimentações
                                 </div>
                                 <span id="maintLogCountBadge" class="maint-count-badge">0 registros</span>
                             </div>
-                            <div class="maint-search-box" style="position: relative; display: flex; align-items: center;">
-                                <i data-lucide="search" style="position: absolute; left: 10px; width: 14px; height: 14px; color: var(--text-muted); pointer-events: none;"></i>
-                                <input type="text" id="maintLogSearchInput" placeholder="Buscar no histórico..." oninput="filterMaintLogs(this.value)"
-                                    style="padding: 0.35rem 1.8rem 0.35rem 2rem; border-radius: 8px; font-size: 0.8rem; height: 32px; border: 1px solid rgba(45, 158, 107, 0.25); background: #ffffff; color: var(--text-main); width: 180px; transition: width 0.2s, border-color 0.2s;"
-                                    onfocus="this.style.width='220px'" onblur="if(!this.value) this.style.width='180px'">
-                                <button type="button" id="maintLogClearSearch" onclick="clearMaintLogSearch()" style="display: none; position: absolute; right: 6px; background: none; border: none; font-size: 1rem; color: var(--text-muted); cursor: pointer; padding: 0 4px; line-height: 1;">&times;</button>
+                            <div class="maint-search-box"
+                                style="position: relative; display: flex; align-items: center;">
+                                <i data-lucide="search"
+                                    style="position: absolute; left: 10px; width: 14px; height: 14px; color: var(--text-muted); pointer-events: none;"></i>
+                                <input type="text" id="maintLogSearchInput" placeholder="Buscar no histórico..."
+                                    oninput="filterMaintLogs(this.value)"
+                                    style="padding: 0.35rem 1.8rem 0.35rem 2rem; border-radius: 8px; font-size: 0.8rem; height: 32px; width: 180px; transition: width 0.2s, border-color 0.2s;"
+                                    onfocus="this.style.width='220px'"
+                                    onblur="if(!this.value) this.style.width='180px'">
+                                <button type="button" id="maintLogClearSearch" onclick="clearMaintLogSearch()"
+                                    style="display: none; position: absolute; right: 6px; background: none; border: none; font-size: 1rem; color: var(--text-muted); cursor: pointer; padding: 0 4px; line-height: 1;">&times;</button>
                             </div>
                         </div>
 
                         <!-- Timeline Container com Grande Altura e Scroll Suave -->
                         <div id="maintLogHistory" class="maint-timeline-container maint-split-timeline">
-                            <p style="text-align: center; color: var(--text-muted); font-size: 0.85rem; padding: 0.8rem 0;">Carregando histórico...</p>
+                            <p
+                                style="text-align: center; color: var(--text-muted); font-size: 0.85rem; padding: 0.8rem 0;">
+                                Carregando histórico...</p>
                         </div>
                     </div>
                 </div>
 
                 <!-- Rodapé Unificado -->
-                <div class="modal-actions" style="margin-top: 0.3rem; padding-top: 0.65rem; border-top: 1px solid rgba(45, 158, 107, 0.15);">
+                <div class="modal-actions"
+                    style="margin-top: 0.3rem; padding-top: 0.65rem; border-top: 1px solid var(--border-card);">
                     <button type="button" class="btn btn-secondary" onclick="closeMaintenanceModal()">Fechar</button>
                     <button type="submit" class="btn btn-primary" id="btnSaveMaintHeader">Salvar Cabeçalho</button>
                 </div>
@@ -3413,68 +4187,151 @@
 
     <!-- Modal: Editar Registro de Situação -->
     <div class="modal-overlay" id="editMaintLogModal" style="display:none; z-index:10005;">
-        <div class="modal" id="editMaintLogCard" style="max-width:560px; width:92vw; max-height:90vh; overflow-y:auto; position:relative; border-radius:14px; padding:1.5rem; background:var(--bg-card); border:1px solid var(--border-color); box-shadow:0 10px 30px rgba(0,0,0,0.4);">
+        <div class="modal" id="editMaintLogCard"
+            style="max-width:560px; width:92vw; max-height:90vh; overflow-y:auto; position:relative; border-radius:14px; padding:1.5rem; box-shadow:0 10px 30px rgba(0,0,0,0.4);">
             <div class="maint-drop-overlay" id="editMaintDropOverlay">
                 <i data-lucide="upload-cloud" style="width: 28px; height: 28px;"></i>
                 <span>Solte aqui para anexar</span>
                 <span style="font-size: 0.7rem; font-weight: 600; opacity: 0.85;">Imagens (JPG, PNG, WEBP) ou PDF</span>
             </div>
-            <div class="detail-modal-header" style="margin-bottom:1rem; border-bottom:1px solid var(--border-color); padding-bottom:0.6rem; display:flex; justify-content:space-between; align-items:center;">
-                <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-main); margin:0; display:flex; align-items:center; gap:0.5rem;">
+            <div class="detail-modal-header"
+                style="margin-bottom:1rem; border-bottom:1px solid var(--border-color); padding-bottom:0.6rem; display:flex; justify-content:space-between; align-items:center;">
+                <h3
+                    style="font-size:1.05rem; font-weight:800; color:var(--text-main); margin:0; display:flex; align-items:center; gap:0.5rem;">
                     <i data-lucide="edit-3" style="width:18px; color:var(--primary);"></i> Editar Situação do Veículo
                 </h3>
-                <button type="button" class="detail-close-btn" onclick="closeEditMaintLogModal()" style="background:none; border:none; font-size:1.4rem; color:var(--text-muted); cursor:pointer;">&times;</button>
+                <button type="button" class="detail-close-btn" onclick="closeEditMaintLogModal()"
+                    style="background:none; border:none; font-size:1.4rem; color:var(--text-muted); cursor:pointer;">&times;</button>
             </div>
             <input type="hidden" id="editMaintLogId">
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.65rem; margin-bottom:0.75rem;">
                 <div class="form-group" style="margin:0;">
-                    <label style="font-size:0.68rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin-bottom:0.25rem; display:block;">Data da Situação</label>
-                    <input type="date" id="editMaintLogDate" style="height:36px; border-radius:8px; width:100%; font-size:0.82rem; padding:0 0.6rem;">
+                    <label
+                        style="font-size:0.68rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin-bottom:0.25rem; display:block;">Data
+                        da Situação</label>
+                    <input type="date" id="editMaintLogDate"
+                        style="height:36px; border-radius:8px; width:100%; font-size:0.82rem; padding:0 0.6rem;">
                 </div>
                 <div class="form-group" style="margin:0;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.25rem;">
-                        <label style="font-size:0.68rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin:0;">Prazo</label>
-                        <label class="maint-sem-prazo-toggle" style="font-size:0.7rem;" title="Marque se este registro não possui prazo">
-                            <input type="checkbox" id="editMaintLogSemPrazo" checked onchange="handleMaintPrazoToggle('edit')">
+                    <div
+                        style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.25rem;">
+                        <label
+                            style="font-size:0.68rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin:0;">Prazo</label>
+                        <label class="maint-sem-prazo-toggle" style="font-size:0.7rem;"
+                            title="Marque se este registro não possui prazo">
+                            <input type="checkbox" id="editMaintLogSemPrazo" checked
+                                onchange="handleMaintPrazoToggle('edit')">
                             <span>Sem prazo</span>
                         </label>
                     </div>
-                    <input type="date" id="editMaintLogPrazo" style="height:36px; border-radius:8px; width:100%; font-size:0.82rem; padding:0 0.6rem;" oninput="handleMaintPrazoDateInput('edit')" onchange="handleMaintPrazoDateInput('edit')">
+                    <input type="date" id="editMaintLogPrazo"
+                        style="height:36px; border-radius:8px; width:100%; font-size:0.82rem; padding:0 0.6rem;"
+                        oninput="handleMaintPrazoDateInput('edit')" onchange="handleMaintPrazoDateInput('edit')">
                 </div>
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.65rem; margin-bottom:0.75rem;">
                 <div class="form-group" style="margin:0;">
-                    <label style="font-size:0.68rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin-bottom:0.25rem; display:block;">Oficina / Localização</label>
-                    <input type="text" id="editMaintLogOficina" placeholder="Oficina ou local..." style="height:36px; border-radius:8px; width:100%; font-size:0.82rem; padding:0 0.65rem;">
+                    <label
+                        style="font-size:0.68rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin-bottom:0.25rem; display:block;">Oficina
+                        / Localização</label>
+                    <input type="text" id="editMaintLogOficina" placeholder="Oficina ou local..."
+                        style="height:36px; border-radius:8px; width:100%; font-size:0.82rem; padding:0 0.65rem;">
                 </div>
                 <div class="form-group" style="margin:0;">
-                    <label style="font-size:0.68rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin-bottom:0.25rem; display:block;">Motivo da Entrada</label>
-                    <input type="text" id="editMaintLogMotivo" placeholder="Motivo da entrada..." style="height:36px; border-radius:8px; width:100%; font-size:0.82rem; padding:0 0.65rem;">
+                    <label
+                        style="font-size:0.68rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin-bottom:0.25rem; display:block;">Motivo
+                        da Entrada</label>
+                    <input type="text" id="editMaintLogMotivo" placeholder="Motivo da entrada..."
+                        style="height:36px; border-radius:8px; width:100%; font-size:0.82rem; padding:0 0.65rem;">
                 </div>
             </div>
             <div class="form-group" style="margin-bottom:0.9rem;">
-                <label style="font-size:0.68rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin-bottom:0.25rem; display:block;">Descrição da Atualização</label>
-                <textarea id="editMaintLogDesc" placeholder="Escreva a descrição atualizada..." 
+                <label
+                    style="font-size:0.68rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin-bottom:0.25rem; display:block;">Descrição
+                    da Atualização</label>
+                <textarea id="editMaintLogDesc" placeholder="Escreva a descrição atualizada..."
                     oninput="this.style.height='auto'; this.style.height=(this.scrollHeight)+'px';"></textarea>
             </div>
             <div class="form-group" style="margin-bottom:1.15rem;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
-                    <label style="font-size:0.68rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin:0;">Anexos (Fotos e PDFs)</label>
-                    <input type="file" id="editMaintLogFileInput" multiple accept="image/*,application/pdf" style="display:none;" onchange="handleEditMaintLogFilesSelected(event)">
-                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('editMaintLogFileInput').click()" style="height:30px; padding:0 0.7rem; font-size:0.74rem; font-weight:700; border-radius:7px; display:inline-flex; align-items:center; gap:0.3rem;" title="Anexar imagens ou PDFs">
+                    <label
+                        style="font-size:0.68rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin:0;">Anexos
+                        (Fotos e PDFs)</label>
+                    <input type="file" id="editMaintLogFileInput" multiple accept="image/*,application/pdf"
+                        style="display:none;" onchange="handleEditMaintLogFilesSelected(event)">
+                    <button type="button" class="btn btn-secondary"
+                        onclick="document.getElementById('editMaintLogFileInput').click()"
+                        style="height:30px; padding:0 0.7rem; font-size:0.74rem; font-weight:700; border-radius:7px; display:inline-flex; align-items:center; gap:0.3rem;"
+                        title="Anexar imagens ou PDFs">
                         <i data-lucide="paperclip" style="width:13px; height:13px;"></i> Anexar
                     </button>
                 </div>
-                <div class="maint-dropzone" id="editMaintDropzone" onclick="document.getElementById('editMaintLogFileInput').click()" title="Clique para escolher, arraste arquivos ou cole com Ctrl+V">
-                    <i data-lucide="upload-cloud" style="width: 15px; height: 15px; color: #2d9e6b; flex-shrink: 0;"></i>
+                <div class="maint-dropzone" id="editMaintDropzone"
+                    onclick="document.getElementById('editMaintLogFileInput').click()"
+                    title="Clique para escolher, arraste arquivos ou cole com Ctrl+V">
+                    <i data-lucide="upload-cloud"
+                        style="width: 15px; height: 15px; color: var(--primary); flex-shrink: 0;"></i>
                     <span>Arraste fotos/PDFs aqui, clique ou cole (Ctrl+V)</span>
                 </div>
-                <div id="editMaintFilesContainer" style="display:none; flex-wrap:wrap; gap:0.45rem; margin-top:0.55rem;"></div>
+                <div id="editMaintFilesContainer"
+                    style="display:none; flex-wrap:wrap; gap:0.45rem; margin-top:0.55rem;"></div>
                 <div id="editMaintRemovedHint" class="maint-edit-removed-hint"></div>
             </div>
             <div style="display:flex; justify-content:flex-end; gap:0.6rem;">
-                <button type="button" class="btn btn-secondary" onclick="closeEditMaintLogModal()" style="padding:0.55rem 1.2rem; border-radius:8px; font-weight:700;">Cancelar</button>
-                <button type="button" class="btn btn-primary" id="btnSaveEditMaintLog" onclick="saveEditMaintLog()" style="padding:0.55rem 1.4rem; border-radius:8px; font-weight:800; display:inline-flex; align-items:center; gap:0.35rem;">Salvar Alteração</button>
+                <button type="button" class="btn btn-secondary" onclick="closeEditMaintLogModal()"
+                    style="padding:0.55rem 1.2rem; border-radius:8px; font-weight:700;">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="btnSaveEditMaintLog" onclick="saveEditMaintLog()"
+                    style="padding:0.55rem 1.4rem; border-radius:8px; font-weight:800; display:inline-flex; align-items:center; gap:0.35rem;">Salvar
+                    Alteração</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Confirmar Descarte de Registro de Situação Pendente -->
+    <div class="modal-overlay" id="maintDiscardConfirmModal"
+        style="display: none; z-index: 10025; backdrop-filter: blur(4px);"
+        onclick="if(event.target === this) closeMaintDiscardConfirmModal()">
+        <div class="modal detail-modal"
+            style="max-width: 500px; width: 92vw; border-radius: 16px; padding: 1.35rem 1.4rem; border: 1.5px solid rgba(245, 158, 11, 0.38);">
+            <div style="display: flex; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.9rem;">
+                <div
+                    style="width: 40px; height: 40px; border-radius: 11px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.32); color: #d97706; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                    <i data-lucide="alert-triangle" style="width: 20px; height: 20px;"></i>
+                </div>
+                <div style="flex: 1; min-width: 0;">
+                    <h3 id="maintDiscardTitle"
+                        style="font-size: 1rem; font-weight: 800; color: var(--text-main); margin: 0 0 0.25rem 0;">Dados
+                        não adicionados no registro</h3>
+                    <p id="maintDiscardMsg"
+                        style="font-size: 0.83rem; color: var(--text-muted); line-height: 1.45; margin: 0;">
+                        Você preencheu informações em "Novo Registro de Situação" e ainda não clicou em "+ Adicionar
+                        Situação". Se continuar agora, esses dados serão perdidos.
+                    </p>
+                </div>
+                <button type="button" class="detail-close-btn" onclick="closeMaintDiscardConfirmModal()"
+                    title="Voltar">&times;</button>
+            </div>
+
+            <div id="maintDiscardSummary"
+                style="background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.24); border-radius: 10px; padding: 0.75rem 0.9rem; margin-bottom: 1.15rem; font-size: 0.8rem; color: var(--text-main); line-height: 1.5;">
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 0.55rem; flex-wrap: wrap;">
+                <button type="button" id="btnMaintDiscardBack" class="btn btn-secondary"
+                    onclick="closeMaintDiscardConfirmModal()"
+                    style="padding: 0.55rem 1rem; border-radius: 9px; font-weight: 700;">
+                    Voltar e continuar
+                </button>
+                <button type="button" id="btnMaintDiscardAddAndSave" class="btn btn-primary"
+                    onclick="confirmMaintAddLogAndSaveHeader()"
+                    style="display: none; padding: 0.55rem 1.05rem; border-radius: 9px; font-weight: 800; align-items: center; gap: 0.35rem;">
+                    <i data-lucide="plus-circle" style="width: 15px; height: 15px;"></i>
+                    Adicionar situação e salvar tudo
+                </button>
+                <button type="button" id="btnMaintDiscardConfirm" class="btn" onclick="confirmMaintDiscardAndProceed()"
+                    style="padding: 0.55rem 1.05rem; border-radius: 9px; font-weight: 800; background: #ef4444; color: #ffffff; border: none; cursor: pointer;">
+                    Descartar e fechar
+                </button>
             </div>
         </div>
     </div>
@@ -3493,31 +4350,40 @@
     <!-- Modal: Informações do Seguro para WhatsApp -->
     <div class="modal-overlay" id="vehicleInsuranceModal" style="display: none; z-index: 10015;">
         <div class="modal detail-modal" style="max-width: 600px; width: 92vw; border-radius: 14px;">
-            <div class="detail-modal-header" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-card); padding-bottom: 0.75rem; margin-bottom: 1rem;">
-                <h3 id="insuranceModalTitle" style="font-size: 1.05rem; font-weight: 800; color: var(--text-main); margin: 0; display: flex; align-items: center; gap: 0.45rem;">
-                    <i data-lucide="shield-check" style="width: 19px; height: 19px; color: #2d9e6b;"></i> Dados do Seguro (WhatsApp)
+            <div class="detail-modal-header"
+                style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-card); padding-bottom: 0.75rem; margin-bottom: 1rem;">
+                <h3 id="insuranceModalTitle"
+                    style="font-size: 1.05rem; font-weight: 800; color: var(--text-main); margin: 0; display: flex; align-items: center; gap: 0.45rem;">
+                    <i data-lucide="shield-check" style="width: 19px; height: 19px; color: #2d9e6b;"></i> Dados do
+                    Seguro (WhatsApp)
                 </h3>
                 <button class="detail-close-btn" onclick="closeVehicleInsuranceModal()">&times;</button>
             </div>
 
             <!-- Bloco de Código / Copy Formatado -->
             <div style="margin-bottom: 1.25rem;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem;">
-                    <span style="font-size: 0.75rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Texto Formatado para o Condutor:</span>
+                <div
+                    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem;">
+                    <span
+                        style="font-size: 0.75rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Texto
+                        Formatado para o Condutor:</span>
                     <button type="button" class="btn btn-secondary" onclick="copyInsuranceText()" id="btnCopyInsurance"
                         style="height: 30px; padding: 0 0.8rem; font-size: 0.75rem; font-weight: 700; display: inline-flex; align-items: center; gap: 0.35rem;">
-                        <i data-lucide="copy" style="width: 13px; height: 13px;"></i> <span id="copyInsuranceBtnText">Copiar Texto</span>
+                        <i data-lucide="copy" style="width: 13px; height: 13px;"></i> <span
+                            id="copyInsuranceBtnText">Copiar Texto</span>
                     </button>
                 </div>
-                <div id="insuranceCodeBlock" 
+                <div id="insuranceCodeBlock"
                     style="background: #f8fafc; border: 1px solid rgba(45, 158, 107, 0.25); border-radius: 10px; padding: 1rem 1.1rem; font-family: 'JetBrains Mono', monospace, inherit; font-size: 0.84rem; line-height: 1.6; color: #1a2e25; white-space: pre-wrap; word-break: break-word; user-select: text; box-shadow: inset 0 1px 3px rgba(0,0,0,0.03);">
                 </div>
             </div>
 
             <!-- Ações do Modal -->
-            <div style="display: flex; justify-content: flex-end; gap: 0.6rem; border-top: 1px solid var(--border-card); padding-top: 0.85rem; flex-wrap: wrap;">
+            <div
+                style="display: flex; justify-content: flex-end; gap: 0.6rem; border-top: 1px solid var(--border-card); padding-top: 0.85rem; flex-wrap: wrap;">
                 <button type="button" class="btn btn-secondary" onclick="closeVehicleInsuranceModal()">Fechar</button>
-                <button type="button" class="btn btn-primary" onclick="copyInsuranceText()" style="display: inline-flex; align-items: center; gap: 0.4rem;">
+                <button type="button" class="btn btn-primary" onclick="copyInsuranceText()"
+                    style="display: inline-flex; align-items: center; gap: 0.4rem;">
                     <i data-lucide="copy"></i> Copiar para WhatsApp
                 </button>
                 <button type="button" class="btn" id="btnSendInsuranceWa" onclick="sendInsuranceWhatsApp()"
@@ -3720,58 +4586,81 @@
     </nav>
 
     <!-- Modal: Relatório Organizacional de Status da Frota (WhatsApp / Cópia) -->
-    <div class="modal-overlay" id="statusReportModal" style="display: none; z-index: 10016;" onclick="if(event.target === this) closeStatusReportModal()">
-        <div class="modal" style="max-width: 720px; width: 94vw; max-height: 90vh; overflow-y: auto; border-radius: 14px; padding: 1.35rem; background: var(--bg-card); border: 1px solid var(--border-color); box-shadow: 0 14px 36px rgba(0,0,0,0.35);">
-            <div class="detail-modal-header" style="margin-bottom: 0.85rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.65rem; display: flex; justify-content: space-between; align-items: center;">
-                <h3 style="font-size: 1.05rem; font-weight: 800; color: var(--text-main); margin: 0; display: flex; align-items: center; gap: 0.5rem;">
-                    <i data-lucide="message-square-text" style="width: 19px; color: #16a34a;"></i> Relatório de Status da Frota
+    <div class="modal-overlay" id="statusReportModal" style="display: none; z-index: 10016;"
+        onclick="if(event.target === this) closeStatusReportModal()">
+        <div class="modal"
+            style="max-width: 720px; width: 94vw; max-height: 90vh; overflow-y: auto; border-radius: 14px; padding: 1.35rem; background: var(--bg-card); border: 1px solid var(--border-color); box-shadow: 0 14px 36px rgba(0,0,0,0.35);">
+            <div class="detail-modal-header"
+                style="margin-bottom: 0.85rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.65rem; display: flex; justify-content: space-between; align-items: center;">
+                <h3
+                    style="font-size: 1.05rem; font-weight: 800; color: var(--text-main); margin: 0; display: flex; align-items: center; gap: 0.5rem;">
+                    <i data-lucide="message-square-text" style="width: 19px; color: #16a34a;"></i> Relatório de Status
+                    da Frota
                 </h3>
-                <button type="button" class="detail-close-btn" onclick="closeStatusReportModal()" style="background: none; border: none; font-size: 1.5rem; color: var(--text-muted); cursor: pointer; line-height: 1;">&times;</button>
+                <button type="button" class="detail-close-btn" onclick="closeStatusReportModal()"
+                    style="background: none; border: none; font-size: 1.5rem; color: var(--text-muted); cursor: pointer; line-height: 1;">&times;</button>
             </div>
 
             <div id="srSummaryBadges" class="sr-summary-badges"></div>
 
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.7rem;">
+            <div
+                style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.7rem;">
                 <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; align-items: center;">
                     <label class="sr-opt-chip">
-                        <input type="checkbox" id="srOptMotivo" checked onchange="regenerateStatusReportText()"> Incluir Motivo
+                        <input type="checkbox" id="srOptMotivo" checked onchange="regenerateStatusReportText()"> Incluir
+                        Motivo
                     </label>
                     <label class="sr-opt-chip">
-                        <input type="checkbox" id="srOptData" checked onchange="regenerateStatusReportText()"> Incluir Data do Registro
+                        <input type="checkbox" id="srOptData" checked onchange="regenerateStatusReportText()"> Incluir
+                        Data do Registro
                     </label>
                     <label class="sr-opt-chip">
-                        <input type="checkbox" id="srOptPrazo" checked onchange="regenerateStatusReportText()"> Incluir Prazo
+                        <input type="checkbox" id="srOptPrazo" checked onchange="regenerateStatusReportText()"> Incluir
+                        Prazo
                     </label>
                     <label class="sr-opt-chip">
-                        <input type="checkbox" id="srOptGaragem" onchange="regenerateStatusReportText()"> Incluir Garagem
+                        <input type="checkbox" id="srOptGaragem" onchange="regenerateStatusReportText()"> Incluir
+                        Garagem
                     </label>
                 </div>
-                <button type="button" class="btn btn-secondary" onclick="regenerateStatusReportText()" style="height: 30px; padding: 0 0.7rem; font-size: 0.74rem; font-weight: 700; border-radius: 7px; display: inline-flex; align-items: center; gap: 0.35rem;" title="Gerar texto novamente a partir dos dados atuais">
+                <button type="button" class="btn btn-secondary" onclick="regenerateStatusReportText()"
+                    style="height: 30px; padding: 0 0.7rem; font-size: 0.74rem; font-weight: 700; border-radius: 7px; display: inline-flex; align-items: center; gap: 0.35rem;"
+                    title="Gerar texto novamente a partir dos dados atuais">
                     <i data-lucide="refresh-cw" style="width: 13px; height: 13px;"></i> Regerar
                 </button>
             </div>
 
             <textarea id="statusReportTextarea" class="sr-textarea" placeholder="Gerando relatório..."></textarea>
 
-            <div style="margin-top: 0.85rem; padding: 0.75rem; border-radius: 10px; background: rgba(37, 211, 102, 0.06); border: 1px solid rgba(37, 211, 102, 0.22);">
-                <label style="display: block; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; color: #166534; margin-bottom: 0.4rem;">Enviar via WhatsApp (Número Específico)</label>
+            <div
+                style="margin-top: 0.85rem; padding: 0.75rem; border-radius: 10px; background: rgba(37, 211, 102, 0.06); border: 1px solid rgba(37, 211, 102, 0.22);">
+                <label
+                    style="display: block; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; color: #166534; margin-bottom: 0.4rem;">Enviar
+                    via WhatsApp (Número Específico)</label>
                 <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
-                    <select id="srSavedContactSelect" onchange="applyStatusReportSavedContact(this.value)" style="display: none; height: 36px; border-radius: 8px; padding: 0 0.6rem; font-size: 0.8rem; max-width: 210px; border: 1px solid rgba(37,211,102,0.35); background: #ffffff; color: #0f172a;">
+                    <select id="srSavedContactSelect" onchange="applyStatusReportSavedContact(this.value)"
+                        style="display: none; height: 36px; border-radius: 8px; padding: 0 0.6rem; font-size: 0.8rem; max-width: 210px; border: 1px solid rgba(37,211,102,0.35); background: #ffffff; color: #0f172a;">
                         <option value="">Contatos salvos...</option>
                     </select>
-                    <input type="tel" id="srTargetPhone" placeholder="WhatsApp com DDD (ex: 11999999999)" style="flex: 1; min-width: 200px; height: 36px; border-radius: 8px; padding: 0 0.75rem; font-size: 0.84rem; border: 1px solid rgba(37,211,102,0.35); background: #ffffff; color: #0f172a;">
+                    <input type="tel" id="srTargetPhone" placeholder="WhatsApp com DDD (ex: 11999999999)"
+                        style="flex: 1; min-width: 200px; height: 36px; border-radius: 8px; padding: 0 0.75rem; font-size: 0.84rem; border: 1px solid rgba(37,211,102,0.35); background: #ffffff; color: #0f172a;">
                 </div>
                 <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.35rem;">
-                    Salva automaticamente o último número usado. Deixe vazio para escolher o contato ou grupo direto no WhatsApp.
+                    Salva automaticamente o último número usado. Deixe vazio para escolher o contato ou grupo direto no
+                    WhatsApp.
                 </div>
             </div>
 
             <div style="display: flex; justify-content: flex-end; gap: 0.6rem; flex-wrap: wrap; margin-top: 1rem;">
-                <button type="button" class="btn btn-secondary" onclick="closeStatusReportModal()" style="padding: 0.55rem 1.1rem; border-radius: 8px; font-weight: 700;">Fechar</button>
-                <button type="button" class="btn btn-secondary" id="btnCopyStatusReport" onclick="copyStatusReportText()" style="padding: 0.55rem 1.1rem; border-radius: 8px; font-weight: 800; display: inline-flex; align-items: center; gap: 0.4rem;">
+                <button type="button" class="btn btn-secondary" onclick="closeStatusReportModal()"
+                    style="padding: 0.55rem 1.1rem; border-radius: 8px; font-weight: 700;">Fechar</button>
+                <button type="button" class="btn btn-secondary" id="btnCopyStatusReport"
+                    onclick="copyStatusReportText()"
+                    style="padding: 0.55rem 1.1rem; border-radius: 8px; font-weight: 800; display: inline-flex; align-items: center; gap: 0.4rem;">
                     <i data-lucide="copy" style="width: 15px; height: 15px;"></i> Copiar Texto
                 </button>
-                <button type="button" class="btn" id="btnSendStatusReportWA" onclick="sendStatusReportWhatsApp()" style="padding: 0.55rem 1.25rem; border-radius: 8px; font-weight: 800; background: #16a34a; color: #ffffff; border: none; display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer;">
+                <button type="button" class="btn" id="btnSendStatusReportWA" onclick="sendStatusReportWhatsApp()"
+                    style="padding: 0.55rem 1.25rem; border-radius: 8px; font-weight: 800; background: #16a34a; color: #ffffff; border: none; display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer;">
                     <i data-lucide="send" style="width: 15px; height: 15px;"></i> Enviar via WhatsApp
                 </button>
             </div>
@@ -3779,35 +4668,43 @@
     </div>
 
     <!-- Modal Viewer para Visualização Agradável de Anexos do Histórico (Fotos e PDFs) -->
-    <div id="maintImageLightbox" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); z-index: 10020; align-items: center; justify-content: center; backdrop-filter: blur(8px); padding: 1.5rem;" onclick="closeMaintLightbox()">
-        <div class="maint-viewer-card" style="background: #ffffff; border-radius: 14px; box-shadow: 0 16px 48px rgba(0,0,0,0.35); max-width: 860px; width: 92vw; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; border: 1px solid rgba(45, 158, 107, 0.2);" onclick="event.stopPropagation()">
+    <div id="maintImageLightbox"
+        style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); z-index: 10020; align-items: center; justify-content: center; backdrop-filter: blur(8px); padding: 1.5rem;"
+        onclick="closeMaintLightbox()">
+        <div class="maint-viewer-card" onclick="event.stopPropagation()">
             <!-- Cabeçalho do Viewer -->
-            <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1.1rem; border-bottom: 1px solid rgba(45, 158, 107, 0.15); background: #fbfdfc;">
+            <div class="maint-viewer-header">
                 <div style="display: flex; align-items: center; gap: 0.5rem; overflow: hidden;">
-                    <span id="maintViewerIcon" style="display: inline-flex; align-items: center; color: #2d9e6b;">
+                    <span id="maintViewerIcon" class="maint-viewer-icon">
                         <i data-lucide="image" style="width: 17px; height: 17px;"></i>
                     </span>
-                    <strong id="maintViewerTitle" style="font-size: 0.92rem; color: #1a2e25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 420px;">Visualização de Anexo</strong>
+                    <strong id="maintViewerTitle" class="maint-viewer-title">Visualização de Anexo</strong>
                 </div>
                 <div style="display: flex; align-items: center; gap: 0.45rem;">
-                    <a id="maintViewerDownloadBtn" href="" download="" class="btn btn-secondary" style="height: 32px; padding: 0 0.75rem; font-size: 0.75rem; font-weight: 700; display: inline-flex; align-items: center; gap: 0.35rem; text-decoration: none;">
+                    <a id="maintViewerDownloadBtn" href="" download="" class="btn btn-secondary"
+                        style="height: 32px; padding: 0 0.75rem; font-size: 0.75rem; font-weight: 700; display: inline-flex; align-items: center; gap: 0.35rem; text-decoration: none;">
                         <i data-lucide="download" style="width: 13px; height: 13px;"></i> Baixar
                     </a>
-                    <a id="maintViewerExternalBtn" href="" target="_blank" class="btn btn-secondary" style="height: 32px; padding: 0 0.75rem; font-size: 0.75rem; font-weight: 700; display: inline-flex; align-items: center; gap: 0.35rem; text-decoration: none;" title="Abrir em Nova Aba">
+                    <a id="maintViewerExternalBtn" href="" target="_blank" class="btn btn-secondary"
+                        style="height: 32px; padding: 0 0.75rem; font-size: 0.75rem; font-weight: 700; display: inline-flex; align-items: center; gap: 0.35rem; text-decoration: none;"
+                        title="Abrir em Nova Aba">
                         <i data-lucide="external-link" style="width: 13px; height: 13px;"></i> Nova Aba
                     </a>
-                    <button type="button" onclick="closeMaintLightbox()" style="background: none; border: none; font-size: 1.5rem; color: #5a7a6a; cursor: pointer; padding: 0 0.3rem; line-height: 1; display: inline-flex; align-items: center;" title="Fechar">&times;</button>
+                    <button type="button" onclick="closeMaintLightbox()" class="maint-viewer-close"
+                        title="Fechar">&times;</button>
                 </div>
             </div>
             <!-- Corpo do Viewer com tamanho agradável legível -->
-            <div style="padding: 1rem; display: flex; align-items: center; justify-content: center; background: #f8fafc; min-height: 250px; max-height: 72vh; overflow: auto;">
-                <img id="maintLightboxImg" src="" alt="Visualização do Anexo" style="display: none; max-width: 100%; max-height: 68vh; object-fit: contain; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.1);">
-                <iframe id="maintLightboxPdf" src="" style="display: none; width: 100%; height: 68vh; border: none; border-radius: 8px; background: #fff;"></iframe>
+            <div class="maint-viewer-body">
+                <img id="maintLightboxImg" src="" alt="Visualização do Anexo"
+                    style="display: none; max-width: 100%; max-height: 68vh; object-fit: contain; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.1);">
+                <iframe id="maintLightboxPdf" src=""
+                    style="display: none; width: 100%; height: 68vh; border: none; border-radius: 8px; background: #fff;"></iframe>
             </div>
         </div>
     </div>
 
-    <script src="app.js?v=20261211_atalhos_compact_mobile"></script>
+    <script src="app.js?v=20261218_tema_maint_filtros_app"></script>
     <script src="orb_menu.js?v=20261208_hide_mobile_tools"></script>
 </body>
 
