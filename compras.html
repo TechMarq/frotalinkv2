@@ -2690,8 +2690,62 @@
         </div>
     </div>
 
+    <!-- MODAL CONFIRMAÇÃO: SUBSTITUIR ITENS PELA O.S. -->
+    <div id="compraOsReplaceConfirmModal" class="modal-overlay" style="z-index: 10050;"
+        onclick="if (event.target === this) cancelCompraOsReplaceConfirm()">
+        <div class="modal" style="max-width: 540px; width: 92vw; padding: 1.5rem; border-radius: 16px;">
+            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; margin-bottom: 1rem;">
+                <div style="display: flex; align-items: center; gap: 0.75rem;">
+                    <div style="width: 44px; height: 44px; border-radius: 12px; background: rgba(245, 158, 11, 0.16); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.35); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                        <i data-lucide="alert-triangle" style="width: 22px; height: 22px;"></i>
+                    </div>
+                    <div>
+                        <h3 style="margin: 0; font-size: 1.08rem; font-weight: 800; color: var(--text-main);">Vincular O.S. e Substituir Itens?</h3>
+                        <p style="margin: 2px 0 0; font-size: 0.78rem; color: var(--text-muted);">Confirme antes de substituir os itens já preenchidos na nota.</p>
+                    </div>
+                </div>
+                <button type="button" onclick="cancelCompraOsReplaceConfirm()"
+                    style="background: none; border: none; color: var(--text-muted); font-size: 1.5rem; line-height: 1; cursor: pointer; padding: 0 4px;"
+                    title="Cancelar (ESC)">&times;</button>
+            </div>
+
+            <div id="osReplaceMetaBox"
+                style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 10px; padding: 0.75rem 0.9rem; margin-bottom: 0.85rem; font-size: 0.8rem; color: var(--text-main);">
+            </div>
+
+            <div style="font-size: 0.74rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.4rem;">
+                Serviços da O.S. que serão importados
+            </div>
+            <div id="osReplaceItemsList"
+                style="max-height: 190px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.9rem; padding-right: 2px;">
+            </div>
+
+            <div style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.32); border-radius: 10px; padding: 0.7rem 0.85rem; font-size: 0.79rem; line-height: 1.45; color: var(--text-main); margin-bottom: 0.85rem;">
+                <strong>Atenção:</strong> ao confirmar, os itens atuais desta nota serão <strong>substituídos</strong> pelos serviços acima, já com <strong>"Controlar Manutenção?" ativado</strong> e preenchido com Tipo, Ação, KM e Controle de Próxima Troca da O.S. Após confirmar, informe ou confira o <strong>Valor Unitário</strong>, <strong>Quantidade</strong> e <strong>Centro de Custo</strong> de cada serviço antes de salvar.
+            </div>
+
+            <div id="osReplaceStockNotice"
+                style="display: none; align-items: flex-start; gap: 0.55rem; background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.32); border-radius: 10px; padding: 0.65rem 0.85rem; font-size: 0.77rem; line-height: 1.4; color: var(--text-main); margin-bottom: 0.9rem;">
+                <i data-lucide="shield-check" style="width: 16px; height: 16px; color: #2563eb; flex-shrink: 0; margin-top: 2px;"></i>
+                <span>Esta nota possui peças originais já integradas ao <strong>Estoque</strong>. Elas serão <strong>preservadas</strong> para proteger os saldos e os serviços da O.S. serão adicionados logo abaixo delas.</span>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 0.65rem; flex-wrap: wrap; border-top: 1px solid rgba(148, 163, 184, 0.22); padding-top: 0.9rem;">
+                <button type="button" onclick="cancelCompraOsReplaceConfirm()"
+                    style="background: rgba(148, 163, 184, 0.14); color: var(--text-main); border: 1px solid rgba(148, 163, 184, 0.32); border-radius: 9px; padding: 0.62rem 1.15rem; font-size: 0.82rem; font-weight: 700; cursor: pointer;">
+                    Cancelar (Manter Itens)
+                </button>
+                <button type="button" id="btnConfirmOsReplace" onclick="confirmCompraOsReplace()"
+                    style="background: #d97706; color: #ffffff; border: none; border-radius: 9px; padding: 0.62rem 1.25rem; font-size: 0.82rem; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 0.4rem; box-shadow: 0 3px 10px rgba(217, 119, 6, 0.28);">
+                    <i data-lucide="check-circle-2" style="width: 15px; height: 15px;"></i>
+                    Confirmar e Substituir Itens
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- SCRIPTS -->
-    <script src="compras.js?v=20261218_parcelas_divergencia_pin"></script>
+    <script src="compras.js?v=20261221_os_edit_replace_confirm"></script>
     <script src="orb_menu.js?v=20260901_06"></script>
     <script>
         if (typeof lucide !== 'undefined') lucide.createIcons();

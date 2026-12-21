@@ -3702,6 +3702,7 @@ async function openReceberModal(id = null) {
             if (document.getElementById('receberCategoriaSearch')) document.getElementById('receberCategoriaSearch').value = cat ? `${cat.codigo} - ${cat.nome}` : '';
 
             calculateReceberTaxes();
+            updateReceberPrevisaoAlert();
         }
     } else {
         document.getElementById('receberData').value = new Date().toISOString().split('T')[0];
@@ -3716,6 +3717,7 @@ async function openReceberModal(id = null) {
 
         calculateReceberTaxes();
         calculateReceberForecast();
+        updateReceberPrevisaoAlert();
     }
 
     const continueReceberBtn = document.getElementById('btnSaveAndContinueReceber');
@@ -3917,12 +3919,196 @@ function calculateReceberTaxes() {
     document.getElementById('receberValorLiquido').value = valorLiquido.toFixed(2);
 }
 
+const _brBankHolidaysCache = {};
+
+function parseLocalIsoDate(isoStr) {
+    if (!isoStr || typeof isoStr !== 'string') return null;
+    const match = isoStr.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return null;
+    const year = parseInt(match[1], 10);
+    const month = parseInt(match[2], 10);
+    const day = parseInt(match[3], 10);
+    const d = new Date(year, month - 1, day);
+    if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) {
+        return null;
+    }
+    return d;
+}
+
+function formatLocalIsoDate(date) {
+    const yyyy = date.getFullYear();
+    const mm = String(date.getMonth() + 1).padStart(2, '0');
+    const dd = String(date.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+}
+
+function formatBrDate(date) {
+    const dd = String(date.getDate()).padStart(2, '0');
+    const mm = String(date.getMonth() + 1).padStart(2, '0');
+    const yyyy = date.getFullYear();
+    return `${dd}/${mm}/${yyyy}`;
+}
+
+function addDaysLocal(date, days) {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+}
+
+function getBrazilianEasterDate(year) {
+    // Algoritmo gregoriano de Meeus/Jones/Butcher
+    const a = year % 19;
+    const b = Math.floor(year / 100);
+    const c = year % 100;
+    const d = Math.floor(b / 4);
+    const e = b % 4;
+    const f = Math.floor((b + 8) / 25);
+    const g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4);
+    const k = c % 4;
+    const l = (32 + 2 * e + 2 * i - h - k) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const month = Math.floor((h + l - 7 * m + 114) / 31);
+    const day = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(year, month - 1, day);
+}
+
+function getBrazilianBankHolidaysMap(year) {
+    if (_brBankHolidaysCache[year]) return _brBankHolidaysCache[year];
+    const map = {
+        [`${year}-01-01`]: 'Confraternização Universal',
+        [`${year}-04-21`]: 'Tiradentes',
+        [`${year}-05-01`]: 'Dia do Trabalho',
+        [`${year}-09-07`]: 'Independência do Brasil',
+        [`${year}-10-12`]: 'Nossa Senhora Aparecida',
+        [`${year}-11-02`]: 'Finados',
+        [`${year}-11-15`]: 'Proclamação da República',
+        [`${year}-11-20`]: 'Dia Nacional de Zumbi e da Consciência Negra',
+        [`${year}-12-25`]: 'Natal'
+    };
+    const easter = getBrazilianEasterDate(year);
+    map[formatLocalIsoDate(addDaysLocal(easter, -48))] = 'Carnaval (Segunda-feira)';
+    map[formatLocalIsoDate(addDaysLocal(easter, -47))] = 'Carnaval (Terça-feira)';
+    map[formatLocalIsoDate(addDaysLocal(easter, -2))] = 'Sexta-Feira Santa (Paixão de Cristo)';
+    map[formatLocalIsoDate(addDaysLocal(easter, 60))] = 'Corpus Christi';
+
+    _brBankHolidaysCache[year] = map;
+    return map;
+}
+
+function inspectBrazilianBusinessDay(isoStr) {
+    const date = parseLocalIsoDate(isoStr);
+    if (!date) return null;
+
+    const weekdayNames = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+    const weekdayShort = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    const dow = date.getDay();
+    const isWeekend = (dow === 0 || dow === 6);
+    const normalizedIso = formatLocalIsoDate(date);
+    const holidayName = getBrazilianBankHolidaysMap(date.getFullYear())[normalizedIso] || null;
+    const isHoliday = !!holidayName;
+    const isNonBusinessDay = isWeekend || isHoliday;
+
+    let nextBusinessDayIso = normalizedIso;
+    let nextBusinessDayBr = formatBrDate(date);
+    let nextBusinessDayShort = weekdayShort[dow];
+
+    if (isNonBusinessDay) {
+        let cand = addDaysLocal(date, 1);
+        for (let step = 0; step < 30; step++) {
+            const candDow = cand.getDay();
+            const candIso = formatLocalIsoDate(cand);
+            const candHoliday = getBrazilianBankHolidaysMap(cand.getFullYear())[candIso];
+            if (candDow !== 0 && candDow !== 6 && !candHoliday) {
+                nextBusinessDayIso = candIso;
+                nextBusinessDayBr = formatBrDate(cand);
+                nextBusinessDayShort = weekdayShort[candDow];
+                break;
+            }
+            cand = addDaysLocal(cand, 1);
+        }
+    }
+
+    return {
+        iso: normalizedIso,
+        br: formatBrDate(date),
+        weekdayName: weekdayNames[dow],
+        weekdayShort: weekdayShort[dow],
+        isWeekend,
+        isHoliday,
+        holidayName,
+        isNonBusinessDay,
+        nextBusinessDayIso,
+        nextBusinessDayBr,
+        nextBusinessDayShort
+    };
+}
+
+function updateReceberPrevisaoAlert() {
+    const inputEl = document.getElementById('receberPrevisao');
+    const alertEl = document.getElementById('receberPrevisaoAlert');
+    const titleEl = document.getElementById('receberPrevisaoAlertTitle');
+    const descEl = document.getElementById('receberPrevisaoAlertDesc');
+    const btnEl = document.getElementById('btnReceberNextBusinessDay');
+    const btnLabelEl = document.getElementById('btnReceberNextBusinessDayLabel');
+    if (!inputEl || !alertEl) return;
+
+    const info = inspectBrazilianBusinessDay(inputEl.value);
+    if (!info || !info.isNonBusinessDay) {
+        alertEl.style.display = 'none';
+        inputEl.classList.remove('input-warning-date');
+        if (btnEl) delete btnEl.dataset.nextBusinessDay;
+        return;
+    }
+
+    inputEl.classList.add('input-warning-date');
+    let title = '';
+    let desc = '';
+    if (info.isHoliday && info.isWeekend) {
+        title = `Feriado e Final de Semana (${info.weekdayName})`;
+        desc = `A previsão ${info.br} cai em ${info.weekdayName} e é feriado nacional: ${info.holidayName}.`;
+    } else if (info.isHoliday) {
+        title = `Feriado Nacional — ${info.holidayName}`;
+        desc = `A previsão ${info.br} (${info.weekdayName}) é feriado bancário nacional (${info.holidayName}).`;
+    } else {
+        title = `Final de Semana (${info.weekdayName})`;
+        desc = `A previsão ${info.br} cai em um ${info.weekdayName}.`;
+    }
+
+    if (titleEl) titleEl.textContent = title;
+    if (descEl) descEl.textContent = desc;
+    if (btnEl) btnEl.dataset.nextBusinessDay = info.nextBusinessDayIso;
+    if (btnLabelEl) btnLabelEl.textContent = `Próximo dia útil (${info.nextBusinessDayBr} · ${info.nextBusinessDayShort})`;
+    alertEl.style.display = 'flex';
+
+    if (alertEl.querySelector('i[data-lucide]') && window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+    }
+}
+
+window.applyReceberNextBusinessDay = function () {
+    const inputEl = document.getElementById('receberPrevisao');
+    const btnEl = document.getElementById('btnReceberNextBusinessDay');
+    const nextIso = btnEl?.dataset?.nextBusinessDay;
+    if (!inputEl || !nextIso) return;
+
+    const parsedNext = parseLocalIsoDate(nextIso);
+    inputEl.value = nextIso;
+    updateReceberPrevisaoAlert();
+    if (typeof showToast === 'function' && parsedNext) {
+        showToast(`Previsão ajustada para o próximo dia útil: ${formatBrDate(parsedNext)}`, 'info');
+    }
+};
+
+window.inspectBrazilianBusinessDay = inspectBrazilianBusinessDay;
+window.updateReceberPrevisaoAlert = updateReceberPrevisaoAlert;
+
 function calculateReceberForecast() {
     const dataRef = document.getElementById('receberData').value;
     const prazoVal = document.getElementById('receberPrazo').value;
     
     if (prazoVal === "" || prazoVal === null || prazoVal === undefined) {
         document.getElementById('receberPrevisao').value = "";
+        updateReceberPrevisaoAlert();
         return;
     }
 
@@ -3938,6 +4124,7 @@ function calculateReceberForecast() {
             document.getElementById('receberPrevisao').value = `${yyyy}-${mm}-${dd}`;
         }
     }
+    updateReceberPrevisaoAlert();
 }
 
 async function isCnpjCadastrado(cnpjInput, clienteNomeTyped = '') {
@@ -8048,8 +8235,13 @@ function setupEventListeners() {
     // Listeners para automação do Receber
     const recData = document.getElementById('receberData');
     const recPrazo = document.getElementById('receberPrazo');
+    const recPrevisao = document.getElementById('receberPrevisao');
     if (recData) recData.addEventListener('change', calculateReceberForecast);
     if (recPrazo) recPrazo.addEventListener('input', calculateReceberForecast);
+    if (recPrevisao) {
+        recPrevisao.addEventListener('input', updateReceberPrevisaoAlert);
+        recPrevisao.addEventListener('change', updateReceberPrevisaoAlert);
+    }
 
     document.addEventListener('keydown', (e) => {
         // 1. ESC: Fechar qualquer modal ativo

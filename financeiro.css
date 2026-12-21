@@ -3688,3 +3688,84 @@ th.active-sort i {
     background: rgba(45, 158, 107, 0.03);
     border-color: rgba(45, 158, 107, 0.14);
 }
+
+/* Alerta de Fim de Semana / Feriado Nacional na Previsão de Pagamento (Contas a Receber) */
+.receber-previsao-alert {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+    padding: 0.7rem 0.95rem;
+    border-radius: 10px;
+    margin-top: -0.45rem;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.42);
+    color: #fcd34d;
+}
+
+[data-theme="green_pastel"] .receber-previsao-alert {
+    background: #fffbeb;
+    border: 1px solid #f59e0b;
+    color: #92400e;
+}
+
+.receber-previsao-alert__content {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    flex: 1;
+    min-width: 220px;
+}
+
+.receber-previsao-alert__icon {
+    flex-shrink: 0;
+    margin-top: 1px;
+    color: #d97706;
+    display: inline-flex;
+    align-items: center;
+}
+
+.receber-previsao-alert__text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.8rem;
+    line-height: 1.35;
+}
+
+.receber-previsao-alert__text strong {
+    font-weight: 800;
+}
+
+.receber-previsao-alert__text span {
+    font-weight: 500;
+    opacity: 0.92;
+}
+
+.receber-previsao-alert__btn {
+    background: #f59e0b;
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    padding: 0.5rem 0.9rem;
+    font-size: 0.76rem;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    white-space: nowrap;
+    transition: all 0.2s;
+    box-shadow: 0 2px 6px rgba(245, 158, 11, 0.28);
+}
+
+.receber-previsao-alert__btn:hover {
+    background: #d97706;
+    transform: translateY(-1px);
+}
+
+.financeiro-input.input-warning-date {
+    border-color: #f59e0b !important;
+    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.2) !important;
+}

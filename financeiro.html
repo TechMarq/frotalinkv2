@@ -34,7 +34,7 @@
 
     <link rel="stylesheet" href="style.css?v=20260901_01">
     <link rel="stylesheet" href="orb_menu.css?v=20260901_01">
-    <link rel="stylesheet" href="financeiro.css?v=20261202_fluxo_plano_v2">
+    <link rel="stylesheet" href="financeiro.css?v=20261221_alerta_feriado_receber">
     <script src="config.js"></script>
 </head>
 
@@ -2867,6 +2867,23 @@
                     </div>
                 </div>
 
+                <div id="receberPrevisaoAlert" class="receber-previsao-alert" style="display: none;" role="alert" aria-live="polite">
+                    <div class="receber-previsao-alert__content">
+                        <span class="receber-previsao-alert__icon" aria-hidden="true">
+                            <i data-lucide="alert-triangle" style="width: 17px; height: 17px;"></i>
+                        </span>
+                        <div class="receber-previsao-alert__text">
+                            <strong id="receberPrevisaoAlertTitle"></strong>
+                            <span id="receberPrevisaoAlertDesc"></span>
+                        </div>
+                    </div>
+                    <button type="button" id="btnReceberNextBusinessDay" class="receber-previsao-alert__btn"
+                        onclick="applyReceberNextBusinessDay()">
+                        <i data-lucide="arrow-right-circle" style="width: 14px; height: 14px;"></i>
+                        <span id="btnReceberNextBusinessDayLabel">Próximo dia útil</span>
+                    </button>
+                </div>
+
                 <div class="modal-footer"
                     style="margin-top: 1.2rem; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 1rem;">
                     <button type="button" class="btn-secondary" onclick="closeModal('receberModal')"
@@ -3766,7 +3783,7 @@
         </div>
     </div>
 
-    <script src="financeiro.js?v=20261214_salvar_e_continuar"></script>
+    <script src="financeiro.js?v=20261221_alerta_feriado_receber"></script>
     <script src="orb_menu.js?v=20260910_02"></script>
 </body>
 
