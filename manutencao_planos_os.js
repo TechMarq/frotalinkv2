@@ -73,6 +73,45 @@
         return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
     }
 
+    function fornParts(forn) {
+        if (typeof window.getMaintFornecedorParts === 'function') {
+            return window.getMaintFornecedorParts(forn);
+        }
+        const razao = String(forn?.nome || '').trim();
+        const fantasia = String(forn?.nome_fantasia || '').trim();
+        const normCmp = s => norm(s).replace(/\s+/g, ' ');
+        const hasDistinctFantasia = !!(fantasia && (!razao || normCmp(fantasia) !== normCmp(razao)));
+        return {
+            primary: hasDistinctFantasia ? fantasia : (razao || fantasia || ''),
+            secondary: (hasDistinctFantasia && razao) ? razao : '',
+            fantasia,
+            razao,
+            hasDistinctFantasia
+        };
+    }
+
+    function fornInline(forn, fallback = '---', opts = {}) {
+        if (typeof window.formatMaintFornecedorInline === 'function') {
+            return window.formatMaintFornecedorInline(forn, fallback, opts);
+        }
+        const { primary, secondary } = fornParts(forn);
+        if (!primary) return opts.uppercase ? String(fallback).toUpperCase() : String(fallback);
+        const label = secondary ? `${primary} (${secondary})` : primary;
+        return opts.uppercase ? label.toUpperCase() : label;
+    }
+
+    function fornCellHtml(forn, fallback = '---', opts = {}) {
+        if (typeof window.formatMaintFornecedorCellHtml === 'function') {
+            return window.formatMaintFornecedorCellHtml(forn, fallback, opts);
+        }
+        const { primary, secondary } = fornParts(forn);
+        const primaryStyle = opts.primaryStyle || 'font-size: 0.8rem; font-weight: 700; color: var(--text-main); line-height: 1.25;';
+        const secondaryStyle = opts.secondaryStyle || 'font-size: 0.7rem; font-weight: 500; color: #64748b; margin-top: 2px; line-height: 1.2;';
+        if (!primary) return `<span style="color: var(--text-muted, #64748b); font-size: 0.78rem;">${esc(fallback)}</span>`;
+        if (secondary) return `<div style="${primaryStyle}">${esc(primary)}</div><div style="${secondaryStyle}">${esc(secondary)}</div>`;
+        return `<div style="${primaryStyle}">${esc(primary)}</div>`;
+    }
+
     function formatDateBR(dateStr) {
         if (!dateStr) return '-';
         const clean = String(dateStr).split('T')[0];
@@ -267,7 +306,7 @@
                 const forn = (ms.oficinas || []).find(f => String(f.id) === String(os.oficina_id));
                 return {
                     ...os,
-                    oficinaNome: forn ? (forn.nome || forn.nome_fantasia || '') : ''
+                    oficinaNome: fornInline(forn, '')
                 };
             });
     };
@@ -1005,7 +1044,7 @@
                         <div style="font-weight: 800; color: var(--text-main);">${esc(veh?.placa || 'N/I')}</div>
                         <div style="font-size: 0.72rem; color: var(--text-muted);">${esc(veh?.modelo || '-')} • ${formatKM(os.km_atual)}</div>
                     </td>
-                    <td style="font-weight: 600;">${esc(forn?.nome || 'Oficina N/I')}</td>
+                    <td>${fornCellHtml(forn, 'Oficina N/I', { primaryStyle: 'font-weight: 700; color: var(--text-main); line-height: 1.25;', secondaryStyle: 'font-size: 0.72rem; color: var(--text-muted); font-weight: 500; margin-top: 2px; line-height: 1.2;' })}</td>
                     <td>
                         ${planBadges ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:4px;">${planBadges}</div>` : ''}
                         <div style="font-size: 0.76rem; color: var(--text-muted); line-height: 1.35;">${itens.length} item(ns): ${itemsSummary || '-'}</div>
@@ -1213,7 +1252,7 @@
             if (veicIdEl) veicIdEl.value = os.veiculo_id || '';
             if (veicSearchEl) veicSearchEl.value = veh ? `${veh.placa} - ${veh.modelo || ''}` : '';
             if (ofiIdEl) ofiIdEl.value = os.oficina_id || '';
-            if (ofiSearchEl) ofiSearchEl.value = forn ? forn.nome : '';
+            if (ofiSearchEl) ofiSearchEl.value = forn ? fornInline(forn, forn.nome || '') : '';
             if (dataEl) dataEl.value = os.data_emissao || new Date().toISOString().split('T')[0];
             if (agendEl) agendEl.value = os.data_agendamento || '';
             if (kmEl) kmEl.value = os.km_atual || 0;
@@ -1414,25 +1453,29 @@
 
         const oficinas = getMState().oficinas || [];
         const matches = q
-            ? oficinas.filter(o => norm(`${o.nome} ${o.nome_fantasia || ''}`).includes(q)).slice(0, 25)
+            ? oficinas.filter(o => norm(`${o.nome || ''} ${o.nome_fantasia || ''} ${fornInline(o, '')}`).includes(q)).slice(0, 25)
             : oficinas.slice(0, 25);
 
         if (matches.length === 0) {
             resultsEl.innerHTML = '<div class="autocomplete-item" style="color: var(--text-muted); font-size: 0.8rem; cursor: default;" onmousedown="event.stopPropagation()" onclick="event.stopPropagation()">Nenhuma oficina/fornecedor encontrado</div>';
         } else {
-            resultsEl.innerHTML = matches.map((o, idx) => `
+            resultsEl.innerHTML = matches.map((o, idx) => {
+                const p = fornParts(o);
+                const inlineLabel = fornInline(o, o.nome || '');
+                return `
                 <div class="autocomplete-item${idx === 0 ? ' ac-active' : ''}"
                     data-selectable="1"
                     data-oid="${esc(o.id)}"
-                    data-onome="${esc(o.nome)}"
+                    data-onome="${esc(inlineLabel)}"
                     onmousedown="event.preventDefault(); event.stopPropagation(); selectOSOficina(this.dataset.oid, this.dataset.onome)"
                     onclick="event.stopPropagation()">
                     <div class="pos-ac-top">
-                        <span style="font-weight: 800; font-size: 0.82rem; color: #1a2e25;">${esc(o.nome)}</span>
+                        <span style="font-weight: 800; font-size: 0.82rem; color: #1a2e25;">${esc(p.primary || o.nome || '')}</span>
                     </div>
-                    ${o.nome_fantasia ? `<div class="pos-ac-sub">${esc(o.nome_fantasia)}</div>` : ''}
+                    ${p.secondary ? `<div class="pos-ac-sub">${esc(p.secondary)}</div>` : ''}
                 </div>
-            `).join('');
+            `;
+            }).join('');
         }
         resultsEl.style.display = 'block';
     };
@@ -1784,6 +1827,7 @@
         const ms = getMState();
         const veh = (ms.vehicles || []).find(v => String(v.id) === String(os.veiculo_id));
         const forn = (ms.oficinas || []).find(f => String(f.id) === String(os.oficina_id));
+        const fornPrintParts = fornParts(forn);
         const planNames = (Array.isArray(os.plano_ids) ? os.plano_ids : [])
             .map(pid => posState.planos.find(p => String(p.id) === String(pid))?.nome)
             .filter(Boolean);
@@ -1855,7 +1899,7 @@
                 <div class="info-grid">
                     <div class="info-item"><strong>Veículo (Placa / Modelo)</strong><span>${esc(veh?.placa || '-')} ${veh?.modelo ? '• ' + esc(veh.modelo) : ''}</span></div>
                     <div class="info-item"><strong>KM na Emissão</strong><span>${formatKM(os.km_atual)}</span></div>
-                    <div class="info-item"><strong>Oficina / Fornecedor</strong><span>${esc(forn?.nome || '-')}</span></div>
+                    <div class="info-item"><strong>Oficina / Fornecedor</strong><span>${esc(fornPrintParts.primary || '-')}</span>${fornPrintParts.secondary ? `<div style="font-size:11px; color:#475569; font-weight:600; margin-top:2px;">${esc(fornPrintParts.secondary)}</div>` : ''}</div>
                     <div class="info-item"><strong>Plano(s) Aplicado(s)</strong><span>${planNames.length > 0 ? esc(planNames.join(', ')) : 'Personalizado / Avulso'}</span></div>
                 </div>
 
@@ -1883,7 +1927,7 @@
 
                 <div class="signs">
                     <div class="sign-line">Responsável Frota / Autorização</div>
-                    <div class="sign-line">Responsável Oficina (${esc(forn?.nome || 'Fornecedor')})</div>
+                    <div class="sign-line">Responsável Oficina (${esc(fornInline(forn, 'Fornecedor'))})</div>
                 </div>
 
                 <script>window.onload = function() { window.print(); };</script>
@@ -2087,16 +2131,17 @@
         const groupsMap = new Map();
         selectedList.forEach(os => {
             const forn = (ms.oficinas || []).find(f => String(f.id) === String(os.oficina_id));
-            const ofiNome = (forn?.nome || forn?.nome_fantasia || 'OFICINA NÃO INFORMADA').toUpperCase();
-            if (!groupsMap.has(ofiNome)) {
-                groupsMap.set(ofiNome, {
+            const ofiNome = fornInline(forn, 'OFICINA NÃO INFORMADA', { uppercase: true });
+            const groupKey = os.oficina_id ? String(os.oficina_id) : ofiNome;
+            if (!groupsMap.has(groupKey)) {
+                groupsMap.set(groupKey, {
                     oficinaNome: ofiNome,
                     osNumbers: [],
                     agendamentos: [],
                     items: []
                 });
             }
-            const g = groupsMap.get(ofiNome);
+            const g = groupsMap.get(groupKey);
             if (os.numero_os && !g.osNumbers.includes(os.numero_os)) g.osNumbers.push(os.numero_os);
             if (os.data_agendamento && !g.agendamentos.includes(os.data_agendamento)) g.agendamentos.push(os.data_agendamento);
 
@@ -2360,20 +2405,27 @@
                 });
             }
 
-            const pillH = 26;
+            const pillBaseH = 26;
+            const pillLineH = 16;
             const pillGap = 8;
             let pillX = padX;
             let pillY = curY;
+            let rowMaxH = 0;
 
             pills.forEach(p => {
                 ctx.font = p.font;
-                const pw = Math.min(contentW, Math.ceil(ctx.measureText(p.text).width) + 20);
+                const textLines = wrapCanvasLines(ctx, p.text, contentW - 20);
+                const maxLineW = textLines.reduce((max, l) => Math.max(max, ctx.measureText(l).width), 0);
+                const pw = Math.min(contentW, Math.ceil(maxLineW) + 20);
+                const ph = textLines.length <= 1 ? pillBaseH : (textLines.length * pillLineH + 10);
                 if (pillX > padX && pillX + pw > padX + contentW) {
                     pillX = padX;
-                    pillY += pillH + 6;
+                    pillY += rowMaxH + 6;
+                    rowMaxH = 0;
                 }
+                rowMaxH = Math.max(rowMaxH, ph);
                 if (shouldDraw) {
-                    drawRoundedRect(ctx, pillX, pillY, pw, pillH, 7);
+                    drawRoundedRect(ctx, pillX, pillY, pw, ph, 7);
                     ctx.fillStyle = p.bg;
                     ctx.fill();
                     ctx.strokeStyle = p.border;
@@ -2382,13 +2434,19 @@
 
                     ctx.textBaseline = 'middle';
                     ctx.fillStyle = p.color;
-                    ctx.fillText(p.text, pillX + 10, pillY + pillH / 2 + 0.5, pw - 16);
+                    if (textLines.length <= 1) {
+                        ctx.fillText(textLines[0] || '', pillX + 10, pillY + ph / 2 + 0.5, pw - 16);
+                    } else {
+                        textLines.forEach((line, li) => {
+                            ctx.fillText(line, pillX + 10, pillY + 5 + pillLineH / 2 + li * pillLineH, pw - 16);
+                        });
+                    }
                 }
                 pillX += pw + pillGap;
             });
 
             // 18px livres após o fundo dos pills para garantir zero sobreposição com o 1º item
-            curY = pillY + pillH + 18;
+            curY = pillY + rowMaxH + 18;
 
             const lineH = 24;
             g.items.forEach(it => {
@@ -2713,7 +2771,7 @@
                 </div>
                 <div>
                     <div style="font-size: 0.65rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted);">Oficina / Fornecedor</div>
-                    <div style="font-weight: 700; font-size: 0.86rem; color: var(--text-main); margin-top: 2px;">${esc(forn?.nome || 'Oficina N/I')}</div>
+                    ${fornCellHtml(forn, 'Oficina N/I', { primaryStyle: 'font-weight: 700; font-size: 0.86rem; color: var(--text-main); margin-top: 2px;', secondaryStyle: 'font-size: 0.74rem; color: var(--text-muted); margin-top: 2px;' })}
                 </div>
                 <div>
                     <div style="font-size: 0.65rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted);">Data de Emissão</div>

@@ -115,7 +115,7 @@ async function fetchAllManutencoes() {
                     query = query.select(`
                         *,
                         veiculos:veiculo_id (placa, modelo),
-                        fornecedores:oficina_id (nome),
+                        fornecedores:oficina_id (nome, nome_fantasia),
                         manutencao_tipos:tipo_id (descricao),
                         manutencao_itens (
                             *,
@@ -201,10 +201,13 @@ async function hydrateManutencoesList(mData) {
                 m.veiculos = { placa: matchedVeh.placa, modelo: matchedVeh.modelo };
             }
         }
-        if (!m.fornecedores && m.oficina_id) {
-            const matchedOf = (state.oficinas || []).find(o => o.id === m.oficina_id);
+        if (m.oficina_id && (!m.fornecedores || m.fornecedores.nome_fantasia === undefined)) {
+            const matchedOf = (state.oficinas || []).find(o => String(o.id) === String(m.oficina_id));
             if (matchedOf) {
-                m.fornecedores = { nome: matchedOf.nome };
+                m.fornecedores = {
+                    nome: m.fornecedores?.nome || matchedOf.nome || '',
+                    nome_fantasia: matchedOf.nome_fantasia || ''
+                };
             }
         }
 
@@ -504,7 +507,7 @@ function populateDropdowns() {
     }
     if (filterOficina) {
         filterOficina.innerHTML = '<option value="" style="background: #1e293b; color: white;">Todas as Oficinas</option>' + 
-            state.oficinas.map(o => `<option value="${o.nome}" style="background: #1e293b; color: white;">${o.nome}</option>`).join('');
+            state.oficinas.map(o => `<option value="${escapeMaintHtml(o.nome)}" style="background: #1e293b; color: white;">${escapeMaintHtml(formatMaintFornecedorInline(o, o.nome))}</option>`).join('');
         if (currentOficina) filterOficina.value = currentOficina;
     }
 }
@@ -761,6 +764,64 @@ function escapeMaintHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
+function normMaintFornecedorCompare(str) {
+    return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function getMaintFornecedorParts(forn) {
+    const razao = String(forn?.nome || '').trim();
+    const fantasia = String(forn?.nome_fantasia || '').trim();
+    const hasDistinctFantasia = !!(
+        fantasia && (!razao || normMaintFornecedorCompare(fantasia) !== normMaintFornecedorCompare(razao))
+    );
+    return {
+        primary: hasDistinctFantasia ? fantasia : (razao || fantasia || ''),
+        secondary: (hasDistinctFantasia && razao) ? razao : '',
+        fantasia,
+        razao,
+        hasDistinctFantasia
+    };
+}
+
+function formatMaintFornecedorInline(forn, fallback = '---', opts = {}) {
+    const { primary, secondary } = getMaintFornecedorParts(forn);
+    if (!primary) return opts.uppercase ? String(fallback).toUpperCase() : String(fallback);
+    const label = secondary ? `${primary} (${secondary})` : primary;
+    return opts.uppercase ? label.toUpperCase() : label;
+}
+
+function formatMaintFornecedorCellHtml(forn, fallback = '---', opts = {}) {
+    const { primary, secondary } = getMaintFornecedorParts(forn);
+    const primaryStyle = opts.primaryStyle || 'font-size: 0.8rem; font-weight: 700; color: var(--text-main); line-height: 1.25;';
+    const secondaryStyle = opts.secondaryStyle || 'font-size: 0.7rem; font-weight: 500; color: #64748b; margin-top: 2px; line-height: 1.2;';
+    if (!primary) {
+        return `<span style="color: var(--text-muted, #64748b); font-size: 0.78rem;">${escapeMaintHtml(fallback)}</span>`;
+    }
+    if (secondary) {
+        return `<div style="${primaryStyle}">${escapeMaintHtml(primary)}</div><div style="${secondaryStyle}">${escapeMaintHtml(secondary)}</div>`;
+    }
+    return `<div style="${primaryStyle}">${escapeMaintHtml(primary)}</div>`;
+}
+
+function resolveMaintFornecedor(m) {
+    const matched = m?.oficina_id
+        ? (state.oficinas || []).find(o => String(o.id) === String(m.oficina_id))
+        : null;
+    const nome = m?.fornecedores?.nome || matched?.nome || '';
+    const nome_fantasia = m?.fornecedores?.nome_fantasia || matched?.nome_fantasia || '';
+    if (!nome && !nome_fantasia) return null;
+    return { nome, nome_fantasia };
+}
+
+window.getMaintFornecedorParts = getMaintFornecedorParts;
+window.formatMaintFornecedorInline = formatMaintFornecedorInline;
+window.formatMaintFornecedorCellHtml = formatMaintFornecedorCellHtml;
+
 function formatScheduledDateWithWeekday(isoDate) {
     if (!isoDate) return '';
     const match = String(isoDate).trim().slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -792,7 +853,7 @@ function getScheduledOSInfo(m, preloadedOpenOs) {
     const oficinaObj = openOs.oficina_id
         ? (state.oficinas || []).find(o => String(o.id) === String(openOs.oficina_id))
         : null;
-    const oficinaNome = oficinaObj ? String(oficinaObj.nome || oficinaObj.nome_fantasia || '').trim() : '';
+    const oficinaNome = oficinaObj ? formatMaintFornecedorInline(oficinaObj, '') : '';
 
     if (!dateFormatted && !oficinaNome) return null;
 
@@ -930,8 +991,9 @@ function renderMaintTable() {
         const placa = (m.veiculos?.placa || '').toUpperCase();
         if (placaFilter && placa !== placaFilter) return false;
 
-        const oficina = (m.fornecedores?.nome || '').toLowerCase();
-        if (oficinaFilter && !oficina.includes(oficinaFilter)) return false;
+        const fornObj = resolveMaintFornecedor(m);
+        const oficinaHaystack = `${fornObj?.nome || ''} ${fornObj?.nome_fantasia || ''}`.toLowerCase();
+        if (oficinaFilter && !oficinaHaystack.includes(oficinaFilter)) return false;
 
         if (tipoFilter) {
             const hasTipo = (m.manutencao_itens || []).some(i => i.tipo_id === tipoFilter) || m.tipo_id === tipoFilter;
@@ -944,7 +1006,7 @@ function renderMaintTable() {
         );
 
         const textMatches = (m.veiculos?.placa || '').toLowerCase().includes(search) ||
-               (m.fornecedores?.nome || '').toLowerCase().includes(search) ||
+               oficinaHaystack.includes(search) ||
                (m.descricao_servico || '').toLowerCase().includes(search) ||
                String(m.numero_nota || '').toLowerCase().includes(search) ||
                hasItemMatch;
@@ -1030,8 +1092,8 @@ function renderMaintTable() {
                     valB = String(b.numero_nota || '').toUpperCase();
                     break;
                 case 'fornecedor':
-                    valA = (a.fornecedores?.nome || '').toUpperCase();
-                    valB = (b.fornecedores?.nome || '').toUpperCase();
+                    valA = getMaintFornecedorParts(resolveMaintFornecedor(a)).primary.toUpperCase();
+                    valB = getMaintFornecedorParts(resolveMaintFornecedor(b)).primary.toUpperCase();
                     break;
                 case 'servico':
                     valA = (a.manutencao_itens?.[0]?.descricao || a.descricao_servico || '').toUpperCase();
@@ -1393,7 +1455,7 @@ function renderMaintTable() {
                             <i data-lucide="external-link" style="width: 12px; height: 12px;"></i>#${m.numero_nota}
                         </span>` : '<span style="color: #64748b; font-size: 0.75rem;">---</span>'}
                 </td>
-                <td data-label="Fornecedor / Oficina" style="font-size: 0.8rem; font-weight: 600; color: #94a3b8;">${m.fornecedores?.nome || '---'}</td>
+                <td data-label="Fornecedor / Oficina">${formatMaintFornecedorCellHtml(resolveMaintFornecedor(m), '---')}</td>
                 <td data-label="Serviço / Itens">${servicosHtml || '---'}</td>
                 <td data-label="KM Troca" style="font-weight: 600; font-size: 0.8rem;">${m.km_atual ? parseFloat(m.km_atual).toLocaleString('pt-BR') : '---'}</td>
                 <td data-label="Próxima Troca" style="font-weight: 700; color: #6366f1; font-size: 0.8rem;">${proxKmText || '---'}</td>
@@ -1481,7 +1543,7 @@ function renderMaintTable() {
                 }
 
                 const dataFormatted = m.data ? new Date(m.data + 'T12:00:00').toLocaleDateString('pt-BR') : '---';
-                const oficinaNome = m.fornecedores?.nome || 'Oficina não inf.';
+                const oficinaNome = formatMaintFornecedorInline(resolveMaintFornecedor(m), 'Oficina não inf.');
 
                 let proxKmList = items.map(i => i.proxima_troca_km ? parseFloat(i.proxima_troca_km) : null).filter(k => k !== null);
                 if (proxKmList.length === 0 && m.proxima_troca_km) proxKmList = [parseFloat(m.proxima_troca_km)];
@@ -1560,7 +1622,7 @@ function renderMaintTable() {
                                 <div class="mob-maint-subhead">
                                     <span><i data-lucide="calendar" style="width: 11px; height: 11px;"></i> ${dataFormatted}</span>
                                     <span class="mob-dot">•</span>
-                                    <span class="mob-oficina-name" title="${oficinaNome}"><i data-lucide="building-2" style="width: 11px; height: 11px;"></i> ${oficinaNome}</span>
+                                    <span class="mob-oficina-name" title="${escapeMaintHtml(oficinaNome)}"><i data-lucide="building-2" style="width: 11px; height: 11px;"></i> ${escapeMaintHtml(oficinaNome)}</span>
                                 </div>
                             </div>
                             <div class="mob-card-status-col" style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
@@ -1998,7 +2060,7 @@ window.openMaintDetail = function(id) {
                     <i data-lucide="external-link" style="width: 13px; height: 13px;"></i>#${m.numero_nota}
                 </span>` : '---'}
         </div>
-        <div class="detail-item"><strong>Oficina / Fornecedor</strong>${m.fornecedores?.nome || '---'}</div>
+        <div class="detail-item"><strong>Oficina / Fornecedor</strong>${formatMaintFornecedorCellHtml(resolveMaintFornecedor(m), '---', { primaryStyle: 'font-weight: 700; color: var(--text-main);', secondaryStyle: 'font-size: 0.74rem; color: var(--text-muted); font-weight: 500; margin-top: 2px;' })}</div>
         <div class="detail-item"><strong>KM no Momento</strong>${m.km_atual ? `${parseFloat(m.km_atual).toLocaleString('pt-BR')} km` : '---'}</div>
         ${(() => {
             const detailSched = getScheduledOSInfo(m);
