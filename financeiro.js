@@ -61,6 +61,12 @@ function getLocalDateStr(d = new Date()) {
 }
 window.getLocalDateStr = getLocalDateStr;
 
+// Helper seguro de deslocamento de mês (evita salto de mês nos dias 29/30/31)
+function getMonthOffsetFirstDay(baseDate = new Date(), monthDelta = 0) {
+    return new Date(baseDate.getFullYear(), baseDate.getMonth() + monthDelta, 1);
+}
+window.getMonthOffsetFirstDay = getMonthOffsetFirstDay;
+
 // --- Inicialização ---
 document.addEventListener('DOMContentLoaded', async () => {
     if (typeof window.showLoader === 'function') window.showLoader();
@@ -780,8 +786,7 @@ function renderLancamentos(tipo) {
                 return dStr.substring(0, 7) === todayStr.substring(0, 7);
             }
             if (filter.periodo === 'last_month') {
-                const lm = new Date();
-                lm.setMonth(lm.getMonth() - 1);
+                const lm = getMonthOffsetFirstDay(new Date(), -1);
                 return dStr.substring(0, 7) === getLocalDateStr(lm).substring(0, 7);
             }
             if (filter.periodo === 'custom') {
@@ -1426,8 +1431,8 @@ window.switchFluxoSubTab = function(subtab, event) {
 };
 
 window.changeFluxoPeriod = function(dir) {
-    if (!state.periodoFluxo) state.periodoFluxo = new Date();
-    state.periodoFluxo.setMonth(state.periodoFluxo.getMonth() + dir);
+    if (!state.periodoFluxo) state.periodoFluxo = getMonthOffsetFirstDay(new Date(), 0);
+    state.periodoFluxo = getMonthOffsetFirstDay(state.periodoFluxo, dir);
     renderFluxo();
 };
 
@@ -2299,7 +2304,7 @@ window.exportFluxoPlanoExcel = function() {
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Movimento de Contas');
-    XLSX.writeFile(wb, `fluxo_movimento_contas_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `fluxo_movimento_contas_${getLocalDateStr()}.xlsx`);
     if (typeof showToast === 'function') showToast('Planilha Excel gerada com sucesso!', 'success');
 };
 
@@ -2589,7 +2594,7 @@ window.exportFluxoPlanoPDF = function() {
     }
 
     const safeComp = (labelAtual || 'periodo').replace(/[^a-zA-Z0-9_-]+/g, '_');
-    doc.save(`fluxo_plano_contas_${safeComp}_${now.toISOString().slice(0, 10)}.pdf`);
+    doc.save(`fluxo_plano_contas_${safeComp}_${getLocalDateStr(now)}.pdf`);
     if (typeof showToast === 'function') showToast('PDF do Fluxo de Caixa gerado com sucesso!', 'success');
 };
 
@@ -3143,8 +3148,8 @@ async function openEntryModal(tipo, id = null) {
             }
         }
     } else {
-        document.getElementById('entryVencimento').value = new Date().toISOString().split('T')[0];
-        document.getElementById('entryEmissao').value = new Date().toISOString().split('T')[0];
+        document.getElementById('entryVencimento').value = getLocalDateStr();
+        document.getElementById('entryEmissao').value = getLocalDateStr();
         document.getElementById('entryEntidadeSearch').value = '';
         document.getElementById('entryEntidade').value = '';
         document.getElementById('entryCategoriaSearch').value = '';
@@ -3705,8 +3710,8 @@ async function openReceberModal(id = null) {
             updateReceberPrevisaoAlert();
         }
     } else {
-        document.getElementById('receberData').value = new Date().toISOString().split('T')[0];
-        document.getElementById('receberCompetencia').value = new Date().toISOString().substring(0, 7);
+        document.getElementById('receberData').value = getLocalDateStr();
+        document.getElementById('receberCompetencia').value = getLocalDateStr().substring(0, 7);
         document.getElementById('receberDescricao').value = '';
         if (document.getElementById('receberTipoNota')) document.getElementById('receberTipoNota').value = 'NFSE';
         if (document.getElementById('receberFormaPagamento')) document.getElementById('receberFormaPagamento').value = 'BOLETO';
@@ -3768,7 +3773,7 @@ function handleReceberXMLUpload(input) {
             if (dataEmi) {
                 dataEmi = dataEmi.substring(0, 10);
             } else {
-                dataEmi = new Date().toISOString().split('T')[0];
+                dataEmi = getLocalDateStr();
             }
 
             // 2. Número da Nota Fiscal / CT-e / NFSe
@@ -5005,7 +5010,7 @@ async function handleEntrySubmit(e) {
                         pai_id: id,
                         status: sisterIsPaid ? 'PAGO' : 'ABERTO',
                         valor_pago: sisterIsPaid ? (existingSister?.valor_pago || pVal) : 0,
-                        data_pagamento: sisterIsPaid ? (existingSister?.data_pagamento || new Date().toISOString().split('T')[0]) : null,
+                        data_pagamento: sisterIsPaid ? (existingSister?.data_pagamento || getLocalDateStr()) : null,
                         observacoes: newSisObs
                     };
 
@@ -5030,7 +5035,7 @@ async function handleEntrySubmit(e) {
                     pai_id: null,
                     status: parentIsPaid ? 'PAGO' : 'ABERTO',
                     valor_pago: parentIsPaid ? (currentParent?.valor_pago || parc1Val) : 0,
-                    data_pagamento: parentIsPaid ? (currentParent?.data_pagamento || new Date().toISOString().split('T')[0]) : null
+                    data_pagamento: parentIsPaid ? (currentParent?.data_pagamento || getLocalDateStr()) : null
                 };
 
                 const curParentObs = currentParent?.observacoes || (state.lancamentos.find(x => x.id === id)?.observacoes) || '';
@@ -5101,7 +5106,7 @@ async function handleEntrySubmit(e) {
                     observacoes: curRecObs ? `${curRecObs}\n${obsEditLine}` : obsEditLine,
                     status: isPaidRec ? 'PAGO' : 'ABERTO',
                     valor_pago: isPaidRec ? (currentRec.valor_pago || finalTotal) : 0,
-                    data_pagamento: isPaidRec ? (currentRec.data_pagamento || new Date().toISOString().split('T')[0]) : null,
+                    data_pagamento: isPaidRec ? (currentRec.data_pagamento || getLocalDateStr()) : null,
                     conta_bancaria_id: isPaidRec ? (currentRec.conta_bancaria_id || mainRecord.conta_bancaria_id) : mainRecord.conta_bancaria_id
                 };
                 const { error: upErr } = await supabaseClient.from('fin_lancamentos').update(singleUpdate).eq('id', id);
@@ -5629,7 +5634,7 @@ async function openPaymentModal(id) {
     }
 
     document.getElementById('payLancamentoId').value = l.id;
-    document.getElementById('payData').value = new Date().toISOString().split('T')[0];
+    document.getElementById('payData').value = getLocalDateStr();
     if (document.getElementById('payMotivo')) {
         document.getElementById('payMotivo').value = '';
         document.getElementById('payMotivoGroup').style.display = 'none';
@@ -5642,7 +5647,7 @@ async function openPaymentModal(id) {
     }
     const novoVencInput = document.getElementById('payNovoVencimento');
     if (novoVencInput) {
-        novoVencInput.value = l.data_vencimento || new Date().toISOString().split('T')[0];
+        novoVencInput.value = l.data_vencimento || getLocalDateStr();
     }
     const novoVencGroup = document.getElementById('payNovoVencimentoGroup');
     if (novoVencGroup) novoVencGroup.style.display = 'none';
@@ -6149,7 +6154,7 @@ async function handleEstornoSubmit(e) {
 
         // 3. Atualiza o lançamento mestre para ABERTO e anexa o motivo do estorno
         const loggedUser = window.currentUser?.user_metadata?.nome_completo || window.currentUser?.email || localStorage.getItem('user_email') || 'Operador';
-        const dataHojeStr = formatDate(new Date().toISOString().split('T')[0]);
+        const dataHojeStr = formatDate(getLocalDateStr());
         const logEstorno = `[MOTIVO ESTORNO/REVERSÃO (${dataHojeStr}) por ${loggedUser}]: ${motivoText}`;
         const novasObs = l.observacoes ? `${l.observacoes}\n${logEstorno}` : logEstorno;
 
@@ -6854,7 +6859,7 @@ window.handleEditPaymentSubmit = async function(e) {
 
         // 2. Montar texto de observações e histórico
         const loggedUser = window.currentUser?.user_metadata?.nome_completo || window.currentUser?.email || localStorage.getItem('user_email') || 'Operador';
-        const hojeStr = formatDate(new Date().toISOString().split('T')[0]);
+        const hojeStr = formatDate(getLocalDateStr());
         const contaNovaObj = (state.contas || []).find(c => c.id === novaContaId);
         const contaAntigaObj = (state.contas || []).find(c => c.id === contaAntigaId);
         const nomeContaNova = contaNovaObj ? contaNovaObj.nome : novaContaId;
@@ -7208,20 +7213,6 @@ function handleSort(tipo, key) {
 
 function sortFinancial(tipo, key) { handleSort(tipo, key); }
 
-function filterFinancial(tipo, val) {
-    if (!state.filtros[tipo]) return;
-    state.filtros[tipo].busca = val || '';
-    renderLancamentos(tipo);
-}
-window.filterFinancial = filterFinancial;
-
-function filterFornecedor(tipo, val) {
-    if (!state.filtros[tipo]) return;
-    state.filtros[tipo].fornecedor = val || '';
-    renderLancamentos(tipo);
-}
-window.filterFornecedor = filterFornecedor;
-
 async function filterStatus(tipo, val) {
     state.filtros[tipo].status = val;
     
@@ -7230,13 +7221,7 @@ async function filterStatus(tipo, val) {
     if (needsFetch && supabaseClient) {
         if (typeof window.showLoader === 'function') window.showLoader();
         try {
-            let query = supabaseClient.from('fin_lancamentos').select('*').order('data_vencimento', { ascending: false });
-            if (val === 'PAGO') {
-                query = query.eq('status', 'PAGO').limit(2000);
-            } else {
-                query = query.limit(2000);
-            }
-            const { data } = await query;
+            const data = await fetchAllFinLancamentosPaginated();
             if (data && data.length > 0) {
                 const existingIds = new Set(state.lancamentos.map(l => l.id));
                 const newItems = data.filter(d => !existingIds.has(d.id));
@@ -7864,7 +7849,7 @@ window.generateInstallmentFields = function(forcedTotal = null) {
 
             // Data base para cálculo sequencial: usa a primeira parcela existente ou vencimento do cabeçalho
             const firstRowDateInput = existingRows[0]?.querySelector('.parc-date');
-            const baseDateStr = firstRowDateInput?.value || firstDate || new Date().toISOString().split('T')[0];
+            const baseDateStr = firstRowDateInput?.value || firstDate || getLocalDateStr();
 
             for (let i = currentCount; i < qtd; i++) {
                 const dateStr = calculateInstallmentDate(baseDateStr, i, intervalDays, fixarMesmoDia);
@@ -7962,7 +7947,7 @@ window.generateInstallmentFields = function(forcedTotal = null) {
     const baseCentavos = Math.floor(centavosRestantes / qtd);
     let restoCentavos = centavosRestantes % qtd;
 
-    const baseDateStr = firstDate || new Date().toISOString().split('T')[0];
+    const baseDateStr = firstDate || getLocalDateStr();
 
     const baseChequeNumRaw = (document.getElementById('entryNumCheque')?.value || '').trim();
     const baseChequeInt = parseInt(baseChequeNumRaw);
@@ -9836,7 +9821,7 @@ window.openBulkPaymentModal = () => {
     if (!modal || !form) return;
     
     form.reset();
-    document.getElementById('bulkPayData').value = new Date().toISOString().split('T')[0];
+    document.getElementById('bulkPayData').value = getLocalDateStr();
     
     const selectConta = document.getElementById('bulkPayConta');
     selectConta.innerHTML = state.contas.map(c => `<option value="${c.id}">${c.nome} (Saldo: ${formatCurrency(c.saldo_atual)})</option>`).join('');
@@ -10048,7 +10033,7 @@ window.handleOFXUpload = function(input) {
                     const cols = line.split(/[;,]/);
                     if (cols.length >= 3) {
                         const rawDate = cols[0].replace(/\D/g, ''); // tentar DDMMAAAA ou AAAAMMDD
-                        let date = new Date().toISOString().split('T')[0];
+                        let date = getLocalDateStr();
                         if (rawDate.length === 8) {
                             date = `${rawDate.substring(4, 8)}-${rawDate.substring(2, 4)}-${rawDate.substring(0, 2)}`;
                         }
@@ -11447,13 +11432,13 @@ function fhistSetPeriod(modo, btnEl) {
     if (modo === 'mes_atual') {
         const primeiroDia = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
         const ultimoDia = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0);
-        dataIni.value = primeiroDia.toISOString().split('T')[0];
-        dataFim.value = ultimoDia.toISOString().split('T')[0];
+        dataIni.value = getLocalDateStr(primeiroDia);
+        dataFim.value = getLocalDateStr(ultimoDia);
     } else if (modo === 'mes_anterior') {
         const primeiroDia = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1);
         const ultimoDia = new Date(hoje.getFullYear(), hoje.getMonth(), 0);
-        dataIni.value = primeiroDia.toISOString().split('T')[0];
-        dataFim.value = ultimoDia.toISOString().split('T')[0];
+        dataIni.value = getLocalDateStr(primeiroDia);
+        dataFim.value = getLocalDateStr(ultimoDia);
     } else if (modo === 'ano_atual') {
         dataIni.value = `${hoje.getFullYear()}-01-01`;
         dataFim.value = `${hoje.getFullYear()}-12-31`;
@@ -11717,8 +11702,15 @@ async function fhistGerar() {
             if (entidades.length === 1) {
                 query = query.ilike('entidade_nome', `%${entidades[0].trim()}%`);
             } else if (entidades.length > 1) {
-                const orConditions = entidades.map(e => `entidade_nome.ilike.%${encodeURIComponent(e.trim())}%`).join(',');
-                query = query.or(orConditions);
+                const orConditions = entidades
+                    .map(e => String(e || '').trim())
+                    .filter(Boolean)
+                    .map(e => {
+                        const safe = e.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+                        return `entidade_nome.ilike."*${safe}*"`;
+                    })
+                    .join(',');
+                if (orConditions) query = query.or(orConditions);
             }
 
             if (catIds.length === 1) {
@@ -12059,7 +12051,7 @@ function fhistExcelExport() {
         }));
         const ws = XLSX.utils.json_to_sheet(rows);
         XLSX.utils.book_append_sheet(wb, ws, 'Histórico Financeiro');
-        XLSX.writeFile(wb, `historico_financeiro_${new Date().toISOString().slice(0,10)}.xlsx`);
+        XLSX.writeFile(wb, `historico_financeiro_${getLocalDateStr()}.xlsx`);
         return;
     }
 
@@ -12134,7 +12126,7 @@ function fhistExcelExport() {
         XLSX.utils.book_append_sheet(wb, wsBank, sheetName);
     });
 
-    XLSX.writeFile(wb, `relatorio_por_banco_${new Date().toISOString().slice(0,10)}.xlsx`);
+    XLSX.writeFile(wb, `relatorio_por_banco_${getLocalDateStr()}.xlsx`);
     showToast('Planilha Excel com abas separadas por banco gerada com sucesso!', 'success');
 }
 
@@ -12371,7 +12363,7 @@ function fhistPdfExport() {
             currentY = doc.lastAutoTable.finalY + 8;
         });
 
-        doc.save(`relatorio_financeiro_por_banco_${new Date().toISOString().slice(0,10)}.pdf`);
+        doc.save(`relatorio_financeiro_por_banco_${getLocalDateStr()}.pdf`);
         showToast('PDF A4 Retrato com separação por banco gerado com sucesso!', 'success');
         return;
     }
@@ -12407,7 +12399,7 @@ function fhistPdfExport() {
         didDrawPage: didDrawPageFunc
     });
 
-    doc.save(`relatorio_financeiro_${new Date().toISOString().slice(0,10)}.pdf`);
+    doc.save(`relatorio_financeiro_${getLocalDateStr()}.pdf`);
     showToast('PDF A4 Retrato gerado com sucesso!', 'success');
 }
 
@@ -12889,7 +12881,7 @@ function _populateAvulsoFields() {
 
     const dataInput = document.getElementById('avulso-data');
     if (dataInput && !dataInput.value) {
-        dataInput.value = new Date().toISOString().slice(0, 10);
+        dataInput.value = getLocalDateStr();
     }
 
     _updateAvulsoCategorias();
@@ -13138,7 +13130,7 @@ function _populateTransfSelects() {
     // Preencher data padrão = hoje
     const dataInput = document.getElementById('transf-data');
     if (dataInput && !dataInput.value) {
-        dataInput.value = new Date().toISOString().slice(0, 10);
+        dataInput.value = getLocalDateStr();
     }
 }
 
@@ -13323,7 +13315,7 @@ window.handlePgbancoPeriodoChange = function(selectEl) {
             }
             if (fim && !fim.value) {
                 const now = new Date();
-                fim.value = now.toISOString().slice(0, 10);
+                fim.value = getLocalDateStr(now);
             }
             if (ini) ini.focus();
         } else {
@@ -13350,7 +13342,7 @@ window.handleTransfPeriodoChange = function(selectEl) {
             }
             if (fim && !fim.value) {
                 const now = new Date();
-                fim.value = now.toISOString().slice(0, 10);
+                fim.value = getLocalDateStr(now);
             }
             if (ini) ini.focus();
         } else {
@@ -13476,8 +13468,7 @@ window.renderPagamentosPorBanco = async function() {
             return dStr.substring(0, 7) === todayStr.substring(0, 7);
         }
         if (periodo === 'last_month') {
-            const lm = new Date();
-            lm.setMonth(lm.getMonth() - 1);
+            const lm = getMonthOffsetFirstDay(new Date(), -1);
             return dStr.substring(0, 7) === getLocalDateStr(lm).substring(0, 7);
         }
         if (periodo === 'custom') {
@@ -14022,7 +14013,7 @@ window.openEditAvulsoModal = function(id) {
     // Valor, Data, Descrição
     const valorVal = parseFloat(l.valor_pago) || parseFloat(l.valor_total) || 0;
     document.getElementById('edit-avulso-valor').value = valorVal.toFixed(2);
-    document.getElementById('edit-avulso-data').value = l.data_pagamento || l.data_vencimento || new Date().toISOString().slice(0, 10);
+    document.getElementById('edit-avulso-data').value = l.data_pagamento || l.data_vencimento || getLocalDateStr();
     document.getElementById('edit-avulso-descricao').value = l.descricao || '';
 
     const modal = document.getElementById('editAvulsoModal');
@@ -14313,8 +14304,7 @@ window.renderHistoricoTransferencias = async function() {
                 return dStr.substring(0, 7) === todayStr.substring(0, 7);
             }
             if (periodo === 'last_month') {
-                const lm = new Date();
-                lm.setMonth(lm.getMonth() - 1);
+                const lm = getMonthOffsetFirstDay(new Date(), -1);
                 return dStr.substring(0, 7) === getLocalDateStr(lm).substring(0, 7);
             }
             if (periodo === 'custom') {
@@ -14325,15 +14315,9 @@ window.renderHistoricoTransferencias = async function() {
             return true;
         }
 
-        // Busca da View Otimizada no banco com nomes de contas resolvidos
-        const { data: transferencias, error } = await supabaseClient
-            .from('view_transferencias_detalhada')
-            .select('*')
-            .order('data_transferencia', { ascending: false })
-            .order('created_at', { ascending: false })
-            .limit(2000);
-
-        if (error) throw error;
+        // Busca paginada completa (sem limite de 2.000 linhas)
+        const transferencias = await fetchAllFinTransferenciasPaginated();
+        if (transferencias === null) throw new Error('Falha ao carregar transferências bancárias.');
 
         // Filtra em memória pelos critérios selecionados
         const filtered = (transferencias || []).filter(t => {
@@ -14539,7 +14523,7 @@ window.exportPgBanco = async function(format) {
             const ws = XLSX.utils.aoa_to_sheet(rows);
             const wb = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(wb, ws, "Pagamentos por Banco");
-            XLSX.writeFile(wb, `Pagamentos_Por_Banco_${new Date().toISOString().slice(0, 10)}.xlsx`);
+            XLSX.writeFile(wb, `Pagamentos_Por_Banco_${getLocalDateStr()}.xlsx`);
             showToast("Relatório exportado em Excel com sucesso!", "success");
         } catch (e) {
             showToast("Falha ao exportar excel: " + e.message, "error");
@@ -14710,7 +14694,7 @@ window.exportPgBanco = async function(format) {
                 doc.text(`Saldo do Período: ${formatCurrency(saldoTotal)}`, pageWidth - margin - 6, textY, { align: 'right' });
             }
 
-            doc.save(`Pagamentos_Por_Banco_${new Date().toISOString().slice(0, 10)}.pdf`);
+            doc.save(`Pagamentos_Por_Banco_${getLocalDateStr()}.pdf`);
             showToast("Relatório exportado em PDF com sucesso!", "success");
         } catch (e) {
             console.error(e);
@@ -14792,7 +14776,7 @@ window.exportTransferencias = async function(format) {
             const ws = XLSX.utils.aoa_to_sheet(rows);
             const wb = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(wb, ws, "Transferências");
-            XLSX.writeFile(wb, `Transferencias_Bancarias_${new Date().toISOString().slice(0, 10)}.xlsx`);
+            XLSX.writeFile(wb, `Transferencias_Bancarias_${getLocalDateStr()}.xlsx`);
             showToast("Relatório de transferências exportado em Excel com sucesso!", "success");
         } catch (e) {
             showToast("Falha ao exportar excel: " + e.message, "error");
@@ -14887,7 +14871,7 @@ window.exportTransferencias = async function(format) {
                 }
             });
 
-            doc.save(`Transferencias_Bancarias_${new Date().toISOString().slice(0, 10)}.pdf`);
+            doc.save(`Transferencias_Bancarias_${getLocalDateStr()}.pdf`);
             showToast("Relatório de transferências exportado em PDF com sucesso!", "success");
         } catch (e) {
             console.error('[exportTransferencias] Erro ao exportar PDF:', e);

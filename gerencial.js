@@ -9,8 +9,20 @@ let sb = null;
 let empresaId = null;
 let dadosBrutos = {};
 
+// Helper de data local (evita erro de fuso UTC após as 21h no Brasil)
+function toISODateLocal(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
+function getHojeLocalISO() {
+    return toISODateLocal(new Date());
+}
+
 // Período de análise
-const hojeISO = new Date().toISOString().slice(0, 10);
+const hojeISO = getHojeLocalISO();
 const inicioMesISO = hojeISO.slice(0, 7) + '-01';
 
 let periodoAtual = {
@@ -265,14 +277,158 @@ function setKPI(id, valor) {
 function dataAddDias(dateStr, dias) {
     const d = new Date(dateStr + 'T12:00:00');
     d.setDate(d.getDate() + dias);
-    return d.toISOString().slice(0, 10);
+    return toISODateLocal(d);
 }
 
-function toISODateLocal(d) {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
+// Paginação automática para eliminar o corte silencioso de 1.000 registros do Supabase
+async function fetchAllPaginated(queryFactory, batchSize = 1000, maxRows = 25000) {
+    let collected = [];
+    for (let offset = 0; offset < maxRows; offset += batchSize) {
+        const res = await queryFactory().range(offset, offset + batchSize - 1);
+        if (res.error) return { data: collected.length ? collected : null, error: res.error };
+        const chunk = res.data || [];
+        collected = collected.concat(chunk);
+        if (chunk.length < batchSize) break;
+    }
+    return { data: collected, error: null };
+}
+
+// Helpers financeiros unificados (tratam corretamente títulos PARCIAIS)
+function isLancPago(l) {
+    return ['PAGO', 'RECEBIDO', 'PARCIAL'].includes(String(l?.status || '').toUpperCase());
+}
+
+function isLancAberto(l) {
+    return ['ABERTO', 'ATRASADO', 'PARCIAL'].includes(String(l?.status || '').toUpperCase());
+}
+
+function getValPagoLanc(l) {
+    const st = String(l?.status || '').toUpperCase();
+    if (st === 'PARCIAL') return Math.max(0, parseFloat(l.valor_pago) || 0);
+    if (st === 'PAGO' || st === 'RECEBIDO') return Math.max(0, parseFloat(l.valor_pago) || parseFloat(l.valor_total) || 0);
+    return 0;
+}
+
+function getValAbertoLanc(l) {
+    const st = String(l?.status || '').toUpperCase();
+    if (st === 'PARCIAL') return Math.max(0, (parseFloat(l.valor_total) || 0) - (parseFloat(l.valor_pago) || 0));
+    if (st === 'ABERTO' || st === 'ATRASADO') return Math.max(0, parseFloat(l.valor_total) || 0);
+    return 0;
+}
+
+// Formata nome de fornecedor priorizando Nome Fantasia (sem duplicar)
+function formatFornNomeGerencial(fornObj, fallback = 'Fornecedor') {
+    if (!fornObj) return fallback;
+    const obj = Array.isArray(fornObj) ? fornObj[0] : fornObj;
+    if (!obj) return fallback;
+    const fantasia = String(obj.nome_fantasia || '').trim();
+    const razao = String(obj.nome || '').trim();
+    return fantasia || razao || fallback;
+}
+
+// Classificação determinística da DRE pelo Plano de Contas (fecha 100% com o Caixa Real)
+const DRE_GRUPOS_META = [
+    { key: 'VEICULOS', label: 'Despesas com Veículos e Frota', short: 'Veículos e Frota', color: '#ef4444', elId: 'dre-veiculos' },
+    { key: 'PESSOAL', label: 'Pessoal, Salários, Encargos e Sócios', short: 'Pessoal e Sócios', color: '#a855f7', elId: 'dre-pessoal' },
+    { key: 'ESTOQUE_OP', label: 'Estoque e Despesas Operacionais', short: 'Estoque e Oper.', color: '#f59e0b', elId: 'dre-estoque-op' },
+    { key: 'IMPOSTOS', label: 'Impostos e Guias Pagas', short: 'Impostos e Guias', color: '#06b6d4', elId: 'dre-impostos' },
+    { key: 'ADMIN_TERC', label: 'Administrativas, Predial e Terceiros', short: 'Admin. e Terceiros', color: '#6366f1', elId: 'dre-admin-terc' },
+    { key: 'FINANCEIRO', label: 'Tarifas, Juros e Financiamentos', short: 'Financeiras', color: '#ec4899', elId: 'dre-financeiro' },
+    { key: 'OUTRAS', label: 'Outras Despesas Pagas', short: 'Outras', color: '#64748b', elId: 'dre-outras' }
+];
+
+function classificarMacroGrupoDRE(l) {
+    const cod = String(l?.plano_conta_codigo || '').trim();
+    const nome = String(l?.plano_conta_nome || l?.descricao || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+
+    if (cod.startsWith('04.004.0023') || /VEIC|COMBUST|MANUTEN|OFICINA|PNEU|SEGURO|IPVA|MULTA|RASTRE|PEDAGIO|LAVAGEM/.test(nome)) {
+        return 'VEICULOS';
+    }
+    if (
+        cod.startsWith('04.004.0001') || cod.startsWith('04.004.0030') ||
+        cod.startsWith('04.004.0077') || cod.startsWith('04.004.0015') ||
+        cod.startsWith('04.004.0097') ||
+        /SALARIO|FOLHA|FGTS|INSS|FERIAS|SOCIO|REFEITORIO|GRATIFIC|COMISSAO|REMUNERAC|ENCARGO/.test(nome)
+    ) {
+        return 'PESSOAL';
+    }
+    if (cod.startsWith('01.016.0090') || cod.startsWith('04.018') || /ESTOQUE|OPERACIONA/.test(nome)) {
+        return 'ESTOQUE_OP';
+    }
+    if (cod.startsWith('04.009.0011') || cod.startsWith('04.004.0098') || /IMPOSTO|TRIBUTO|\bDAS\b|\bISS\b|IRPJ|CSLL|GRERJ|SIMPLES/.test(nome)) {
+        return 'IMPOSTOS';
+    }
+    if (
+        cod.startsWith('04.004.0002') || cod.startsWith('04.004.0003') ||
+        cod.startsWith('04.004.0006') || cod.startsWith('04.004.0008') ||
+        cod.startsWith('04.004.0026') || cod.startsWith('04.004.0078') ||
+        cod.startsWith('04.004.0095') || cod.startsWith('04.004.0099') ||
+        cod.startsWith('04.009.0028') || cod.startsWith('04.009.0037') ||
+        cod.startsWith('04.009.0092') || cod.startsWith('04.009.0094') ||
+        cod.startsWith('04.019') || cod.startsWith('04.020') ||
+        /PREDIAL|ALUGUEL|TELEFONE|ENERGIA|AGUA|ADMINISTRAT|TERCEIRO|HONORARIO|VIAGEM|CARTORIO|MENSALIDADE|PROPAGANDA/.test(nome)
+    ) {
+        return 'ADMIN_TERC';
+    }
+    if (cod.startsWith('04.004.0009') || cod.startsWith('02.014') || /TARIFA|JUROS|BANCAR|AMORTIZ|FINANCEIR/.test(nome)) {
+        return 'FINANCEIRO';
+    }
+    return 'OUTRAS';
+}
+
+function getCompraIdFromMaintDesc(desc) {
+    const m = String(desc || '').match(/\[ID:([^\]]+)\]/i);
+    return m ? m[1].trim() : null;
+}
+
+function extractEstoqueMovVeiculoInfo(mov, vendasPorCodigo, veiculoPlacaMap) {
+    if (!mov) return { veiculo_id: null, placa: null };
+    const motivo = String(mov.motivo || '').toUpperCase();
+    const vendaMatch = motivo.match(/VENDA:\s*([A-Z0-9-]+)/i);
+    if (vendaMatch && vendasPorCodigo) {
+        const vObj = vendasPorCodigo[vendaMatch[1].toUpperCase().trim()];
+        if (vObj) {
+            const pNorm = vObj.placa ? String(vObj.placa).toUpperCase().replace(/[^A-Z0-9]/g, '') : null;
+            const vId = vObj.veiculo_id || (pNorm && veiculoPlacaMap && veiculoPlacaMap[pNorm]?.id) || null;
+            return { veiculo_id: vId, placa: vObj.placa || (pNorm && veiculoPlacaMap && veiculoPlacaMap[pNorm]?.placa) || pNorm };
+        }
+    }
+    const placaMatch = motivo.match(/PLACA:\s*([A-Z]{3}-?[0-9][A-Z0-9][0-9]{2})/i);
+    if (placaMatch) {
+        const pNorm = placaMatch[1].toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const found = veiculoPlacaMap ? veiculoPlacaMap[pNorm] : null;
+        return { veiculo_id: found?.id || null, placa: found?.placa || pNorm };
+    }
+    return { veiculo_id: null, placa: null };
+}
+
+function getContextoPeriodoAnterior(ctx) {
+    const [y1, m1] = ctx.inicio.slice(0, 7).split('-').map(Number);
+    const qtd = Math.max(1, ctx.qtdMesesPeriodo || 1);
+    const iniAnt = new Date(y1, m1 - 1 - qtd, 1);
+    const fimAnt = new Date(y1, m1 - 1, 0);
+    return {
+        inicio: toISODateLocal(iniAnt),
+        fim: toISODateLocal(fimAnt),
+        qtdMeses: qtd
+    };
+}
+
+function setDeltaPill(elId, atual, anterior, invertColors = false) {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    if (anterior === null || anterior === undefined || Math.abs(anterior) < 0.01) {
+        el.style.display = 'none';
+        return;
+    }
+    const diffPct = ((atual - anterior) / Math.abs(anterior)) * 100;
+    const isUp = diffPct >= 0;
+    const good = invertColors ? !isUp : isUp;
+    const arrow = Math.abs(diffPct) < 0.5 ? '•' : (isUp ? '▲' : '▼');
+    const cls = Math.abs(diffPct) < 0.5 ? 'delta-neutral' : (good ? 'delta-up' : 'delta-down');
+    el.className = `kpi-delta-pill ${cls}`;
+    el.textContent = `${arrow} ${diffPct >= 0 ? '+' : ''}${fmt(diffPct, 1)}% vs período ant.`;
+    el.style.display = 'inline-flex';
 }
 
 function getIntervaloDatas() {
@@ -394,9 +550,13 @@ function getContextoTemporal() {
         mesesGrafico = gerarMesesEntre(toISODateLocal(dRefIni), fim);
     }
 
-    const inicioFetch = mesesGrafico.length > 0 && mesesGrafico[0].inicio < inicio
+    const ctxAnterior = getContextoPeriodoAnterior({ inicio, fim, qtdMesesPeriodo: Math.max(1, mesesPeriodo.length) });
+    let inicioFetch = mesesGrafico.length > 0 && mesesGrafico[0].inicio < inicio
         ? mesesGrafico[0].inicio
         : inicio;
+    if (mesesPeriodo.length <= 6 && ctxAnterior.inicio < inicioFetch) {
+        inicioFetch = ctxAnterior.inicio;
+    }
 
     return {
         inicio,
@@ -404,6 +564,7 @@ function getContextoTemporal() {
         inicioFetch,
         mesesPeriodo,
         mesesGrafico,
+        ctxAnterior,
         isMultiMes,
         qtdMesesPeriodo: Math.max(1, mesesPeriodo.length)
     };
@@ -483,14 +644,16 @@ async function carregarTodos() {
     }
 }
 
-// 1. Financeiro, Plano de Contas, Centros de Custo, Itens de Lançamento & Bancos
+// 1. Financeiro, Plano de Contas, Centros de Custo, Itens de Lançamento & Bancos (paginação completa)
 async function carregarFinanceiro(ctx) {
     try {
+        const finCols = 'id,tipo,descricao,entidade_nome,valor_total,valor_pago,valor_desconto,valor_juros,valor_tributo_total,data_vencimento,data_competencia,data_pagamento,categoria_id,centro_custo_id,conta_bancaria_id,status,cliente_id';
         const [lancRes, contasRes, planoRes, ccFinRes, itensFinRes] = await Promise.allSettled([
-            sb.from('view_fin_lancamentos_plano')
-                .select('*')
-                .order('data_vencimento', { ascending: false })
-                .limit(6000),
+            fetchAllPaginated(() =>
+                sb.from('fin_lancamentos')
+                    .select(finCols)
+                    .order('data_vencimento', { ascending: false })
+            ),
             sb.from('fin_contas_bancarias')
                 .select('*')
                 .order('nome', { ascending: true }),
@@ -500,9 +663,10 @@ async function carregarFinanceiro(ctx) {
             sb.from('fin_centros_custo')
                 .select('id, codigo, nome, parent_id')
                 .order('codigo', { ascending: true }),
-            sb.from('fin_lancamento_itens')
-                .select('id, lancamento_id, tipo, descricao, quantidade, valor_unitario, centro_custo_id, veiculo_id, pessoa_nome')
-                .limit(5000)
+            fetchAllPaginated(() =>
+                sb.from('fin_lancamento_itens')
+                    .select('id, lancamento_id, tipo, descricao, quantidade, valor_unitario, centro_custo_id, veiculo_id')
+            )
         ]);
 
         let planoContas = (planoRes.status === 'fulfilled' && planoRes.value.data) ? planoRes.value.data : [];
@@ -513,16 +677,18 @@ async function carregarFinanceiro(ctx) {
         if (lancRes.status === 'fulfilled' && lancRes.value.data && !lancRes.value.error) {
             lancList = lancRes.value.data;
         } else {
-            const { data: fb } = await sb.from('fin_lancamentos').select('*').order('data_vencimento', { ascending: false }).limit(6000);
-            lancList = fb || [];
+            const fbRes = await fetchAllPaginated(() =>
+                sb.from('fin_lancamentos').select('*').order('data_vencimento', { ascending: false })
+            );
+            lancList = fbRes.data || [];
         }
 
-        // Enriquecer cada lançamento com código e nome do plano de contas se ausente
+        // Enriquecer cada lançamento com código e nome do plano de contas
         lancList.forEach(l => {
             const pc = planoMap[l.categoria_id];
             if (pc) {
-                if (!l.plano_conta_nome) l.plano_conta_nome = pc.nome;
-                l.plano_conta_codigo = pc.codigo || '';
+                l.plano_conta_nome = pc.nome || l.plano_conta_nome || '';
+                l.plano_conta_codigo = pc.codigo || l.plano_conta_codigo || '';
             } else {
                 l.plano_conta_codigo = l.plano_conta_codigo || '';
             }
@@ -537,21 +703,36 @@ async function carregarFinanceiro(ctx) {
         dadosBrutos.planoMap = planoMap;
         dadosBrutos.finCentrosCusto = (ccFinRes.status === 'fulfilled' && ccFinRes.value.data) ? ccFinRes.value.data : [];
         dadosBrutos.finLancamentoItens = (itensFinRes.status === 'fulfilled' && itensFinRes.value.data) ? itensFinRes.value.data : [];
-        dadosBrutos.lancamentos = lancList.filter(l => (l.status || '').toUpperCase() !== 'CANCELADO');
+        dadosBrutos.lancamentos = lancList.filter(l => String(l.status || '').toUpperCase() !== 'CANCELADO');
         dadosBrutos.contas = contas;
 
-        // Lançamentos no período selecionado:
-        // Para realizados (PAGO/RECEBIDO/PARCIAL), referência prioritária é data_pagamento || data_vencimento
-        // Para abertos/previstos, referência é data_vencimento || data_competencia
-        dadosBrutos.lancamentosPeriodo = dadosBrutos.lancamentos.filter(l => {
-            const isPago = ['PAGO', 'RECEBIDO', 'PARCIAL'].includes((l.status || '').toUpperCase());
-            const ref = isPago ? (l.data_pagamento || l.data_vencimento) : (l.data_vencimento || l.data_competencia);
+        // Separação exata para não perder saldos de títulos PARCIAIS:
+        // - lancamentosRealizadosPeriodo: referência data_pagamento || data_vencimento
+        // - lancamentosAbertosPeriodo: referência data_vencimento || data_competencia
+        dadosBrutos.lancamentosRealizadosPeriodo = dadosBrutos.lancamentos.filter(l => {
+            if (!isLancPago(l)) return false;
+            const ref = String(l.data_pagamento || l.data_vencimento || '').slice(0, 10);
             return ref && ref >= ctx.inicio && ref <= ctx.fim;
         });
+        dadosBrutos.lancamentosAbertosPeriodo = dadosBrutos.lancamentos.filter(l => {
+            if (!isLancAberto(l)) return false;
+            const ref = String(l.data_vencimento || l.data_competencia || '').slice(0, 10);
+            return ref && ref >= ctx.inicio && ref <= ctx.fim;
+        });
+        // Mantido para compatibilidade com seções existentes
+        const seenIds = new Set();
+        dadosBrutos.lancamentosPeriodo = [...dadosBrutos.lancamentosRealizadosPeriodo, ...dadosBrutos.lancamentosAbertosPeriodo].filter(l => {
+            if (seenIds.has(l.id)) return false;
+            seenIds.add(l.id);
+            return true;
+        });
+        dadosBrutos.ctxAnterior = ctx.ctxAnterior || getContextoPeriodoAnterior(ctx);
     } catch (e) {
         console.warn('[Gerencial] Erro no módulo Financeiro:', e);
         dadosBrutos.lancamentos = [];
         dadosBrutos.lancamentosPeriodo = [];
+        dadosBrutos.lancamentosRealizadosPeriodo = [];
+        dadosBrutos.lancamentosAbertosPeriodo = [];
         dadosBrutos.contas = [];
         dadosBrutos.planoContas = [];
         dadosBrutos.finCentrosCusto = [];
@@ -559,21 +740,25 @@ async function carregarFinanceiro(ctx) {
     }
 }
 
-// 2. Compras, Itens de Compra e Centros de Custo
+// 2. Compras, Itens de Compra e Centros de Custo (paginação completa + colunas reais)
 async function carregarCompras(ctx) {
     try {
         const [compRes, ccRes, fornRes] = await Promise.allSettled([
-            sb.from('compras')
-                .select('id, data_emissao, numero_nota, fornecedor_id, valor_total, financeiro_parcelado, qtd_parcelas, categoria_id, consolidado_vales, observacoes, fornecedores:fornecedor_id(nome, plano_contas_id)')
-                .gte('data_emissao', ctx.inicioFetch)
-                .lte('data_emissao', ctx.fim)
-                .order('data_emissao', { ascending: false }),
+            fetchAllPaginated(() =>
+                sb.from('compras')
+                    .select('id, data_emissao, numero_nota, fornecedor_id, valor_total, financeiro_parcelado, qtd_parcelas, categoria_id, consolidado_vales, observacoes, fornecedores:fornecedor_id(nome, nome_fantasia, plano_contas_id)')
+                    .gte('data_emissao', ctx.inicioFetch)
+                    .lte('data_emissao', ctx.fim)
+                    .order('data_emissao', { ascending: false })
+            ),
             sb.from('centros_custo')
                 .select('id, codigo, nome, parent_id')
                 .order('codigo', { ascending: true }),
-            sb.from('fornecedores')
-                .select('id, nome, razao_social')
-                .limit(2000)
+            fetchAllPaginated(() =>
+                sb.from('fornecedores')
+                    .select('id, nome, nome_fantasia')
+                    .order('nome', { ascending: true })
+            )
         ]);
 
         const rawCompras = (compRes.status === 'fulfilled' && compRes.value.data && !compRes.value.error) ? compRes.value.data : [];
@@ -591,25 +776,18 @@ async function carregarCompras(ctx) {
         dadosBrutos.compras = todasCompras.filter(c => c.data_emissao >= ctx.inicio && c.data_emissao <= ctx.fim);
         dadosBrutos.centrosCusto = (ccRes.status === 'fulfilled' && ccRes.value.data && !ccRes.value.error) ? ccRes.value.data : [];
 
-        // Mapa de fornecedores para resolução precisa de nomes
+        // Mapa de fornecedores priorizando Nome Fantasia
         const rawForns = (fornRes && fornRes.status === 'fulfilled' && fornRes.value.data && !fornRes.value.error) ? fornRes.value.data : [];
         dadosBrutos.fornecedores = rawForns;
         if (!dadosBrutos.fornecedoresMap) dadosBrutos.fornecedoresMap = {};
         rawForns.forEach(f => {
             if (f && f.id) {
-                dadosBrutos.fornecedoresMap[String(f.id)] = f.nome || f.razao_social || 'Fornecedor';
+                dadosBrutos.fornecedoresMap[String(f.id)] = formatFornNomeGerencial(f, 'Fornecedor');
             }
         });
         todasCompras.forEach(c => {
-            if (c.fornecedor_id) {
-                let fNome = '';
-                if (c.fornecedores) {
-                    if (Array.isArray(c.fornecedores) && c.fornecedores.length > 0) {
-                        fNome = c.fornecedores[0].nome || c.fornecedores[0].razao_social;
-                    } else if (typeof c.fornecedores === 'object') {
-                        fNome = c.fornecedores.nome || c.fornecedores.razao_social;
-                    }
-                }
+            if (c.fornecedor_id && c.fornecedores) {
+                const fNome = formatFornNomeGerencial(c.fornecedores, '');
                 if (fNome && !dadosBrutos.fornecedoresMap[String(c.fornecedor_id)]) {
                     dadosBrutos.fornecedoresMap[String(c.fornecedor_id)] = fNome;
                 }
@@ -716,29 +894,35 @@ async function carregarAbastecimento(ctx) {
     }
 }
 
-// 5. Manutenção da Frota
+// 5. Manutenção da Frota (paginação completa + colunas reais sem erro 400)
 async function carregarManutencao(ctx) {
     try {
         const [manutRes, pendRes] = await Promise.allSettled([
-            sb.from('manutencoes')
-                .select('id, veiculo_id, oficina_id, valor_total, tipo_id, status, data, numero_os, manutencao_tipos:tipo_id(descricao), fornecedores:oficina_id(nome), manutencao_itens(descricao, quantidade, valor_pecas, valor_servicos, valor_total)')
-                .gte('data', ctx.inicioFetch)
-                .lte('data', ctx.fim + 'T23:59:59')
-                .order('data', { ascending: false }),
-            sb.from('manutencoes')
-                .select('id, status, veiculo_id')
-                .in('status', ['PENDENTE', 'EM_ANDAMENTO', 'AGENDADO'])
+            fetchAllPaginated(() =>
+                sb.from('manutencoes')
+                    .select('id, veiculo_id, oficina_id, valor_total, tipo_id, status, data, numero_nf, manutencao_tipos:tipo_id(descricao), fornecedores:oficina_id(nome, nome_fantasia), manutencao_itens(descricao, valor_pecas, valor_servicos)')
+                    .gte('data', ctx.inicioFetch)
+                    .lte('data', ctx.fim + 'T23:59:59')
+                    .order('data', { ascending: false })
+            ),
+            fetchAllPaginated(() =>
+                sb.from('manutencoes')
+                    .select('id, status, veiculo_id')
+                    .in('status', ['PENDENTE', 'EM_ANDAMENTO', 'AGENDADO'])
+            )
         ]);
 
         let manutAll = [];
         if (manutRes.status === 'fulfilled' && manutRes.value.data && !manutRes.value.error) {
             manutAll = manutRes.value.data;
         } else {
-            const { data: fbManut } = await sb.from('manutencoes')
-                .select('id, veiculo_id, valor_total, tipo_id, status, data')
-                .gte('data', ctx.inicioFetch)
-                .lte('data', ctx.fim + 'T23:59:59');
-            manutAll = fbManut || [];
+            const fbRes = await fetchAllPaginated(() =>
+                sb.from('manutencoes')
+                    .select('id, veiculo_id, valor_total, tipo_id, status, data')
+                    .gte('data', ctx.inicioFetch)
+                    .lte('data', ctx.fim + 'T23:59:59')
+            );
+            manutAll = fbRes.data || [];
         }
 
         dadosBrutos.manutencoesHistorico = manutAll;
@@ -751,9 +935,7 @@ async function carregarManutencao(ctx) {
         if (!dadosBrutos.fornecedoresMap) dadosBrutos.fornecedoresMap = {};
         manutAll.forEach(m => {
             if (m.oficina_id && m.fornecedores) {
-                let oname = '';
-                if (Array.isArray(m.fornecedores) && m.fornecedores.length > 0) oname = m.fornecedores[0].nome || m.fornecedores[0].razao_social;
-                else if (typeof m.fornecedores === 'object') oname = m.fornecedores.nome || m.fornecedores.razao_social;
+                const oname = formatFornNomeGerencial(m.fornecedores, '');
                 if (oname && !dadosBrutos.fornecedoresMap[String(m.oficina_id)]) {
                     dadosBrutos.fornecedoresMap[String(m.oficina_id)] = oname;
                 }
@@ -803,43 +985,51 @@ async function carregarDP(ctx) {
     }
 }
 
-// 7. Estoque, Movimentações e Vendas/Saídas
+// 7. Estoque, Movimentações e Vendas/Saídas (paginação completa + mapa código->veículo)
 async function carregarEstoque(ctx) {
     try {
         const [estRes, movRes, vendasRes] = await Promise.allSettled([
-            sb.from('estoque').select('*').eq('status', 'ATIVO'),
-            sb.from('estoque_movimentacoes')
-                .select('*')
-                .gte('data', ctx.inicioFetch)
-                .lte('data', ctx.fim + 'T23:59:59')
-                .order('data', { ascending: false }),
-            sb.from('vendas')
-                .select('id, codigo, data, tipo, veiculo_id, placa, valor_total, status_pagamento, status')
-                .gte('data', ctx.inicioFetch)
-                .lte('data', ctx.fim + 'T23:59:59')
+            fetchAllPaginated(() => sb.from('estoque').select('*').eq('status', 'ATIVO')),
+            fetchAllPaginated(() =>
+                sb.from('estoque_movimentacoes')
+                    .select('*')
+                    .gte('data', ctx.inicioFetch)
+                    .lte('data', ctx.fim + 'T23:59:59')
+                    .order('data', { ascending: false })
+            ),
+            fetchAllPaginated(() =>
+                sb.from('vendas')
+                    .select('id, codigo, data, tipo, veiculo_id, placa, valor_total, status_pagamento, status')
+                    .gte('data', ctx.inicioFetch)
+                    .lte('data', ctx.fim + 'T23:59:59')
+            )
         ]);
 
         dadosBrutos.estoque = (estRes.status === 'fulfilled' && estRes.value.data) ? estRes.value.data : [];
         const movs = (movRes.status === 'fulfilled' && movRes.value.data) ? movRes.value.data : [];
         const vendas = (vendasRes.status === 'fulfilled' && vendasRes.value.data) ? vendasRes.value.data : [];
 
-        // Identificar códigos de vendas canceladas para blindagem total contra saídas canceladas
+        // Identificar códigos de vendas canceladas e mapear venda -> veículo/placa
         const canceladasCodigos = new Set();
+        const vendasPorCodigo = {};
         vendas.forEach(v => {
-            const st = (v.status || '').toUpperCase();
-            const stPgto = (v.status_pagamento || '').toUpperCase();
+            const st = String(v.status || '').toUpperCase();
+            const stPgto = String(v.status_pagamento || '').toUpperCase();
+            const cod = v.codigo ? String(v.codigo).toUpperCase().trim() : '';
+            if (cod) vendasPorCodigo[cod] = { veiculo_id: v.veiculo_id || null, placa: v.placa || null };
             if (st === 'CANCELADA' || st === 'CANCELADO' || stPgto === 'CANCELADA' || stPgto === 'CANCELADO') {
-                if (v.codigo) canceladasCodigos.add(v.codigo.toUpperCase().trim());
+                if (cod) canceladasCodigos.add(cod);
             }
         });
         dadosBrutos.vendasCanceladasCodigos = canceladasCodigos;
+        dadosBrutos.vendasPorCodigo = vendasPorCodigo;
 
         dadosBrutos.estoqueMovsHistorico = movs;
         dadosBrutos.estoqueMovs = movs.filter(m => {
             const dt = String(m.data || '').slice(0, 10);
             return dt >= ctx.inicio && dt <= ctx.fim;
         });
-        dadosBrutos.vendasHistorico = vendas.filter(v => (v.status || '').toUpperCase() !== 'CANCELADA');
+        dadosBrutos.vendasHistorico = vendas.filter(v => String(v.status || '').toUpperCase() !== 'CANCELADA');
         dadosBrutos.vendas = dadosBrutos.vendasHistorico.filter(v => {
             const dt = String(v.data || '').slice(0, 10);
             return dt >= ctx.inicio && dt <= ctx.fim;
@@ -852,6 +1042,7 @@ async function carregarEstoque(ctx) {
         dadosBrutos.vendasHistorico = [];
         dadosBrutos.vendas = [];
         dadosBrutos.vendasCanceladasCodigos = new Set();
+        dadosBrutos.vendasPorCodigo = {};
     }
 }
 
@@ -986,6 +1177,7 @@ function renderTodos() {
     renderComercial();
     renderEstoque();
     atualizarGraficos();
+    initIndicatorHelpTooltips();
 
     if (window.lucide) lucide.createIcons();
 }
@@ -993,46 +1185,53 @@ function renderTodos() {
 // ─── 1. HEALTH SCORE & COCKPIT EXECUTIVO ───
 function renderHealthScoreAndCockpit() {
     const ctx = dadosBrutos.ctxTemporal || getContextoTemporal();
-    const hoje = new Date().toISOString().slice(0, 10);
-    const lp = dadosBrutos.lancamentosPeriodo || [];
-    const isPago = (l) => ['PAGO', 'RECEBIDO', 'PARCIAL'].includes((l.status || '').toUpperCase());
-    const isAberto = (l) => ['ABERTO', 'ATRASADO', 'PARCIAL'].includes((l.status || '').toUpperCase());
-    const valReal = (l) => parseFloat(l.valor_pago) || parseFloat(l.valor_total) || 0;
-    const valAberto = (l) => {
-        if ((l.status || '').toUpperCase() === 'PARCIAL') {
-            return Math.max(0, (parseFloat(l.valor_total) || 0) - (parseFloat(l.valor_pago) || 0));
-        }
-        return parseFloat(l.valor_total) || 0;
-    };
+    const ctxAnt = dadosBrutos.ctxAnterior || getContextoPeriodoAnterior(ctx);
+    const hoje = getHojeLocalISO();
+    const todosLanc = dadosBrutos.lancamentos || [];
+    const realPeriodo = dadosBrutos.lancamentosRealizadosPeriodo || [];
+    const abertosPeriodo = dadosBrutos.lancamentosAbertosPeriodo || [];
 
-    const receita = lp.filter(l => l.tipo === 'RECEBER' && isPago(l)).reduce((s, l) => s + valReal(l), 0);
-    const receitaPrev = lp.filter(l => l.tipo === 'RECEBER' && isAberto(l)).reduce((s, l) => s + valAberto(l), 0);
-    const tributosRetidos = lp.filter(l => l.tipo === 'RECEBER' && isPago(l)).reduce((s, l) => s + (parseFloat(l.valor_tributo_total) || 0), 0);
+    const receitasPagasPeriodo = realPeriodo.filter(l => l.tipo === 'RECEBER');
+    const despesasPagasPeriodo = realPeriodo.filter(l => l.tipo === 'PAGAR');
 
-    const despesa = lp.filter(l => l.tipo === 'PAGAR' && isPago(l)).reduce((s, l) => s + valReal(l), 0);
-    const despesaPrev = lp.filter(l => l.tipo === 'PAGAR' && isAberto(l)).reduce((s, l) => s + valAberto(l), 0);
+    const receita = receitasPagasPeriodo.reduce((s, l) => s + getValPagoLanc(l), 0);
+    const receitaPrev = abertosPeriodo.filter(l => l.tipo === 'RECEBER').reduce((s, l) => s + getValAbertoLanc(l), 0);
+    const tributosRetidos = receitasPagasPeriodo.reduce((s, l) => s + (parseFloat(l.valor_tributo_total) || 0), 0);
+
+    const despesa = despesasPagasPeriodo.reduce((s, l) => s + getValPagoLanc(l), 0);
+    const despesaPrev = abertosPeriodo.filter(l => l.tipo === 'PAGAR').reduce((s, l) => s + getValAbertoLanc(l), 0);
 
     const resultado = receita - despesa;
     const margem = receita > 0 ? ((resultado / receita) * 100) : 0;
 
-    // Pilar 1: Finanças (0 a 35 pts)
+    // Comparativo com o período anterior
+    const realAnt = todosLanc.filter(l => {
+        if (!isLancPago(l)) return false;
+        const ref = String(l.data_pagamento || l.data_vencimento || '').slice(0, 10);
+        return ref && ref >= ctxAnt.inicio && ref <= ctxAnt.fim;
+    });
+    const receitaAnt = realAnt.filter(l => l.tipo === 'RECEBER').reduce((s, l) => s + getValPagoLanc(l), 0);
+    const despesaAnt = realAnt.filter(l => l.tipo === 'PAGAR').reduce((s, l) => s + getValPagoLanc(l), 0);
+    const resultadoAnt = receitaAnt - despesaAnt;
+
+    // Pilar 1: Caixa e Contas (0 a 35 pts)
     let pilarFin = 0;
     if (resultado > 0) pilarFin += 15;
     else if (resultado === 0 && receita > 0) pilarFin += 8;
 
-    const atrasadas = (dadosBrutos.lancamentos || []).filter(l => l.tipo === 'PAGAR' && (l.status === 'ATRASADO' || (l.status === 'ABERTO' && l.data_vencimento < hoje)));
+    const atrasadas = todosLanc.filter(l => l.tipo === 'PAGAR' && isLancAberto(l) && (String(l.status || '').toUpperCase() === 'ATRASADO' || (l.data_vencimento && l.data_vencimento < hoje)));
     if (atrasadas.length === 0) pilarFin += 10;
     else if (atrasadas.length <= 2) pilarFin += 5;
 
     const saldoCaixa = (dadosBrutos.contas || []).reduce((s, c) => s + (parseFloat(c.saldo_atual) || 0), 0);
-    const pagar30d = (dadosBrutos.lancamentos || [])
-        .filter(l => l.tipo === 'PAGAR' && l.status === 'ABERTO' && l.data_vencimento >= hoje && l.data_vencimento <= dataAddDias(hoje, 30))
-        .reduce((s, l) => s + valAberto(l), 0);
+    const pagar30d = todosLanc
+        .filter(l => l.tipo === 'PAGAR' && isLancAberto(l) && l.data_vencimento >= hoje && l.data_vencimento <= dataAddDias(hoje, 30))
+        .reduce((s, l) => s + getValAbertoLanc(l), 0);
     const liquidez = pagar30d > 0 ? (saldoCaixa > 0 ? (saldoCaixa / pagar30d) : 0) : (saldoCaixa > 0 ? 2 : 1);
     if (liquidez >= 1.0) pilarFin += 10;
     else if (liquidez >= 0.6) pilarFin += 5;
 
-    // Pilar 2: Operações & Frota (0 a 25 pts)
+    // Pilar 2: Uso da Frota (0 a 25 pts)
     let pilarOps = 0;
     const { total: totalVeiculos, alocados } = getFrotaStatusCounts(dadosBrutos.veiculos || []);
     const taxaUso = totalVeiculos > 0 ? (alocados / totalVeiculos) : 0;
@@ -1040,7 +1239,7 @@ function renderHealthScoreAndCockpit() {
     else if (taxaUso > 0) pilarOps += 6;
 
     const mans = dadosBrutos.manutencoes || [];
-    const prevs = mans.filter(m => (m.manutencao_tipos?.descricao || '').toUpperCase() === 'PREVENTIVA').length;
+    const prevs = mans.filter(m => String(m.manutencao_tipos?.descricao || '').toUpperCase().includes('PREVENTIVA')).length;
     const taxaPrev = mans.length > 0 ? (prevs / mans.length) : 0.8;
     if (taxaPrev >= 0.5) pilarOps += 8;
     else pilarOps += 3;
@@ -1050,18 +1249,24 @@ function renderHealthScoreAndCockpit() {
     else if (pendentes <= 30) pilarOps += 5;
     else pilarOps += 2;
 
-    // Pilar 3: Compliance & Pessoas (0 a 20 pts)
+    // Pilar 3: Obrigações em Dia (0 a 20 pts) — redistribui pontos de ASO se DP não tiver registros ainda
     let pilarComp = 0;
+    const funcs = dadosBrutos.funcionarios || [];
+    const asos = dadosBrutos.asos || [];
     const cnhsVencidas = (dadosBrutos.motoristas || []).filter(m => m.vencimento_cnh && m.vencimento_cnh < hoje).length;
-    if (cnhsVencidas === 0) pilarComp += 7;
-
-    const asosVencidos = (dadosBrutos.asos || []).filter(a => a.data_vencimento && a.data_vencimento < hoje).length;
-    if (asosVencidos === 0) pilarComp += 7;
-
+    const asosVencidos = asos.filter(a => a.data_vencimento && a.data_vencimento < hoje).length;
     const segurosVencidos = (dadosBrutos.veiculos || []).filter(v => v.vencimento_seguro && v.vencimento_seguro < hoje).length;
-    if (segurosVencidos === 0) pilarComp += 6;
+    const temDadosDP = funcs.length > 0 || asos.length > 0;
+    if (temDadosDP) {
+        if (cnhsVencidas === 0) pilarComp += 7;
+        if (asosVencidos === 0) pilarComp += 7;
+        if (segurosVencidos === 0) pilarComp += 6;
+    } else {
+        if (cnhsVencidas === 0) pilarComp += 10;
+        if (segurosVencidos === 0) pilarComp += 10;
+    }
 
-    // Pilar 4: Suprimentos & Comercial (0 a 20 pts)
+    // Pilar 4: Estoque e Contratos (0 a 20 pts)
     let pilarSup = 0;
     const estoque = dadosBrutos.estoque || [];
     const criticos = estoque.filter(e => (parseFloat(e.estoque_atual) || 0) < (parseFloat(e.estoque_minimo) || 0)).length;
@@ -1069,7 +1274,7 @@ function renderHealthScoreAndCockpit() {
     else if (criticos <= 3) pilarSup += 6;
 
     const contratos = dadosBrutos.contratos || [];
-    const ativosContr = contratos.filter(c => c.status_nome === 'ATIVO').length;
+    const ativosContr = contratos.filter(c => String(c.status_nome || '').toUpperCase() === 'ATIVO').length;
     if (ativosContr > 0) pilarSup += 10;
     else pilarSup += 5;
 
@@ -1088,16 +1293,16 @@ function renderHealthScoreAndCockpit() {
     if (badgeEl && descEl) {
         if (scoreTotal >= 80) {
             badgeEl.className = 'health-desc-badge badge-success';
-            badgeEl.textContent = 'Saúde Excelente';
-            descEl.innerHTML = `Sua empresa opera em <strong>alta eficiência e rentabilidade</strong>. Finanças com margem líquida de <strong>${fmt(margem, 1)}%</strong>, frota ativa e conformidade legal controlada.`;
+            badgeEl.textContent = 'Situação Ótima';
+            descEl.innerHTML = `A empresa está <strong>no verde</strong>: sobrou <strong>${fmt(margem, 1)}%</strong> do que entrou no período, a frota está em uso e os vencimentos estão sob controle.`;
         } else if (scoreTotal >= 60) {
             badgeEl.className = 'health-desc-badge badge-warning';
             badgeEl.textContent = 'Atenção Moderada';
-            descEl.innerHTML = `Operação estável, mas requer acompanhamento em <strong>${atrasadas.length ? atrasadas.length + ' título(s) vencido(s)' : 'manutenções pendentes e itens de estoque'}</strong>. Monitore o fluxo de caixa para os próximos 30 dias.`;
+            descEl.innerHTML = `Operação estável, mas vale acompanhar <strong>${atrasadas.length ? atrasadas.length + ' conta(s) a pagar vencida(s)' : 'manutenções pendentes e peças no mínimo'}</strong> e o caixa para os próximos 30 dias.`;
         } else {
             badgeEl.className = 'health-desc-badge badge-danger';
-            badgeEl.textContent = 'Atenção Crítica';
-            descEl.innerHTML = `Sua empresa demanda <strong>ações imediatas da diretoria</strong> em liquidez de caixa ou pendências legais (CNHs, ASOs, Seguros ou Contas Vencidas).`;
+            badgeEl.textContent = 'Atenção Urgente';
+            descEl.innerHTML = `Há pontos que pedem <strong>decisão imediata</strong>: revise o caixa, contas vencidas e vencimentos obrigatórios (CNHs e seguros).`;
         }
     }
 
@@ -1118,104 +1323,107 @@ function renderHealthScoreAndCockpit() {
 
     // Big Numbers Linha 1
     setKPI('kpi-receita', fmtBRL(receita));
-    setKPI('kpi-receita-prev-sub', `Em aberto no período: ${fmtBRL(receitaPrev)}`);
+    setKPI('kpi-receita-prev-sub', `A receber no período: ${fmtBRL(receitaPrev)}`);
+    setDeltaPill('kpi-receita-delta', receita, receitaAnt, false);
+
     setKPI('kpi-despesa', fmtBRL(despesa));
     setKPI('kpi-despesa-prev-sub', `Em aberto no período: ${fmtBRL(despesaPrev)}`);
+    setDeltaPill('kpi-despesa-delta', despesa, despesaAnt, true);
+
     setKPI('kpi-resultado', fmtBRL(resultado));
     const resEl = document.getElementById('kpi-resultado');
     if (resEl) resEl.style.color = resultado >= 0 ? 'var(--success)' : 'var(--danger)';
-    setKPI('kpi-margem', `Margem líquida: ${fmt(margem, 1)}%`);
+    setKPI('kpi-margem', `Sobra: ${fmt(margem, 1)}% do recebido`);
+    setDeltaPill('kpi-resultado-delta', resultado, resultadoAnt, false);
 
     setKPI('kpi-saldo-caixa', fmtBRL(saldoCaixa));
     const saldoCaixaEl = document.getElementById('kpi-saldo-caixa');
     if (saldoCaixaEl) saldoCaixaEl.className = 'kpi-val ' + (saldoCaixa < 0 ? 'accent-red' : 'accent-cyan');
     setKPI('kpi-caixa-contas-sub', `${(dadosBrutos.contas || []).length} conta(s) integrada(s)`);
 
-    const prestAtivos = (dadosBrutos.prestadores || []).filter(p => (p.status || '').toUpperCase() === 'ATIVO').length;
+    const prestAtivos = (dadosBrutos.prestadores || []).filter(p => String(p.status || '').toUpperCase() === 'ATIVO').length;
     setKPI('kpi-frota-resumo', `${alocados} / ${totalVeiculos}`);
     setKPI('kpi-frota-ocupacao', `${Math.round(taxaUso * 100)}% frota | +${prestAtivos} agregados`);
 
-    const funcs = dadosBrutos.funcionarios || [];
     const folhaBase = funcs.reduce((s, f) => s + (parseFloat(f.salario) || 0), 0);
     const benefLiquido = (dadosBrutos.beneficios || []).filter(b => b.ativo !== false).reduce((s, b) => s + Math.max(0, (parseFloat(b.valor) || 0) - (parseFloat(b.valor_desconto_func) || 0)), 0);
     const custoTotalRH = folhaBase + benefLiquido;
-    setKPI('kpi-dp-funcionarios', funcs.length);
-    setKPI('kpi-dp-folha-sub', `Custo RH: ${fmtBRL(custoTotalRH)}/mês`);
+    const qtdMotAtivos = (dadosBrutos.motoristas || []).length;
+    if (funcs.length > 0) {
+        setKPI('kpi-dp-funcionarios', funcs.length);
+        setKPI('kpi-dp-folha-sub', `Custo RH: ${fmtBRL(custoTotalRH)}/mês`);
+    } else {
+        setKPI('kpi-dp-funcionarios', `${qtdMotAtivos} mot.`);
+        setKPI('kpi-dp-folha-sub', 'DP sem cadastro de folha');
+    }
 
-    // Custos Operacionais Detalhados para DRE e Macro-Custos
+    // Custos Operacionais para KPIs da Frota
     const absGasto = (dadosBrutos.abastecimentos || []).reduce((s, a) => s + (parseFloat(a.valor_total) || 0), 0);
     const manGasto = (dadosBrutos.manutencoes || []).reduce((s, m) => s + getManutValor(m), 0);
     const compGasto = (dadosBrutos.compras || []).reduce((s, c) => s + (parseFloat(c.valor_total) || 0), 0);
-
-    // Despesas veiculares específicas no Financeiro (Seguros, IPVA, Multas, Rastreamento, Financiamentos)
-    const despVeicularesFin = lp.filter(l => l.tipo === 'PAGAR' && isPago(l) && classificarNaturezaVeicular(l) !== null)
-        .reduce((s, l) => s + valReal(l), 0);
-
-    // Custo Total da Frota = Combustível + Manutenção/Peças/Serviços (sem duplicar com módulo financeiro)
-    const custoTotalFrotaPeriodo = absGasto + (dadosBrutos.totalGastoManutencaoGeral || (manGasto + (dadosBrutos.compraItens || []).filter(it => it.vinculo_veiculo_id).reduce((s, it) => s + ((parseFloat(it.quantidade) || 1) * (parseFloat(it.valor_unitario) || 0)), 0)));
-
-    // KM rodado no período
+    const custoTotalFrotaPeriodo = absGasto + (dadosBrutos.totalGastoManutencaoGeral || manGasto);
     const kmTotalPeriodo = calcularKmTotalFrota(dadosBrutos.abastecimentos || []);
     const tcoPorVeiculo = totalVeiculos > 0 ? (custoTotalFrotaPeriodo / totalVeiculos) : 0;
     const tcoPorKm = kmTotalPeriodo > 0 ? (custoTotalFrotaPeriodo / kmTotalPeriodo) : 0;
 
-    // Novos KPIs do Dono (Linha 2)
-    const saídasTotaisRef = Math.max(despesa, absGasto + manGasto + compGasto + custoTotalRH);
-    const burnRateMensal = saídasTotaisRef / Math.max(1, ctx.qtdMesesPeriodo);
-    const runwayMeses = burnRateMensal > 0 ? (saldoCaixa > 0 ? (saldoCaixa / burnRateMensal) : 0) : 0;
-    const breakEvenCob = saídasTotaisRef > 0 ? ((receita / saídasTotaisRef) * 100) : (receita > 0 ? 100 : 0);
+    // Indicadores de Decisão do Diretor (Linha 2) — base consistente no Caixa Real
+    const custoMedioMensal = despesa / Math.max(1, ctx.qtdMesesPeriodo);
+    const runwayMeses = custoMedioMensal > 0 ? (saldoCaixa > 0 ? (saldoCaixa / custoMedioMensal) : 0) : 0;
+    const coberturaDespesas = despesa > 0 ? ((receita / despesa) * 100) : (receita > 0 ? 100 : 0);
 
-    const todosReceberAbertos = (dadosBrutos.lancamentos || []).filter(l => l.tipo === 'RECEBER' && isAberto(l));
-    const totalCarteiraReceber = todosReceberAbertos.reduce((s, l) => s + valAberto(l), 0);
-    const totalInadimplencia = todosReceberAbertos.filter(l => l.status === 'ATRASADO' || l.data_vencimento < hoje).reduce((s, l) => s + valAberto(l), 0);
+    const todosReceberAbertos = todosLanc.filter(l => l.tipo === 'RECEBER' && isLancAberto(l));
+    const totalCarteiraReceber = todosReceberAbertos.reduce((s, l) => s + getValAbertoLanc(l), 0);
+    const totalInadimplencia = todosReceberAbertos
+        .filter(l => String(l.status || '').toUpperCase() === 'ATRASADO' || (l.data_vencimento && l.data_vencimento < hoje))
+        .reduce((s, l) => s + getValAbertoLanc(l), 0);
     const percInadimplencia = totalCarteiraReceber > 0 ? ((totalInadimplencia / totalCarteiraReceber) * 100) : 0;
 
-    const recPorColab = funcs.length > 0 ? (receita / funcs.length) : 0;
     const recPorVeic = totalVeiculos > 0 ? (receita / totalVeiculos) : 0;
+    const recPorColab = funcs.length > 0 ? (receita / funcs.length) : 0;
 
-    setKPI('kpi-owner-burnrate', fmtBRL(burnRateMensal));
-    setKPI('kpi-owner-burnrate-sub', `Base: ${ctx.qtdMesesPeriodo} mês(es) analisado(s)`);
-    setKPI('kpi-owner-runway', saldoCaixa <= 0 ? '0.0 meses' : `${fmt(runwayMeses, 1)} meses`);
-    setKPI('kpi-owner-runway-sub', saldoCaixa <= 0 ? 'Caixa sem reserva livre' : `~${Math.round(runwayMeses * 30)} dias de operação`);
-    setKPI('kpi-owner-breakeven', `${fmt(breakEvenCob, 1)}%`);
-    setKPI('kpi-owner-breakeven-sub', breakEvenCob >= 100 ? '✓ Custos 100% cobertos' : `Faltam ${fmtBRL(Math.max(0, saídasTotaisRef - receita))}`);
+    setKPI('kpi-owner-burnrate', fmtBRL(custoMedioMensal));
+    setKPI('kpi-owner-burnrate-sub', `Média paga (${ctx.qtdMesesPeriodo} mês${ctx.qtdMesesPeriodo > 1 ? 'es' : ''})`);
+    setKPI('kpi-owner-runway', saldoCaixa <= 0 ? '0,0 meses' : `${fmt(runwayMeses, 1)} meses`);
+    setKPI('kpi-owner-runway-sub', saldoCaixa <= 0 ? 'Caixa sem reserva livre' : `~${Math.round(runwayMeses * 30)} dias pagando o ritmo atual`);
+    setKPI('kpi-owner-breakeven', `${fmt(coberturaDespesas, 1)}%`);
+    setKPI('kpi-owner-breakeven-sub', coberturaDespesas >= 100 ? '✓ Receita cobriu todas as despesas' : `Faltam ${fmtBRL(Math.max(0, despesa - receita))} p/ empatar`);
     setKPI('kpi-owner-tco-veic', fmtBRL(tcoPorVeiculo));
     setKPI('kpi-owner-tco-km', kmTotalPeriodo > 0 ? `${fmtBRL(tcoPorKm)} / KM (${fmt(kmTotalPeriodo, 0)} KM)` : 'KM sob apuração');
     setKPI('kpi-owner-inadimplencia', fmtBRL(totalInadimplencia));
-    setKPI('kpi-owner-inadimplencia-perc', `${fmt(percInadimplencia, 1)}% da carteira aberta`);
-    setKPI('kpi-owner-produtividade', fmtBRL(recPorColab));
-    setKPI('kpi-owner-produtividade-sub', `Por veículo: ${fmtBRL(recPorVeic)}`);
+    setKPI('kpi-owner-inadimplencia-perc', `${fmt(percInadimplencia, 1)}% do que falta receber`);
+    setKPI('kpi-owner-produtividade', fmtBRL(recPorVeic));
+    setKPI('kpi-owner-produtividade-sub', funcs.length > 0 ? `Por funcionário: ${fmtBRL(recPorColab)}` : `Base: ${totalVeiculos} veículo(s) ativo(s)`);
 
-    // DRE Gerencial Completo
-    const receitaLiquida = Math.max(0, receita - tributosRetidos);
-    const folhaProporcional = custoTotalRH * ctx.qtdMesesPeriodo;
-    const outrasDespesas = Math.max(0, despesa - (absGasto + manGasto + despVeicularesFin + compGasto + folhaProporcional));
+    // Resumo de Entradas e Saídas (100% FECHADO pelo Plano de Contas do Financeiro)
+    const dreTotals = { VEICULOS: 0, PESSOAL: 0, ESTOQUE_OP: 0, IMPOSTOS: 0, ADMIN_TERC: 0, FINANCEIRO: 0, OUTRAS: 0 };
+    despesasPagasPeriodo.forEach(l => {
+        const g = classificarMacroGrupoDRE(l);
+        dreTotals[g] = (dreTotals[g] || 0) + getValPagoLanc(l);
+    });
+    dadosBrutos.dreMacroTotals = dreTotals;
 
+    const totalSaidasDRE = Object.values(dreTotals).reduce((s, v) => s + v, 0);
     setKPI('dre-receita', fmtBRL(receita));
-    setKPI('dre-tributos', `- ${fmtBRL(tributosRetidos)}`);
-    setKPI('dre-receita-liquida', fmtBRL(receitaLiquida));
-    setKPI('dre-combustivel', `- ${fmtBRL(absGasto)}`);
-    setKPI('dre-manutencao', `- ${fmtBRL(manGasto)}`);
-    setKPI('dre-desp-veiculares', `- ${fmtBRL(despVeicularesFin)}`);
-    setKPI('dre-compras', `- ${fmtBRL(compGasto)}`);
-    setKPI('dre-pessoal', `- ${fmtBRL(folhaProporcional)}`);
-    setKPI('dre-outras', `- ${fmtBRL(outrasDespesas)}`);
-    setKPI('dre-resultado', fmtBRL(resultado));
+    DRE_GRUPOS_META.forEach(g => {
+        setKPI(g.elId, `- ${fmtBRL(dreTotals[g.key] || 0)}`);
+    });
+    setKPI('dre-total-saidas', `- ${fmtBRL(totalSaidasDRE)}`);
+    setKPI('dre-tributos', fmtBRL(tributosRetidos));
+    setKPI('dre-resultado', fmtBRL(receita - totalSaidasDRE));
     const dreResEl = document.getElementById('dre-resultado');
-    if (dreResEl) dreResEl.style.color = resultado >= 0 ? 'var(--success)' : 'var(--danger)';
+    if (dreResEl) dreResEl.style.color = (receita - totalSaidasDRE) >= 0 ? 'var(--success)' : 'var(--danger)';
 
-    // Resumo Executivo por Módulo no Cockpit
+    // Resumo por Área no Período
     const modResumoEl = document.getElementById('cockpit-modulos-resumo');
     if (modResumoEl) {
-        const valorContratosAtivos = contratos.filter(c => c.status_nome === 'ATIVO').reduce((s, c) => s + (parseFloat(c.valor_contrato) || 0), 0);
         const valorEstoqueTotal = estoque.reduce((s, e) => s + ((parseFloat(e.estoque_atual) || 0) * (parseFloat(e.valor_custo) || 0)), 0);
         modResumoEl.innerHTML = `
             <div class="metric-row">
-                <span class="metric-label">💰 <strong>Financeiro:</strong> Entradas vs Saídas Efetivadas</span>
+                <span class="metric-label">💰 <strong>Financeiro:</strong> Entrou vs Saiu no caixa</span>
                 <span class="metric-value"><span class="accent-green">${fmtBRL(receita)}</span> / <span class="accent-red">${fmtBRL(despesa)}</span></span>
             </div>
             <div class="metric-row">
-                <span class="metric-label">🛍️ <strong>Compras:</strong> ${(dadosBrutos.compras || []).length} nota(s) emitida(s) no período</span>
+                <span class="metric-label">🛍️ <strong>Compras:</strong> ${(dadosBrutos.compras || []).length} nota(s) emitida(s)</span>
                 <span class="metric-value accent-indigo">${fmtBRL(compGasto)}</span>
             </div>
             <div class="metric-row">
@@ -1223,20 +1431,20 @@ function renderHealthScoreAndCockpit() {
                 <span class="metric-value accent-red">${fmtBRL(absGasto)}</span>
             </div>
             <div class="metric-row">
-                <span class="metric-label">🔧 <strong>Manutenção:</strong> ${mans.length} OS no período (${pendentes} aberta(s))</span>
-                <span class="metric-value accent-amber">${fmtBRL(manGasto)}</span>
+                <span class="metric-label">🔧 <strong>Manutenção:</strong> ${mans.length} serviço(s) (${pendentes} pendente(s))</span>
+                <span class="metric-value accent-amber">${fmtBRL(dadosBrutos.totalGastoManutencaoGeral || manGasto)}</span>
             </div>
             <div class="metric-row">
-                <span class="metric-label">🛡️ <strong>Seguros & Doc. Frota:</strong> Despesas veiculares quitadas</span>
-                <span class="metric-value accent-cyan">${fmtBRL(despVeicularesFin)}</span>
+                <span class="metric-label">🛡️ <strong>Veículos (Caixa):</strong> Pago no Financeiro</span>
+                <span class="metric-value accent-cyan">${fmtBRL(dreTotals.VEICULOS || 0)}</span>
             </div>
             <div class="metric-row">
-                <span class="metric-label">👥 <strong>Pessoas (DP):</strong> ${funcs.length} ativos (Folha + Benefícios)</span>
-                <span class="metric-value accent-purple">${fmtBRL(custoTotalRH)}/mês</span>
+                <span class="metric-label">👥 <strong>Pessoas e Motoristas:</strong> ${qtdMotAtivos} motoristas${funcs.length > 0 ? ` · ${funcs.length} funcs DP` : ''}</span>
+                <span class="metric-value accent-purple">${funcs.length > 0 ? `${fmtBRL(custoTotalRH)}/mês` : `${fmtBRL(dreTotals.PESSOAL || 0)} pagos`}</span>
             </div>
             <div class="metric-row">
-                <span class="metric-label">💼 <strong>Comercial & Estoque:</strong> ${ativosContr} contratos | ${estoque.length} SKUs</span>
-                <span class="metric-value"><span class="accent-green">${fmtBRL(valorContratosAtivos)}</span> | <span class="accent-amber">${fmtBRL(valorEstoqueTotal)}</span></span>
+                <span class="metric-label">💼 <strong>Comercial e Estoque:</strong> ${ativosContr} contratos | ${estoque.length} peças</span>
+                <span class="metric-value"><span class="accent-green">${fmtBRL(receita)}</span> | <span class="accent-amber">${fmtBRL(valorEstoqueTotal)}</span></span>
             </div>
         `;
     }
@@ -1262,13 +1470,13 @@ function calcularKmTotalFrota(absList) {
 
 // ─── 2. CENTRAL DE ALERTAS E RISCOS ───
 function renderAlertas() {
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = getHojeLocalISO();
     const em30 = dataAddDias(hoje, 30);
     const alertas = [];
 
-    const contasAtrasadas = (dadosBrutos.lancamentos || []).filter(l => l.tipo === 'PAGAR' && (l.status === 'ATRASADO' || (l.status === 'ABERTO' && l.data_vencimento < hoje)));
+    const contasAtrasadas = (dadosBrutos.lancamentos || []).filter(l => l.tipo === 'PAGAR' && isLancAberto(l) && (String(l.status || '').toUpperCase() === 'ATRASADO' || (l.data_vencimento && l.data_vencimento < hoje)));
     if (contasAtrasadas.length > 0) {
-        const valAtraso = contasAtrasadas.reduce((s, l) => s + (parseFloat(l.valor_total) || 0), 0);
+        const valAtraso = contasAtrasadas.reduce((s, l) => s + getValAbertoLanc(l), 0);
         alertas.push({
             tipo: 'danger',
             icon: 'alert-octagon',
@@ -1276,9 +1484,9 @@ function renderAlertas() {
         });
     }
 
-    const receberAtrasadas = (dadosBrutos.lancamentos || []).filter(l => l.tipo === 'RECEBER' && (l.status === 'ATRASADO' || (l.status === 'ABERTO' && l.data_vencimento < hoje)));
+    const receberAtrasadas = (dadosBrutos.lancamentos || []).filter(l => l.tipo === 'RECEBER' && isLancAberto(l) && (String(l.status || '').toUpperCase() === 'ATRASADO' || (l.data_vencimento && l.data_vencimento < hoje)));
     if (receberAtrasadas.length > 0) {
-        const valRec = receberAtrasadas.reduce((s, l) => s + (parseFloat(l.valor_total) || 0), 0);
+        const valRec = receberAtrasadas.reduce((s, l) => s + getValAbertoLanc(l), 0);
         alertas.push({
             tipo: 'warn',
             icon: 'dollar-sign',
@@ -1433,22 +1641,22 @@ function getBankMeta(c) {
 }
 
 function renderFinanceiro() {
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = getHojeLocalISO();
     const em7 = dataAddDias(hoje, 7);
     const em30 = dataAddDias(hoje, 30);
     const lancamentos = dadosBrutos.lancamentos || [];
-    const lp = dadosBrutos.lancamentosPeriodo || [];
+    const realPeriodo = dadosBrutos.lancamentosRealizadosPeriodo || [];
+    const abertosPeriodo = dadosBrutos.lancamentosAbertosPeriodo || [];
     const contas = dadosBrutos.contas || [];
-    const val = (l) => parseFloat(l.valor_pago) || parseFloat(l.valor_total) || 0;
 
     const saldoCaixa = contas.reduce((s, c) => s + (parseFloat(c.saldo_atual) || 0), 0);
     const pagar30d = lancamentos
-        .filter(l => l.tipo === 'PAGAR' && l.status === 'ABERTO' && l.data_vencimento >= hoje && l.data_vencimento <= em30)
-        .reduce((s, l) => s + val(l), 0);
+        .filter(l => l.tipo === 'PAGAR' && isLancAberto(l) && l.data_vencimento >= hoje && l.data_vencimento <= em30)
+        .reduce((s, l) => s + getValAbertoLanc(l), 0);
 
     const aReceber30 = lancamentos
-        .filter(l => l.tipo === 'RECEBER' && l.status === 'ABERTO' && l.data_vencimento >= hoje && l.data_vencimento <= em30)
-        .reduce((s, l) => s + val(l), 0);
+        .filter(l => l.tipo === 'RECEBER' && isLancAberto(l) && l.data_vencimento >= hoje && l.data_vencimento <= em30)
+        .reduce((s, l) => s + getValAbertoLanc(l), 0);
 
     const projecao30d = saldoCaixa + aReceber30 - pagar30d;
 
@@ -1470,37 +1678,37 @@ function renderFinanceiro() {
     const liqDescEl = document.getElementById('kpi-liquidez-desc');
     if (liqDescEl) {
         if (saldoCaixa < 0) {
-            liqDescEl.textContent = '⚠️ Caixa devedor / Limite em uso';
+            liqDescEl.textContent = '⚠️ Caixa negativo / Limite em uso';
             liqDescEl.style.color = 'var(--danger)';
         } else if (liquidez >= 1.0) {
-            liqDescEl.textContent = '✓ Caixa cobre compromissos (30d)';
+            liqDescEl.textContent = '✓ Caixa cobre as contas de 30 dias';
             liqDescEl.style.color = 'var(--success)';
         } else {
-            liqDescEl.textContent = '⚠️ Caixa parcial para 30 dias';
+            liqDescEl.textContent = '⚠️ Cobre apenas parte de 30 dias';
             liqDescEl.style.color = 'var(--warning)';
         }
     }
 
-    const atrasadas = lancamentos.filter(l => l.tipo === 'PAGAR' && (l.status === 'ATRASADO' || (l.status === 'ABERTO' && l.data_vencimento < hoje)));
-    const valAtrasadas = atrasadas.reduce((s, l) => s + (parseFloat(l.valor_total) || 0), 0);
+    const atrasadas = lancamentos.filter(l => l.tipo === 'PAGAR' && isLancAberto(l) && (String(l.status || '').toUpperCase() === 'ATRASADO' || (l.data_vencimento && l.data_vencimento < hoje)));
+    const valAtrasadas = atrasadas.reduce((s, l) => s + getValAbertoLanc(l), 0);
     setKPI('kpi-contas-atrasadas', atrasadas.length);
     setKPI('kpi-contas-atrasadas-val', fmtBRL(valAtrasadas));
 
-    const aVencer7 = lancamentos.filter(l => l.tipo === 'PAGAR' && l.status === 'ABERTO' && l.data_vencimento >= hoje && l.data_vencimento <= em7);
-    const valVencer7 = aVencer7.reduce((s, l) => s + (parseFloat(l.valor_total) || 0), 0);
+    const aVencer7 = lancamentos.filter(l => l.tipo === 'PAGAR' && isLancAberto(l) && l.data_vencimento >= hoje && l.data_vencimento <= em7);
+    const valVencer7 = aVencer7.reduce((s, l) => s + getValAbertoLanc(l), 0);
     setKPI('kpi-a-vencer', aVencer7.length);
     setKPI('kpi-a-vencer-val', fmtBRL(valVencer7));
 
     setKPI('kpi-a-receber', fmtBRL(aReceber30));
     const inadimplencia = lancamentos
-        .filter(l => l.tipo === 'RECEBER' && (l.status === 'ATRASADO' || (l.status === 'ABERTO' && l.data_vencimento < hoje)))
-        .reduce((s, l) => s + val(l), 0);
-    setKPI('kpi-inadimplencia-receber', `Inadimplência: ${fmtBRL(inadimplencia)}`);
+        .filter(l => l.tipo === 'RECEBER' && isLancAberto(l) && (String(l.status || '').toUpperCase() === 'ATRASADO' || (l.data_vencimento && l.data_vencimento < hoje)))
+        .reduce((s, l) => s + getValAbertoLanc(l), 0);
+    setKPI('kpi-inadimplencia-receber', `Em atraso: ${fmtBRL(inadimplencia)}`);
 
-    // Descontos obtidos vs Juros pagos no período
-    const descontosPeriodo = lp.reduce((s, l) => s + (parseFloat(l.valor_desconto) || 0), 0);
-    const jurosPeriodo = lp.reduce((s, l) => s + (parseFloat(l.valor_juros) || 0), 0);
-    const tributosPeriodo = lp.filter(l => l.tipo === 'RECEBER').reduce((s, l) => s + (parseFloat(l.valor_tributo_total) || 0), 0);
+    // Descontos obtidos vs Juros pagos no período (sobre lançamentos realizados no período)
+    const descontosPeriodo = realPeriodo.reduce((s, l) => s + (parseFloat(l.valor_desconto) || 0), 0);
+    const jurosPeriodo = realPeriodo.reduce((s, l) => s + (parseFloat(l.valor_juros) || 0), 0);
+    const tributosPeriodo = realPeriodo.filter(l => l.tipo === 'RECEBER').reduce((s, l) => s + (parseFloat(l.valor_tributo_total) || 0), 0);
     setKPI('kpi-fin-descontos', fmtBRL(descontosPeriodo));
     setKPI('kpi-fin-juros-sub', `Juros pagos: ${fmtBRL(jurosPeriodo)}`);
     setKPI('kpi-fin-tributos', fmtBRL(tributosPeriodo));
@@ -1689,10 +1897,10 @@ function renderCompras() {
             }).join('');
     }
 
-    // Top Fornecedores
+    // Top Fornecedores (prioriza Nome Fantasia)
     const porFornecedor = {};
     compras.forEach(c => {
-        const nome = c.fornecedores?.nome || 'Fornecedor Geral';
+        const nome = formatFornNomeGerencial(c.fornecedores, dadosBrutos.fornecedoresMap?.[String(c.fornecedor_id)] || 'Fornecedor Geral');
         if (!porFornecedor[nome]) porFornecedor[nome] = { count: 0, total: 0 };
         porFornecedor[nome].count += 1;
         porFornecedor[nome].total += (parseFloat(c.valor_total) || 0);
@@ -2161,7 +2369,7 @@ function bindFiltrosFrotaEvents() {
 
 // ─── 6. FROTA, CENTROS DE CUSTO (SEGUROS ETC.), COMBUSTÍVEL, MANUTENÇÃO & VILÕES ───
 function renderFrota() {
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = getHojeLocalISO();
     const em30 = dataAddDias(hoje, 30);
     const todosVeiculos = dadosBrutos.veiculos || [];
 
@@ -2479,14 +2687,19 @@ function renderFrota() {
         .filter(p => p.total > 0 && !isCentroEstoque(p))
         .sort((a, b) => b.total - a.total);
 
-    // Módulo Estoque: SAÍDA DE ESTOQUE (consumo real aplicado em manutenção)
+    // Módulo Estoque: SAÍDA DE ESTOQUE (consumo real aplicado em manutenção — extrai placa/venda do motivo)
     const estoqueMap = {};
     (dadosBrutos.estoque || []).forEach(e => { estoqueMap[e.id] = e; });
+    const veiculoPlacaLookup = {};
+    todosVeiculos.forEach(v => {
+        if (v.placa) veiculoPlacaLookup[String(v.placa).toUpperCase().replace(/[^A-Z0-9]/g, '')] = v;
+    });
     const todasSaidasEstoque = (dadosBrutos.estoqueMovs || []).filter(m => (m.tipo || '').toUpperCase() === 'SAIDA' && !isMovimentoEstoqueCancelado(m));
     const saidasEstoquePeriodo = isFiltroAtivo
         ? todasSaidasEstoque.filter(m => {
-            const vid = m.veiculo_id ? String(m.veiculo_id).toLowerCase() : null;
-            const vpl = m.placa ? String(m.placa).toUpperCase().replace(/[^A-Z0-9]/g, '') : null;
+            const vInfoMov = extractEstoqueMovVeiculoInfo(m, dadosBrutos.vendasPorCodigo, veiculoPlacaLookup);
+            const vid = vInfoMov.veiculo_id ? String(vInfoMov.veiculo_id).toLowerCase() : null;
+            const vpl = vInfoMov.placa ? String(vInfoMov.placa).toUpperCase().replace(/[^A-Z0-9]/g, '') : null;
             return (vid && veiculoIdsSet.has(vid)) || (vpl && veiculoPlacasSet.has(vpl));
         })
         : todasSaidasEstoque;
@@ -2545,11 +2758,42 @@ function renderFrota() {
     const tcoPorKmGlobal = totalKmRodado > 0 ? (tcoTotalFrota / totalKmRodado) : 0;
 
     setKPI('kpi-frota-tco-total', fmtBRL(tcoTotalFrota));
-    setKPI('kpi-frota-tco-fipe-perc', `${fmt(percTcoFipe, 1)}% sobre patrimônio FIPE`);
+    setKPI('kpi-frota-tco-fipe-perc', `${fmt(percTcoFipe, 1)}% sobre valor FIPE`);
     setKPI('kpi-frota-comb-total', fmtBRL(totalCombGasto));
     setKPI('kpi-frota-comb-sub', `${fmt(totalLitros, 0)} L abastecidos`);
     setKPI('kpi-frota-manut-total', fmtBRL(totalGastoManutencaoGeral));
     setKPI('kpi-frota-manut-sub', `Centros de Custo + Saída de Estoque`);
+
+    // Comparativo do custo total da frota vs período anterior
+    const ctxFrota = dadosBrutos.ctxTemporal || getContextoTemporal();
+    const ctxAntFrota = dadosBrutos.ctxAnterior || getContextoPeriodoAnterior(ctxFrota);
+    const combAnt = (dadosBrutos.abastecimentosHistorico || [])
+        .filter(a => {
+            const dt = String(a.data || '').slice(0, 10);
+            if (!(dt >= ctxAntFrota.inicio && dt <= ctxAntFrota.fim)) return false;
+            if (!isFiltroAtivo) return true;
+            const vid = a.veiculo_id ? String(a.veiculo_id).toLowerCase() : null;
+            const vpl = a.veiculo_placa ? String(a.veiculo_placa).toUpperCase().replace(/[^A-Z0-9]/g, '') : null;
+            return (vid && veiculoIdsSet.has(vid)) || (vpl && veiculoPlacasSet.has(vpl));
+        })
+        .reduce((s, a) => s + (parseFloat(a.valor_total) || 0), 0);
+    const comprasAntIds = new Set(
+        (dadosBrutos.comprasHistorico || [])
+            .filter(c => c.data_emissao >= ctxAntFrota.inicio && c.data_emissao <= ctxAntFrota.fim)
+            .map(c => c.id)
+    );
+    const ccLookupFrota = {};
+    (dadosBrutos.centrosCusto || []).forEach(c => { ccLookupFrota[String(c.id)] = c; });
+    const manutAntCompras = (dadosBrutos.compraItensHistorico || [])
+        .filter(it => comprasAntIds.has(it.compra_id) && (!isFiltroAtivo || (it.vinculo_veiculo_id && veiculoIdsSet.has(String(it.vinculo_veiculo_id).toLowerCase()))))
+        .reduce((s, it) => {
+            const cc = it.centro_custo_id ? ccLookupFrota[String(it.centro_custo_id)] : null;
+            const cCod = cc ? String(cc.codigo || '').trim() : '';
+            const cNome = cc ? String(cc.nome || '').toUpperCase() : '';
+            if (cCod === '03' || cNome === 'ESTOQUE' || cNome.includes('ENTRADA DE ESTOQUE')) return s;
+            return s + ((parseFloat(it.quantidade) || 1) * (parseFloat(it.valor_unitario) || 0));
+        }, 0);
+    setDeltaPill('kpi-frota-tco-delta', tcoTotalFrota, combAnt + manutAntCompras, true);
     setKPI('kpi-frota-km-total', `${fmt(totalKmRodado, 0)} KM`);
     setKPI('kpi-frota-custo-km-global', totalKmRodado > 0 ? `${fmtBRL(tcoPorKmGlobal)}/KM` : 'R$ 0,00/KM');
 
@@ -2856,10 +3100,37 @@ function renderFrota() {
         if (a.km_atual) b.kms.push(parseFloat(a.km_atual));
     });
 
+    // Conjunto de compra_id já somados por veículo em compraItensPeriodo (evita contar em dobro manutenções [ID:NC-...])
+    const comprasJaContadasPorVeic = new Set();
+    compraItensPeriodo.forEach(it => {
+        if (it.vinculo_veiculo_id && it.compra_id) {
+            comprasJaContadasPorVeic.add(`${String(it.vinculo_veiculo_id).toLowerCase()}::${String(it.compra_id).toUpperCase().trim()}`);
+        }
+    });
+
     mans.forEach(m => {
         if (!m.veiculo_id) return;
+        const vidLow = String(m.veiculo_id).toLowerCase();
+        const mItens = m.manutencao_itens || [];
+        let valIndependente = 0;
+        if (mItens.length > 0) {
+            mItens.forEach(it => {
+                const cIdTag = getCompraIdFromMaintDesc(it.descricao);
+                if (cIdTag && comprasJaContadasPorVeic.has(`${vidLow}::${cIdTag.toUpperCase()}`)) return;
+                valIndependente += (parseFloat(it.valor_pecas) || 0) + (parseFloat(it.valor_servicos) || 0);
+            });
+            if (valIndependente === 0 && !mItens.some(it => {
+                const t = getCompraIdFromMaintDesc(it.descricao);
+                return t && comprasJaContadasPorVeic.has(`${vidLow}::${t.toUpperCase()}`);
+            })) {
+                valIndependente = parseFloat(m.valor_total) || 0;
+            }
+        } else {
+            valIndependente = parseFloat(m.valor_total) || 0;
+        }
+        if (valIndependente <= 0) return;
         const b = ensureBucket(m.veiculo_id);
-        b.manutencaoOS += getManutValor(m);
+        b.manutencaoOS += valIndependente;
     });
 
     compraItensPeriodo.forEach(it => {
@@ -2869,11 +3140,12 @@ function renderFrota() {
     });
 
     saidasEstoquePeriodo.forEach(m => {
-        const vid = m.veiculo_id ? String(m.veiculo_id).toLowerCase() : null;
-        const vpl = m.placa ? String(m.placa).toUpperCase().replace(/[^A-Z0-9]/g, '') : null;
+        const vInfoMov = extractEstoqueMovVeiculoInfo(m, dadosBrutos.vendasPorCodigo, veiculoPlacaLookup);
+        const vid = vInfoMov.veiculo_id ? String(vInfoMov.veiculo_id).toLowerCase() : null;
+        const vpl = vInfoMov.placa ? String(vInfoMov.placa).toUpperCase().replace(/[^A-Z0-9]/g, '') : null;
         const targetId = vid || (vpl && veiculoMap[vpl]?.id) || vpl;
         if (!targetId) return;
-        const b = ensureBucket(targetId, m.placa);
+        const b = ensureBucket(targetId, vInfoMov.placa);
         const custoRef = parseFloat(m.valor_unitario) || parseFloat(estoqueMap[m.item_id]?.valor_custo) || 0;
         b.saidasEstoque += ((parseFloat(m.quantidade) || 0) * custoRef);
     });
@@ -3132,13 +3404,18 @@ function abrirDetalheVeiculoFrota(veiculoId, abaAtiva = 'combustivel') {
     const todosCompraItens = dadosBrutos.compraItens || [];
     const comprasVeic = todosCompraItens.filter(it => it.vinculo_veiculo_id && String(it.vinculo_veiculo_id).toLowerCase() === vIdNorm);
 
-    // Filtrar Saídas de Estoque
+    // Filtrar Saídas de Estoque (resolvendo veículo/placa via motivo e código de venda)
     const estoqueMap = {};
     (dadosBrutos.estoque || []).forEach(e => { estoqueMap[e.id] = e; });
+    const veicPlacaMapDet = {};
+    todosVeiculos.forEach(vx => {
+        if (vx.placa) veicPlacaMapDet[String(vx.placa).toUpperCase().replace(/[^A-Z0-9]/g, '')] = vx;
+    });
     const todasSaidas = (dadosBrutos.estoqueMovs || []).filter(m => (m.tipo || '').toUpperCase() === 'SAIDA' && !isMovimentoEstoqueCancelado(m));
     const saidasVeic = todasSaidas.filter(m => {
-        const vid = m.veiculo_id ? String(m.veiculo_id).toLowerCase() : null;
-        const vpl = m.placa ? String(m.placa).toUpperCase().replace(/[^A-Z0-9]/g, '') : null;
+        const vInfoMov = extractEstoqueMovVeiculoInfo(m, dadosBrutos.vendasPorCodigo, veicPlacaMapDet);
+        const vid = vInfoMov.veiculo_id ? String(vInfoMov.veiculo_id).toLowerCase() : null;
+        const vpl = vInfoMov.placa ? String(vInfoMov.placa).toUpperCase().replace(/[^A-Z0-9]/g, '') : null;
         return (vid && vid === vIdNorm) || (vpl && vpl === placaNorm);
     });
 
@@ -3225,11 +3502,7 @@ function abrirDetalheVeiculoFrota(veiculoId, abaAtiva = 'combustivel') {
         let fornNome = '';
         if (comp) {
             if (comp.fornecedores) {
-                if (Array.isArray(comp.fornecedores) && comp.fornecedores.length > 0) {
-                    fornNome = comp.fornecedores[0].nome || comp.fornecedores[0].razao_social || '';
-                } else if (typeof comp.fornecedores === 'object') {
-                    fornNome = comp.fornecedores.nome || comp.fornecedores.razao_social || '';
-                }
+                fornNome = formatFornNomeGerencial(comp.fornecedores, '');
             }
             if (!fornNome && comp.fornecedor_id && dadosBrutos.fornecedoresMap) {
                 fornNome = dadosBrutos.fornecedoresMap[String(comp.fornecedor_id)] || '';
@@ -3257,9 +3530,20 @@ function abrirDetalheVeiculoFrota(veiculoId, abaAtiva = 'combustivel') {
         });
     });
 
-    // 2. Processar Ordens de Serviço (Manutenções)
+    // 2. Processar Ordens de Serviço (Manutenções independentes — sem duplicar [ID:NC-...] já listados em Compras)
+    const comprasVeicIdsSet = new Set(comprasVeic.map(it => String(it.compra_id || '').toUpperCase().trim()).filter(Boolean));
     mansVeic.forEach(m => {
-        const valM = getManutValor(m);
+        const mItensRaw = m.manutencao_itens || [];
+        const itensIndependentes = mItensRaw.filter(it => {
+            const cIdTag = getCompraIdFromMaintDesc(it.descricao);
+            return !(cIdTag && comprasVeicIdsSet.has(cIdTag.toUpperCase()));
+        });
+        const todosDuplicados = mItensRaw.length > 0 && itensIndependentes.length === 0;
+        if (todosDuplicados) return;
+
+        const valM = mItensRaw.length > 0
+            ? itensIndependentes.reduce((si, it) => si + (parseFloat(it.valor_pecas) || 0) + (parseFloat(it.valor_servicos) || 0), 0)
+            : (parseFloat(m.valor_total) || 0);
         if (valM <= 0) return;
 
         const paiId = '__OS_OFICINAS__';
@@ -3271,14 +3555,7 @@ function abrirDetalheVeiculoFrota(veiculoId, abaAtiva = 'combustivel') {
         const subId = String(m.tipo_id || '__TIPO_OS__');
         const sub = getOrCreateSubgrupo(g, subId, 'OS', tipoDesc);
 
-        let oficina = '';
-        if (m.fornecedores) {
-            if (Array.isArray(m.fornecedores) && m.fornecedores.length > 0) {
-                oficina = m.fornecedores[0].nome || m.fornecedores[0].razao_social || '';
-            } else if (typeof m.fornecedores === 'object') {
-                oficina = m.fornecedores.nome || m.fornecedores.razao_social || '';
-            }
-        }
+        let oficina = m.fornecedores ? formatFornNomeGerencial(m.fornecedores, '') : '';
         if (!oficina && m.oficina_id && dadosBrutos.fornecedoresMap) {
             oficina = dadosBrutos.fornecedoresMap[String(m.oficina_id)] || '';
         }
@@ -3287,25 +3564,25 @@ function abrirDetalheVeiculoFrota(veiculoId, abaAtiva = 'combustivel') {
         }
         if (!oficina) oficina = 'Oficina Credenciada';
 
-        const osDoc = m.numero_os ? `OS #${m.numero_os}` : `OS #${String(m.id).slice(0, 8)}`;
+        const osDoc = m.numero_nf ? `NF #${m.numero_nf}` : `Manut. #${String(m.id).slice(0, 8)}`;
         const dtOS = fmtDataBR(m.data);
 
         g.total += valM;
         sub.total += valM;
 
-        if (m.manutencao_itens && m.manutencao_itens.length > 0) {
-            m.manutencao_itens.forEach(it => {
-                const subItVal = parseFloat(it.valor_total) || ((parseFloat(it.valor_pecas) || 0) + (parseFloat(it.valor_servicos) || 0)) || valM;
-                const qtdIt = parseFloat(it.quantidade) || 1;
-                g.qtdItens += qtdIt;
-                sub.qtdItens += qtdIt;
+        if (itensIndependentes.length > 0) {
+            itensIndependentes.forEach(it => {
+                const subItVal = (parseFloat(it.valor_pecas) || 0) + (parseFloat(it.valor_servicos) || 0);
+                if (subItVal <= 0) return;
+                g.qtdItens += 1;
+                sub.qtdItens += 1;
                 sub.itens.push({
                     nome: it.descricao || 'Serviço / Item de Oficina',
                     origem: osDoc,
                     fornecedor: oficina,
                     data: dtOS,
-                    qtd: qtdIt,
-                    valorUnit: qtdIt > 0 ? (subItVal / qtdIt) : subItVal,
+                    qtd: 1,
+                    valorUnit: subItVal,
                     valorTotal: subItVal
                 });
             });
@@ -3624,9 +3901,14 @@ function renderDP() {
     const motoristas = dadosBrutos.motoristas || [];
     const veiculos = dadosBrutos.veiculos || [];
 
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = getHojeLocalISO();
     const em30 = dataAddDias(hoje, 30);
     const em60 = dataAddDias(hoje, 60);
+
+    const dpNoticeEl = document.getElementById('dp-empty-notice');
+    if (dpNoticeEl) {
+        dpNoticeEl.style.display = todosFuncs.length === 0 ? 'flex' : 'none';
+    }
 
     const funcMap = {};
     todosFuncs.forEach(f => { funcMap[f.id] = f.nome_completo; });
@@ -3748,73 +4030,93 @@ function renderDP() {
     }
 }
 
-// ─── 8. COMERCIAL, CONTRATOS & PRESTADORES ───
+// ─── 8. COMERCIAL, CONTRATOS & PRESTADORES (Faturamento Real do Financeiro) ───
 function renderComercial() {
     const contratos = dadosBrutos.contratos || [];
     const prestadores = dadosBrutos.prestadores || [];
-    const lp = dadosBrutos.lancamentosPeriodo || [];
-    const hoje = new Date().toISOString().slice(0, 10);
+    const todosLanc = dadosBrutos.lancamentos || [];
+    const realPeriodo = dadosBrutos.lancamentosRealizadosPeriodo || [];
+    const hoje = getHojeLocalISO();
     const em30 = dataAddDias(hoje, 30);
 
-    const ativos = contratos.filter(c => (c.status_nome || '').toUpperCase() === 'ATIVO');
-    const valorAtivos = ativos.reduce((s, c) => s + (parseFloat(c.valor_contrato) || 0), 0);
-    const ticketContrato = ativos.length > 0 ? (valorAtivos / ativos.length) : 0;
-
-    const propostas = contratos.filter(c => ['PROPOSTA ABERTA', 'EM ANÁLISE', 'REVISÃO'].includes((c.status_nome || '').toUpperCase()) || (c.proposta_step && c.proposta_step > 0 && (c.status_nome || '').toUpperCase() !== 'ATIVO'));
-    const valorPropostas = propostas.reduce((s, c) => s + (parseFloat(c.valor_contrato) || 0), 0);
-
+    const ativos = contratos.filter(c => String(c.status_nome || '').toUpperCase() === 'ATIVO');
+    const propostas = contratos.filter(c => ['PROPOSTA ABERTA', 'EM ANÁLISE', 'REVISÃO'].includes(String(c.status_nome || '').toUpperCase()) || (c.proposta_step && c.proposta_step > 0 && String(c.status_nome || '').toUpperCase() !== 'ATIVO'));
     const vencendo = ativos.filter(c => c.data_vencimento && c.data_vencimento >= hoje && c.data_vencimento <= em30).length;
-    const vencidos = contratos.filter(c => c.data_vencimento && c.data_vencimento < hoje && (c.status_nome || '').toUpperCase() !== 'CANCELADO').length;
+    const vencidos = contratos.filter(c => c.data_vencimento && c.data_vencimento < hoje && String(c.status_nome || '').toUpperCase() !== 'CANCELADO').length;
+
+    // Faturamento real direto do Financeiro (substitui valor_contrato inexistente)
+    const fatRecebidoPeriodo = realPeriodo.filter(l => l.tipo === 'RECEBER').reduce((s, l) => s + getValPagoLanc(l), 0);
+    const fatAbertoTotal = todosLanc.filter(l => l.tipo === 'RECEBER' && isLancAberto(l)).reduce((s, l) => s + getValAbertoLanc(l), 0);
 
     // Prestadores / Agregados
-    const prestAtivos = prestadores.filter(p => (p.status || '').toUpperCase() === 'ATIVO');
+    const prestAtivos = prestadores.filter(p => String(p.status || '').toUpperCase() === 'ATIVO');
     const prestComPend = prestadores.filter(p => p.tem_pendencia === true);
     const prestVistoriaAlerta = prestadores.filter(p => p.data_proxima_vistoria && p.data_proxima_vistoria <= em30);
 
     setKPI('kpi-comercial-ativos', ativos.length);
-    setKPI('kpi-comercial-ticket-sub', `Ticket médio: ${fmtBRL(ticketContrato)}`);
-    setKPI('kpi-comercial-valor', fmtBRL(valorAtivos));
+    setKPI('kpi-comercial-ticket-sub', `Total cadastrado: ${contratos.length}`);
+    setKPI('kpi-comercial-valor', fmtBRL(fatRecebidoPeriodo));
+    setKPI('kpi-comercial-aberto-sub', `A receber aberto: ${fmtBRL(fatAbertoTotal)}`);
     setKPI('kpi-comercial-propostas', propostas.length);
-    setKPI('kpi-comercial-propostas-val', `Potencial: ${fmtBRL(valorPropostas)}`);
+    setKPI('kpi-comercial-propostas-val', propostas.length > 0 ? 'Em negociação / análise' : 'Nenhuma proposta aberta');
     setKPI('kpi-comercial-vencendo', vencendo);
     setKPI('kpi-comercial-vencidos', vencidos);
     setKPI('kpi-prestadores-ativos', prestAtivos.length);
     setKPI('kpi-prestadores-pend-sub', `${prestComPend.length} com pendência doc.`);
     setKPI('kpi-prestadores-vistorias', prestVistoriaAlerta.length);
 
-    // Somar valores recebidos por cliente no período
-    const recebidoPorCliente = {};
-    lp.filter(l => l.tipo === 'RECEBER' && ['PAGO', 'RECEBIDO', 'PARCIAL'].includes((l.status || '').toUpperCase())).forEach(l => {
-        const keyId = l.cliente_id ? String(l.cliente_id) : '';
-        const keyNome = (l.entidade_nome || '').toUpperCase().trim();
-        const v = parseFloat(l.valor_pago) || parseFloat(l.valor_total) || 0;
-        if (keyId) recebidoPorCliente[keyId] = (recebidoPorCliente[keyId] || 0) + v;
-        if (keyNome) recebidoPorCliente[keyNome] = (recebidoPorCliente[keyNome] || 0) + v;
+    // Consolidação por Cliente (Recebido no período + A Receber em aberto + status de contrato)
+    const clientesMap = {};
+    const ensureCliente = (nomeRaw) => {
+        const key = String(nomeRaw || 'CLIENTE DIVERSO').toUpperCase().trim();
+        if (!clientesMap[key]) {
+            clientesMap[key] = { nome: String(nomeRaw || 'Cliente Diverso').trim(), status: '', demanda: '', vencimento: null, aberto: 0, recebido: 0 };
+        }
+        return clientesMap[key];
+    };
+
+    contratos.forEach(c => {
+        if (!c.cliente_nome) return;
+        const cli = ensureCliente(c.cliente_nome);
+        cli.status = String(c.status_nome || 'ATIVO').toUpperCase();
+        cli.demanda = c.tipo_demanda_nome || '';
+        if (c.data_vencimento && (!cli.vencimento || c.data_vencimento < cli.vencimento)) {
+            cli.vencimento = c.data_vencimento;
+        }
+    });
+
+    realPeriodo.filter(l => l.tipo === 'RECEBER').forEach(l => {
+        const cli = ensureCliente(l.entidade_nome || 'Cliente Diverso');
+        cli.recebido += getValPagoLanc(l);
+    });
+
+    todosLanc.filter(l => l.tipo === 'RECEBER' && isLancAberto(l)).forEach(l => {
+        const cli = ensureCliente(l.entidade_nome || 'Cliente Diverso');
+        cli.aberto += getValAbertoLanc(l);
     });
 
     const clientesListEl = document.getElementById('top-clientes-list');
     if (clientesListEl) {
-        const topContratos = [...contratos]
-            .sort((a, b) => (parseFloat(b.valor_contrato) || 0) - (parseFloat(a.valor_contrato) || 0))
-            .slice(0, 8);
+        const topClientes = Object.values(clientesMap)
+            .filter(c => c.recebido > 0 || c.aberto > 0 || c.status)
+            .sort((a, b) => (b.recebido + b.aberto) - (a.recebido + a.aberto))
+            .slice(0, 10);
 
-        clientesListEl.innerHTML = topContratos.length === 0
-            ? '<tr><td colspan="5" class="empty-msg">Nenhum contrato cadastrado</td></tr>'
-            : topContratos.map(c => {
-                const nome = c.cliente_nome || 'Cliente';
-                const rec = recebidoPorCliente[String(c.id)] || recebidoPorCliente[nome.toUpperCase().trim()] || 0;
-                const st = (c.status_nome || 'ATIVO').toUpperCase();
-                const badgeCls = st === 'ATIVO' ? 'badge-success' : st.includes('VENCIDO') ? 'badge-danger' : 'badge-warning';
+        clientesListEl.innerHTML = topClientes.length === 0
+            ? '<tr><td colspan="5" class="empty-msg">Nenhum cliente faturado ou contrato cadastrado</td></tr>'
+            : topClientes.map(c => {
+                const st = c.status || 'SEM CONTRATO';
+                const badgeCls = st === 'ATIVO' ? 'badge-success' : st.includes('VENCIDO') ? 'badge-danger' : (st === 'SEM CONTRATO' ? 'badge-neutral' : 'badge-warning');
                 return `
                     <tr>
-                        <td style="font-weight:700;">${nome}</td>
+                        <td style="font-weight:700;">${c.nome}</td>
                         <td>
                             <span class="badge ${badgeCls}">${st}</span>
-                            ${c.tipo_demanda_nome ? `<span style="font-size:0.72rem;color:var(--text-muted);margin-left:4px;">${c.tipo_demanda_nome}</span>` : ''}
+                            ${c.demanda ? `<span style="font-size:0.72rem;color:var(--text-muted);margin-left:4px;">${c.demanda}</span>` : ''}
                         </td>
-                        <td>${fmtDataBR(c.data_vencimento)}</td>
-                        <td style="text-align:right;font-weight:700;" class="accent-indigo">${fmtBRL(c.valor_contrato)}</td>
-                        <td style="text-align:right;font-weight:700;" class="accent-green">${fmtBRL(rec)}</td>
+                        <td>${fmtDataBR(c.vencimento)}</td>
+                        <td style="text-align:right;font-weight:700;" class="accent-indigo">${fmtBRL(c.aberto)}</td>
+                        <td style="text-align:right;font-weight:700;" class="accent-green">${fmtBRL(c.recebido)}</td>
                     </tr>`;
             }).join('');
     }
@@ -3862,7 +4164,7 @@ function renderEstoque() {
     setKPI('kpi-estoque-entradas-val', fmtBRL(valEntradas));
     setKPI('kpi-estoque-entradas-qtd', `${entradas.length} entrada(s) no período`);
     setKPI('kpi-estoque-saidas-val', fmtBRL(valSaidasTotal));
-    setKPI('kpi-estoque-saidas-qtd', `${saidasMov.length + vendas.length} saída(s) / OS`);
+    setKPI('kpi-estoque-saidas-qtd', `${saidasMov.length} saída(s) · ${vendas.length} venda(s)/OS`);
     setKPI('kpi-estoque-giro', `${fmt(giroEstoque, 1)}%`);
 
     const criticoListEl = document.getElementById('estoque-critico-list');
@@ -4028,12 +4330,10 @@ function atualizarGraficos() {
     atualizarBadgesTemporais(ctx);
 
     const lancs = dadosBrutos.lancamentos || [];
-    const isPago = (l) => ['PAGO', 'RECEBIDO', 'PARCIAL'].includes((l.status || '').toUpperCase());
-    const isAberto = (l) => ['ABERTO', 'ATRASADO', 'PARCIAL'].includes((l.status || '').toUpperCase());
-    const valPago = (l) => parseFloat(l.valor_pago) || parseFloat(l.valor_total) || 0;
-    const valAberto = (l) => (l.status || '').toUpperCase() === 'PARCIAL'
-        ? Math.max(0, (parseFloat(l.valor_total) || 0) - (parseFloat(l.valor_pago) || 0))
-        : (parseFloat(l.valor_total) || 0);
+    const isPago = isLancPago;
+    const isAberto = isLancAberto;
+    const valPago = getValPagoLanc;
+    const valAberto = getValAbertoLanc;
 
     // ─── 1. COCKPIT & FINANCEIRO: Evolução Mensal ───
     const serieFin = meses.map(m => {
@@ -4065,23 +4365,15 @@ function atualizarGraficos() {
         chartFinEvolucaoMensal.update('active');
     }
 
-    // ─── 2. COCKPIT: Macro-Custos Operacionais ───
+    // ─── 2. COCKPIT: Para Onde Foi o Dinheiro (mesmos 7 grupos exatos da DRE) ───
     if (chartCockpitMacroCustos) {
-        const absG = (dadosBrutos.abastecimentos || []).reduce((s, a) => s + (parseFloat(a.valor_total) || 0), 0);
-        const manG = (dadosBrutos.manutencoes || []).reduce((s, m) => s + getManutValor(m), 0);
-        const compG = (dadosBrutos.compras || []).reduce((s, c) => s + (parseFloat(c.valor_total) || 0), 0);
-        const rhG = ((dadosBrutos.funcionarios || []).reduce((s, f) => s + (parseFloat(f.salario) || 0), 0)) * ctx.qtdMesesPeriodo;
-        const veicFinG = (dadosBrutos.lancamentosPeriodo || []).filter(l => l.tipo === 'PAGAR' && classificarNaturezaVeicular(l) !== null).reduce((s, l) => s + valPago(l), 0);
+        const dreTotals = dadosBrutos.dreMacroTotals || {};
+        const macroData = DRE_GRUPOS_META
+            .map(g => [g.short, dreTotals[g.key] || 0, g.color])
+            .filter(([, v]) => v > 0)
+            .sort((a, b) => b[1] - a[1]);
 
-        const macroData = [
-            ['Combustível', absG, '#ef4444'],
-            ['Manutenção & Oficinas', manG, '#f59e0b'],
-            ['Compras & Peças', compG, '#6366f1'],
-            ['Folha & Pessoal', rhG, '#a855f7'],
-            ['Seguros/IPVA/Multas', veicFinG, '#06b6d4']
-        ].filter(([, v]) => v > 0);
-
-        chartCockpitMacroCustos.data.labels = macroData.length ? macroData.map(x => x[0]) : ['Sem custos no período'];
+        chartCockpitMacroCustos.data.labels = macroData.length ? macroData.map(x => x[0]) : ['Sem saídas no período'];
         chartCockpitMacroCustos.data.datasets = [{
             data: macroData.length ? macroData.map(x => x[1]) : [1],
             backgroundColor: macroData.length ? macroData.map(x => x[2]) : ['rgba(255,255,255,0.06)'],
@@ -4160,6 +4452,13 @@ function atualizarGraficos() {
     let estoqueMovsHistFrota = dadosBrutos.estoqueMovsHistorico || dadosBrutos.estoqueMovs || [];
     const absCombGrafico = dadosBrutos.abastecimentosFiltradosFrota || dadosBrutos.abastecimentos || [];
 
+    const estMapFrotaHist = {};
+    (dadosBrutos.estoque || []).forEach(e => { estMapFrotaHist[e.id] = e; });
+    const veicPlacaMapGraf = {};
+    (dadosBrutos.veiculos || []).forEach(v => {
+        if (v.placa) veicPlacaMapGraf[String(v.placa).toUpperCase().replace(/[^A-Z0-9]/g, '')] = v;
+    });
+
     if (isFiltroFrotaAtivo) {
         const veicsFilt = getVeiculosFiltradosFrota();
         const vIds = new Set(veicsFilt.map(v => String(v.id || '').toLowerCase()));
@@ -4174,8 +4473,9 @@ function atualizarGraficos() {
         compItensHistFrota = compItensHist.filter(it => it.vinculo_veiculo_id && vIds.has(String(it.vinculo_veiculo_id).toLowerCase()));
 
         estoqueMovsHistFrota = estoqueMovsHistFrota.filter(m => {
-            const vid = m.veiculo_id ? String(m.veiculo_id).toLowerCase() : null;
-            const vpl = m.placa ? String(m.placa).toUpperCase().replace(/[^A-Z0-9]/g, '') : null;
+            const vInfoMov = extractEstoqueMovVeiculoInfo(m, dadosBrutos.vendasPorCodigo, veicPlacaMapGraf);
+            const vid = vInfoMov.veiculo_id ? String(vInfoMov.veiculo_id).toLowerCase() : null;
+            const vpl = vInfoMov.placa ? String(vInfoMov.placa).toUpperCase().replace(/[^A-Z0-9]/g, '') : null;
             return (vid && vIds.has(vid)) || (vpl && vPlacas.has(vpl));
         });
     }
@@ -4206,7 +4506,7 @@ function atualizarGraficos() {
             const saidasMes = estoqueMovsHistFrota
                 .filter(mov => (mov.tipo || '').toUpperCase() === 'SAIDA' && !isMovimentoEstoqueCancelado(mov) && String(mov.data || '').startsWith(m.anoMes))
                 .reduce((s, mov) => {
-                    const cRef = parseFloat(mov.valor_unitario) || 0;
+                    const cRef = parseFloat(mov.valor_unitario) || parseFloat(estMapFrotaHist[mov.item_id]?.valor_custo) || 0;
                     return s + ((parseFloat(mov.quantidade) || 0) * cRef);
                 }, 0);
                 
@@ -4232,11 +4532,19 @@ function atualizarGraficos() {
     }
 
     if (chartFrotaStatus) {
-        const { total: totalV, alocados, emManut, patio } = getFrotaStatusCounts(dadosBrutos.veiculos || []);
-        chartFrotaStatus.data.labels = ['Em Operação (Alocados)', 'Disponíveis no Pátio', 'Em Manutenção'];
+        const { total: totalV, alocados, emManut, garagem, patio } = getFrotaStatusCounts(dadosBrutos.veiculos || []);
+        const labels = ['Em Operação (Alocados)', 'Disponíveis no Pátio', 'Em Manutenção'];
+        const vals = [alocados, patio, emManut];
+        const bgs = ['#6366f1', '#10b981', '#ef4444'];
+        if (garagem > 0) {
+            labels.push('Em Garagem');
+            vals.push(garagem);
+            bgs.push('#f59e0b');
+        }
+        chartFrotaStatus.data.labels = labels;
         chartFrotaStatus.data.datasets = [{
-            data: totalV > 0 ? [alocados, patio, emManut] : [1, 0, 0],
-            backgroundColor: ['#6366f1', '#10b981', '#ef4444'],
+            data: totalV > 0 ? vals : [1, 0, 0],
+            backgroundColor: bgs,
             borderWidth: 0,
             isCount: true
         }];
@@ -4423,17 +4731,13 @@ function atualizarGraficos() {
         chartDpSetores.update('active');
     }
 
-    // ─── 7. COMERCIAL & ESTOQUE: Evolução Mensal ───
+    // ─── 7. COMERCIAL & ESTOQUE: Evolução Mensal (Faturamento Real) ───
     if (chartComercialEvolucaoMensal) {
-        const baseRecorrente = (dadosBrutos.contratos || [])
-            .filter(c => (c.status_nome || '').toUpperCase() === 'ATIVO')
-            .reduce((s, c) => s + (parseFloat(c.valor_contrato) || 0), 0);
-
         chartComercialEvolucaoMensal.data.labels = labelsMeses;
         chartComercialEvolucaoMensal.data.datasets = [
-            { label: 'Receita Recebida (Caixa)', data: serieFin.map(x => x.recReal), backgroundColor: '#10b981', borderRadius: 5 },
-            { label: 'Faturado em Aberto', data: serieFin.map(x => x.recPrev), backgroundColor: 'rgba(99,102,241,0.45)', borderRadius: 5 },
-            { label: 'Meta Contratual Ativa', data: meses.map(() => baseRecorrente), type: 'line', borderColor: '#f59e0b', borderDash: [5, 5], borderWidth: 2, pointRadius: 3, fill: false }
+            { label: 'Recebido (Caixa)', data: serieFin.map(x => x.recReal), backgroundColor: '#10b981', borderRadius: 5 },
+            { label: 'A Receber (Aberto)', data: serieFin.map(x => x.recPrev), backgroundColor: 'rgba(99,102,241,0.55)', borderRadius: 5 },
+            { label: 'Total Faturado', data: serieFin.map(x => x.recReal + x.recPrev), type: 'line', borderColor: '#f59e0b', borderWidth: 2, pointRadius: 3, tension: 0.3, fill: false }
         ];
         chartComercialEvolucaoMensal.update('active');
     }
@@ -4674,3 +4978,566 @@ window.toggleSubCentrosCusto = function(safePaiId) {
     }
     if (window.lucide) lucide.createIcons();
 };
+
+// ============================================================
+//  EXPLICAÇÕES SIMPLES (?) PARA O DIRETOR — TODOS OS INDICADORES
+// ============================================================
+
+const INDICADOR_EXPLICACOES = {
+    nota_geral: {
+        titulo: 'Nota Geral da Empresa (0 a 100)',
+        oque: 'Resumo rápido da situação da empresa combinando caixa, uso da frota, vencimentos obrigatórios e estoque.',
+        calculo: 'Soma de 4 áreas: Caixa e Contas (35 pts) + Uso da Frota (25 pts) + Obrigações em Dia (20 pts) + Estoque e Contratos (20 pts).',
+        interpretar: '80 a 100: Ótimo. 60 a 79: Atenção moderada. Abaixo de 60: Precisa de ação rápida.'
+    },
+    pilar_financas: {
+        titulo: 'Caixa e Contas (até 35 pts)',
+        oque: 'Mede se está sobrando dinheiro no período, se existem contas vencidas e se o caixa cobre os próximos 30 dias.',
+        calculo: 'Saldo positivo (15 pts) + nenhuma conta a pagar atrasada (10 pts) + caixa cobrindo 30 dias de contas (10 pts).',
+        interpretar: 'Abaixo de 75% indica alerta em atrasos ou reserva curta de caixa.'
+    },
+    pilar_frota: {
+        titulo: 'Uso da Frota (até 25 pts)',
+        oque: 'Avalia quantos veículos estão em operação e o equilíbrio entre manutenção preventiva e corretiva.',
+        calculo: 'Veículos alocados (10 pts) + percentual de preventivas (8 pts) + volume de manutenções pendentes (7 pts).',
+        interpretar: 'Quanto maior, mais veículos rodando e menos paradas inesperadas.'
+    },
+    pilar_obrigacoes: {
+        titulo: 'Obrigações em Dia (até 20 pts)',
+        oque: 'Verifica se CNHs dos motoristas, seguros dos veículos e ASOs (quando o DP estiver cadastrado) estão válidos.',
+        calculo: 'Pontuação cheia quando não há vencimentos atrasados em CNH, Seguro e ASO.',
+        interpretar: 'Qualquer item vencido reduz a nota por risco de multa, acidente sem cobertura ou autuação.'
+    },
+    pilar_estoque_com: {
+        titulo: 'Estoque e Contratos (até 20 pts)',
+        oque: 'Acompanha se as peças essenciais estão em quantidade segura e se há contratos comerciais ativos.',
+        calculo: 'Peças acima do mínimo (10 pts) + contratos ativos registrados (10 pts).',
+        interpretar: 'Abaixo de 75% indica falta de peças que podem atrasar manutenções.'
+    },
+    receita_realizada: {
+        titulo: 'Receita Recebida',
+        oque: 'Todo o dinheiro que realmente entrou no caixa da empresa dentro do período selecionado.',
+        calculo: 'Soma das contas a receber marcadas como pagas/recebidas (incluindo pagamentos parciais já quitados) pela data do pagamento.',
+        interpretar: 'Compare com a Despesa Paga e com a variação (%) em relação ao período anterior.'
+    },
+    despesa_realizada: {
+        titulo: 'Despesa Paga',
+        oque: 'Todo o dinheiro que realmente saiu do caixa para pagar contas no período selecionado.',
+        calculo: 'Soma das contas a pagar quitadas (e parcelas já pagas de títulos parciais) pela data do pagamento.',
+        interpretar: 'Atenção se crescer mais rápido que a Receita Recebida.'
+    },
+    resultado_liquido: {
+        titulo: 'Saldo do Período',
+        oque: 'O que sobrou (ou faltou) no caixa considerando apenas o que foi realmente recebido e pago.',
+        calculo: 'Receita Recebida menos Despesa Paga. Fecha 100% com o Resumo de Entradas e Saídas ao lado.',
+        interpretar: 'Verde (positivo) = entrou mais dinheiro do que saiu. Vermelho (negativo) = saiu mais do que entrou.'
+    },
+    caixa_disponivel: {
+        titulo: 'Dinheiro em Caixa',
+        oque: 'Soma do saldo atual de todas as contas bancárias cadastradas no módulo Financeiro.',
+        calculo: 'Soma direta dos saldos atuais das contas bancárias.',
+        interpretar: 'Mostra quanto a empresa tem disponível hoje, independente do período filtrado.'
+    },
+    frota_operacao: {
+        titulo: 'Frota em Operação',
+        oque: 'Quantos veículos próprios/ativos estão com motorista alocado neste momento.',
+        calculo: 'Veículos com motorista alocado divididos pelo total de veículos ativos (exclui inativos).',
+        interpretar: 'Também informa o número de prestadores/agregados ativos no módulo Comercial.'
+    },
+    equipe_folha: {
+        titulo: 'Equipe e Folha',
+        oque: 'Resumo do tamanho da equipe cadastrada e do custo mensal de salários + benefícios.',
+        calculo: 'Se o DP estiver cadastrado, mostra total de funcionários e folha; caso contrário, mostra o total de motoristas ativos.',
+        interpretar: 'Quando o cadastro do DP for preenchido, os custos de folha aparecem automaticamente aqui.'
+    },
+    custo_medio_mes: {
+        titulo: 'Custo Médio por Mês',
+        oque: 'Quanto dinheiro sai da empresa por mês, em média, no período escolhido.',
+        calculo: 'Total de Despesas Pagas dividido pela quantidade de meses do período.',
+        interpretar: 'Ajuda a saber quanto a empresa precisa faturar todo mês só para pagar as contas.'
+    },
+    meses_caixa: {
+        titulo: 'Meses que o Caixa Aguenta',
+        oque: 'Estimativa de quanto tempo a empresa conseguiria pagar as contas usando apenas o saldo atual em bancos.',
+        calculo: 'Dinheiro em Caixa dividido pelo Custo Médio por Mês.',
+        interpretar: 'Abaixo de 2 meses merece atenção. Acima de 3 meses traz boa tranquilidade.'
+    },
+    cobertura_despesas: {
+        titulo: 'Cobertura das Despesas',
+        oque: 'Mostra se o dinheiro que entrou no período foi suficiente para pagar tudo o que saiu.',
+        calculo: '(Receita Recebida ÷ Despesa Paga) × 100.',
+        interpretar: '100% = empatou. Acima de 100% = sobrou dinheiro. Abaixo de 100% = faltou dinheiro.'
+    },
+    custo_medio_veic: {
+        titulo: 'Custo Médio por Veículo',
+        oque: 'Média gasta por veículo no período somando combustível e manutenção.',
+        calculo: '(Combustível + Manutenção) dividido pelo total de veículos ativos.',
+        interpretar: 'Use o custo por KM junto com este número para identificar veículos caros demais.'
+    },
+    inadimplencia: {
+        titulo: 'Valores Vencidos a Receber',
+        oque: 'Total de dinheiro que clientes já deveriam ter pago, mas ainda está em aberto após o vencimento.',
+        calculo: 'Soma do saldo restante de todas as contas a receber vencidas (incluindo saldos parciais).',
+        interpretar: 'Quanto menor, melhor. Valores altos pedem cobrança imediata.'
+    },
+    faturamento_veic: {
+        titulo: 'Faturamento por Veículo',
+        oque: 'Quanto entrou de receita no período para cada veículo ativo da frota.',
+        calculo: 'Receita Recebida dividida pelo total de veículos ativos (também mostra por funcionário quando o DP tem cadastro).',
+        interpretar: 'Ajuda a acompanhar se a frota está gerando receita compatível com seu tamanho.'
+    },
+    patrimonio_op: {
+        titulo: 'Quanto a Empresa Tem Hoje',
+        oque: 'Visão simplificada dos bens e direitos da empresa menos o que falta pagar.',
+        calculo: '(Saldo em Bancos + Valor FIPE da Frota + Estoque a Custo + Carteira a Receber) − Contas a Pagar em Aberto.',
+        interpretar: 'É uma fotografia do momento atual (não muda ao trocar o mês filtrado).'
+    },
+    grafico_evolucao_cockpit: {
+        titulo: 'Evolução Mensal — Entradas, Saídas e Saldo',
+        oque: 'Mostra mês a mês quanto entrou (verde), quanto saiu (vermelho) e a linha do saldo (roxa).',
+        calculo: 'Agrupamento mensal de todas as contas recebidas e pagas pela data de pagamento.',
+        interpretar: 'Facilita perceber tendências de crescimento, meses apertados ou sazonalidade.'
+    },
+    dre_caixa: {
+        titulo: 'Resumo de Entradas e Saídas (Caixa Real)',
+        oque: 'Demonstra exatamente para onde foi cada real que saiu do caixa no período.',
+        calculo: 'Total Recebido menos os 7 grupos do Plano de Contas do Financeiro. Fecha centavo por centavo com o Saldo do Período.',
+        interpretar: 'A última linha (Impostos retidos em NFs) é apenas informativa para não descontar duas vezes.'
+    },
+    grafico_macro_custos: {
+        titulo: 'Para Onde Foi o Dinheiro',
+        oque: 'Gráfico de rosca mostrando o peso de cada grande grupo de despesa paga no período.',
+        calculo: 'Usa exatamente os mesmos 7 grupos do Resumo de Entradas e Saídas ao lado.',
+        interpretar: 'Passe o mouse em cada fatia para ver o valor exato em reais.'
+    },
+    resumo_modulos: {
+        titulo: 'Resumo por Área no Período',
+        oque: 'Lista consolidada com os números rápidos de cada setor da empresa.',
+        calculo: 'Cada linha lê diretamente seu módulo de origem (Financeiro, Compras, Abastecimento, Manutenção, Estoque e Comercial).',
+        interpretar: 'Lembre-se: Compras/Abastecimento/Manutenção são por data da nota/serviço; Financeiro é por data do pagamento.'
+    },
+    fin_saldo_caixa: {
+        titulo: 'Saldo em Bancos',
+        oque: 'Dinheiro disponível hoje somando todas as contas bancárias cadastradas.',
+        calculo: 'Soma do saldo atual de cada conta.',
+        interpretar: 'Se negativo, indica uso de limite ou cheque especial.'
+    },
+    fin_projecao_30d: {
+        titulo: 'Saldo Previsto (30 dias)',
+        oque: 'Estimativa de quanto haverá em caixa daqui a 30 dias se tudo for pago e recebido em dia.',
+        calculo: 'Saldo em Bancos + Contas a Receber (próx. 30d) − Contas a Pagar (próx. 30d).',
+        interpretar: 'Resultado negativo avisa que pode faltar caixa nas próximas semanas.'
+    },
+    fin_liquidez: {
+        titulo: 'Caixa vs Contas (30 dias)',
+        oque: 'Mostra quantas vezes o dinheiro atual em bancos cobre as contas que vencem nos próximos 30 dias.',
+        calculo: 'Saldo em Bancos ÷ Contas a Pagar dos próximos 30 dias.',
+        interpretar: '1,00x ou mais = caixa cobre tudo. Abaixo de 1,00x = depende de novos recebimentos.'
+    },
+    fin_atrasadas: {
+        titulo: 'Contas a Pagar Vencidas',
+        oque: 'Quantidade e valor restante de contas já vencidas que ainda não foram quitadas.',
+        calculo: 'Soma do saldo em aberto de títulos a pagar com vencimento anterior a hoje.',
+        interpretar: 'Prioridade máxima para evitar juros, multas e bloqueio de fornecedores.'
+    },
+    fin_vencer_7d: {
+        titulo: 'Vencem nos Próx. 7 Dias',
+        oque: 'Compromissos que vencem nesta semana e precisam estar no radar do caixa.',
+        calculo: 'Contas a pagar em aberto (ou saldo parcial) com vencimento entre hoje e +7 dias.',
+        interpretar: 'Ajuda no planejamento semanal de pagamentos.'
+    },
+    fin_receber_30d: {
+        titulo: 'A Receber (Próx. 30 Dias)',
+        oque: 'Entradas previstas de clientes para os próximos 30 dias.',
+        calculo: 'Soma do saldo em aberto de títulos a receber com vencimento entre hoje e +30 dias.',
+        interpretar: 'Abaixo do valor aparece o total que já está em atraso.'
+    },
+    fin_descontos: {
+        titulo: 'Descontos Obtidos',
+        oque: 'Economia conseguida em negociações e baixas de contas no período.',
+        calculo: 'Soma do campo desconto nos lançamentos realizados no período.',
+        interpretar: 'Compare com os juros pagos exibidos logo abaixo.'
+    },
+    fin_tributos: {
+        titulo: 'Impostos Retidos em NFs',
+        oque: 'Soma de INSS, ISS e IR descontados nas notas fiscais de receita do período.',
+        calculo: 'Soma dos impostos retidos informados no módulo Financeiro.',
+        interpretar: 'Ajuda a conferir o valor bruto vs líquido das notas.'
+    },
+    compras_total: {
+        titulo: 'Total Comprado',
+        oque: 'Valor total das notas de compra emitidas no período (sem duplicar fechamentos de vale).',
+        calculo: 'Soma do valor total das notas na tabela Compras pela data de emissão.',
+        interpretar: 'Use junto com os Centros de Custo para ver onde mais se comprou.'
+    },
+    compras_qtd: {
+        titulo: 'Notas de Compra',
+        oque: 'Quantidade de notas/compras lançadas no período selecionado.',
+        calculo: 'Contagem simples de notas válidas.',
+        interpretar: 'Útil para medir o volume operacional de compras.'
+    },
+    compras_ticket: {
+        titulo: 'Valor Médio por Nota',
+        oque: 'Quanto custa, em média, cada nota de compra.',
+        calculo: 'Total Comprado ÷ Quantidade de Notas.',
+        interpretar: 'Ajuda a perceber compras fracionadas ou notas atípicas muito altas.'
+    },
+    compras_forn: {
+        titulo: 'Fornecedores Atendidos',
+        oque: 'Quantos fornecedores diferentes receberam compras no período.',
+        calculo: 'Contagem de fornecedores distintos nas notas do período.',
+        interpretar: 'Concentração excessiva em 1 fornecedor pode reduzir poder de negociação.'
+    },
+    compras_veic: {
+        titulo: 'Aplicado em Veículos',
+        oque: 'Valor de itens comprados que foram vinculados diretamente a uma placa.',
+        calculo: 'Soma de quantidade × valor unitário dos itens com veículo vinculado.',
+        interpretar: 'Vai direto para o custo daquela placa na aba Frota.'
+    },
+    compras_estoque: {
+        titulo: 'Compras p/ Estoque',
+        oque: 'Valor de peças compradas para guardar no almoxarifado (não são custo imediato de um veículo).',
+        calculo: 'Soma dos itens marcados com entrada em estoque.',
+        interpretar: 'O custo só entra na manutenção do veículo quando a peça sai do estoque.'
+    },
+    frota_tco: {
+        titulo: 'Custo Total da Frota',
+        oque: 'Quanto custou manter a frota rodando no período.',
+        calculo: 'Gasto de Combustível + Custos de Manutenção (Compras por Centro de Custo + Saídas de Estoque aplicadas).',
+        interpretar: 'Não inclui lançamentos financeiros duplicados para evitar contagem dupla.'
+    },
+    frota_comb: {
+        titulo: 'Gasto Combustível',
+        oque: 'Valor total abastecido pela frota (ou pelas placas filtradas) no período.',
+        calculo: 'Soma dos abastecimentos registrados no módulo Abastecimento.',
+        interpretar: 'Costuma ser o maior custo operacional da frota.'
+    },
+    frota_manut: {
+        titulo: 'Custo Manutenção',
+        oque: 'Soma das peças, mão de obra, pneus, serviços e saídas de estoque aplicadas na frota.',
+        calculo: 'Centros de Custo de Compras (exceto entrada de estoque) + Saídas de Estoque aplicadas.',
+        interpretar: 'Expanda a tabela analítica abaixo para ver cada subgrupo.'
+    },
+    frota_km: {
+        titulo: 'KM Rodado no Período',
+        oque: 'Total estimado de quilômetros percorridos pelos veículos com abastecimento no período.',
+        calculo: 'Para cada veículo, diferença entre o maior e menor KM registrado nos abastecimentos.',
+        interpretar: 'Depende do registro correto de odômetro nos abastecimentos.'
+    },
+    frota_custo_km: {
+        titulo: 'Custo por KM Rodado',
+        oque: 'Quanto custa cada quilômetro rodado pela frota (combustível + manutenção).',
+        calculo: 'Custo Total da Frota ÷ KM Rodado no Período.',
+        interpretar: 'É o melhor número para comparar se a operação está mais cara ou mais eficiente.'
+    },
+    comb_gasto: {
+        titulo: 'Gasto Total Combustível',
+        oque: 'Valor gasto em abastecimentos considerando os filtros de período, classificação e placa.',
+        calculo: 'Soma de valor_total nos registros de abastecimento.',
+        interpretar: 'Compare com o volume abastecido para avaliar variação de preço.'
+    },
+    comb_volume: {
+        titulo: 'Volume Abastecido',
+        oque: 'Total de litros (e m³ no caso de GNV) abastecidos no período.',
+        calculo: 'Soma do campo litros dos abastecimentos filtrados.',
+        interpretar: 'Veja o detalhamento por tipo de combustível logo abaixo.'
+    },
+    comb_preco: {
+        titulo: 'Preço Médio por Litro',
+        oque: 'Preço médio pago considerando o volume total abastecido.',
+        calculo: 'Gasto Total ÷ Volume Total.',
+        interpretar: 'Ajuda a avaliar se os postos conveniados estão competitivos.'
+    },
+    comb_kml: {
+        titulo: 'Rendimento Médio (KM/L)',
+        oque: 'Quantos quilômetros, em média, os veículos fazem com 1 litro/m³ de combustível.',
+        calculo: 'KM Rodado ÷ Volume Total abastecido.',
+        interpretar: 'Queda brusca pode indicar pneu murcho, revisão pendente ou desvio.'
+    },
+    comb_custo_km: {
+        titulo: 'Combustível por KM',
+        oque: 'Custo apenas de combustível para rodar 1 quilômetro.',
+        calculo: 'Gasto de Combustível ÷ KM Rodado.',
+        interpretar: 'Útil para precificar fretes e contratos.'
+    },
+    ranking_veiculos: {
+        titulo: 'Ranking de Custos por Veículo',
+        oque: 'Lista os veículos que mais consumiram dinheiro no período, com combustível, manutenção e custo por KM.',
+        calculo: 'Combustível + Compras vinculadas + Manutenções manuais (sem duplicar notas de compra) + Saídas de Estoque da placa.',
+        interpretar: 'Clique em qualquer valor de Combustível ou Manutenção para auditar cada item da placa.'
+    },
+    op_frota_total: {
+        titulo: 'Frota Ativa Total',
+        oque: 'Total de veículos ativos cadastrados na empresa (excluindo inativos/vendidos).',
+        calculo: 'Contagem por classificação (Próprio, Especial, Diretoria etc.) + prestadores agregados.',
+        interpretar: 'Clique no card para abrir o detalhamento completo por classificação.'
+    },
+    op_em_operacao: {
+        titulo: 'Em Operação (Rodando)',
+        oque: 'Veículos que estão com motorista alocado e disponíveis para operação.',
+        calculo: 'Veículos ativos com motorista alocado que não estão marcados em manutenção ou garagem.',
+        interpretar: 'Clique no card para ver a divisão entre rodando, pátio, garagem e oficina.'
+    },
+    op_fipe: {
+        titulo: 'Valor da Frota (FIPE)',
+        oque: 'Estimativa de mercado da frota ativa somando o valor FIPE cadastrado em cada veículo.',
+        calculo: 'Soma do campo valor_fipe_mes dos veículos ativos.',
+        interpretar: 'Mostra o patrimônio aproximado em veículos.'
+    },
+    op_seguros: {
+        titulo: 'Seguros em Dia',
+        oque: 'Quantos veículos ativos estão com apólice vigente hoje.',
+        calculo: 'Veículos com data de vencimento do seguro igual ou posterior a hoje.',
+        interpretar: 'Qualquer veículo vencido aparece também na tabela de apólices abaixo.'
+    },
+    est_itens: {
+        titulo: 'Peças Cadastradas no Estoque',
+        oque: 'Quantidade de tipos diferentes de peças/produtos ativos no almoxarifado.',
+        calculo: 'Contagem de itens ativos na tabela de Estoque (com soma de unidades abaixo).',
+        interpretar: 'Não representa quantidade de unidades, e sim itens distintos.'
+    },
+    est_valor: {
+        titulo: 'Valor Parado no Estoque',
+        oque: 'Quanto dinheiro está investido nas peças guardadas no almoxarifado hoje.',
+        calculo: 'Soma de (saldo atual × preço de custo) de cada item ativo.',
+        interpretar: 'Estoque muito alto prende caixa; muito baixo aumenta risco de parada.'
+    },
+    est_minimo: {
+        titulo: 'Abaixo do Mínimo / Zerados',
+        oque: 'Peças cujo saldo atual está abaixo do estoque mínimo definido.',
+        calculo: 'Itens ativos onde saldo atual < estoque mínimo.',
+        interpretar: 'Itens listados como críticos precisam de reposição.'
+    },
+    est_entradas: {
+        titulo: 'Entradas no Período',
+        oque: 'Valor de peças que entraram no estoque (compras ou ajustes) no período.',
+        calculo: 'Soma de quantidade × valor unitário das movimentações de entrada.',
+        interpretar: 'Compare com as saídas para ver se o estoque está crescendo ou baixando.'
+    },
+    est_saidas: {
+        titulo: 'Saídas / Uso no Período',
+        oque: 'Valor das peças que saíram do almoxarifado para manutenção ou venda no período.',
+        calculo: 'Maior valor entre movimentações de saída (sem canceladas/estornos) e vendas finalizadas.',
+        interpretar: 'Mostra o consumo real de peças do estoque.'
+    },
+    est_giro: {
+        titulo: 'Ritmo de Uso do Estoque',
+        oque: 'Percentual que compara o que saiu no período com o valor atual parado em estoque.',
+        calculo: '(Saídas no Período ÷ Valor Parado no Estoque) × 100.',
+        interpretar: 'Quanto maior o ritmo, mais rápido as peças estão sendo usadas e repostas.'
+    },
+    est_abc: {
+        titulo: 'Peças com Maior Valor Parado',
+        oque: 'Lista das 8 peças que concentram mais dinheiro parado no almoxarifado.',
+        calculo: 'Saldo atual × custo unitário ordenado do maior para o menor.',
+        interpretar: 'Vale acompanhar de perto para evitar compras em excesso ou desperdício.'
+    },
+    dp_ativos: {
+        titulo: 'Funcionários Ativos',
+        oque: 'Total de colaboradores ativos cadastrados no módulo Departamento Pessoal.',
+        calculo: 'Contagem de status ATIVO, FÉRIAS ou AFASTADO.',
+        interpretar: 'Enquanto o DP estiver sem cadastros, o painel mostra aviso e mantém CNHs e Seguros ativos.'
+    },
+    dp_folha: {
+        titulo: 'Folha Salarial Base',
+        oque: 'Soma dos salários base mensais dos colaboradores ativos.',
+        calculo: 'Soma do campo salário (sem contar encargos patronais).',
+        interpretar: 'Base para planejar o custo fixo mensal de equipe.'
+    },
+    dp_beneficios: {
+        titulo: 'Benefícios (Líquido/Mês)',
+        oque: 'Custo líquido mensal de benefícios pagos pela empresa.',
+        calculo: 'Valor bruto dos benefícios ativos menos desconto em folha do funcionário.',
+        interpretar: 'Soma-se à folha para compor o custo total com pessoal.'
+    },
+    dp_custo_total: {
+        titulo: 'Custo Total com Pessoal',
+        oque: 'Soma mensal estimada de salários base + benefícios líquidos.',
+        calculo: 'Folha Salarial Base + Benefícios Líquidos.',
+        interpretar: 'O custo médio por colaborador aparece logo abaixo.'
+    },
+    dp_turnover: {
+        titulo: 'Entradas e Saídas',
+        oque: 'Quantidade de admissões e desligamentos registrados no período.',
+        calculo: 'Índice de rotatividade = ((admissões + demissões) ÷ 2 ÷ equipe ativa) × 100.',
+        interpretar: 'Alta rotatividade aumenta custos de treinamento e rescisão.'
+    },
+    dp_atestados: {
+        titulo: 'Afastamentos (Atestados)',
+        oque: 'Dias perdidos por atestados médicos no período selecionado.',
+        calculo: 'Soma dos dias de todos os atestados com início no período.',
+        interpretar: 'Acompanhe para identificar sobrecarga ou necessidade de ações de saúde.'
+    },
+    dp_ferias: {
+        titulo: 'Férias Vencidas / Em Gozo',
+        oque: 'Quantidade de férias atrasadas (risco trabalhista) e em andamento hoje.',
+        calculo: 'Contagem por status e prazo concessivo vencido.',
+        interpretar: 'Férias vencidas geram risco de pagamento em dobro.'
+    },
+    dp_anivers: {
+        titulo: 'Aniversariantes do Mês',
+        oque: 'Colaboradores que fazem aniversário neste mês.',
+        calculo: 'Filtro pela data de nascimento no mês atual.',
+        interpretar: 'Ótimo para ações simples de valorização da equipe.'
+    },
+    dp_radar: {
+        titulo: 'Obrigações e Vencimentos',
+        oque: 'Central de documentos obrigatórios que podem gerar multas ou risco jurídico.',
+        calculo: 'Contagem de ASOs, CNHs, Férias, EPIs e Seguros vencidos ou vencendo nos próximos 30/60 dias.',
+        interpretar: 'CNHs e Seguros funcionam sempre com dados reais da Frota.'
+    },
+    com_contratos: {
+        titulo: 'Contratos Ativos',
+        oque: 'Quantidade de contratos comerciais com status ATIVO hoje.',
+        calculo: 'Contagem direta do módulo Comercial.',
+        interpretar: 'O subtítulo mostra o total de contratos cadastrados (incluindo encerrados/outros).'
+    },
+    com_recebido: {
+        titulo: 'Faturado e Recebido',
+        oque: 'Valor real já recebido de clientes no período selecionado.',
+        calculo: 'Soma das contas a receber pagas/recebidas no Financeiro dentro do período.',
+        interpretar: 'Logo abaixo aparece o total que ainda está em aberto para receber.'
+    },
+    com_propostas: {
+        titulo: 'Propostas em Andamento',
+        oque: 'Negociações abertas que ainda não viraram contrato ativo.',
+        calculo: 'Contagem de registros em proposta aberta, revisão ou análise.',
+        interpretar: 'Indica o ritmo comercial de novos clientes.'
+    },
+    com_vencendo: {
+        titulo: 'Vencendo / Vencidos',
+        oque: 'Contratos ativos próximos de vencer (30 dias) e contratos já vencidos.',
+        calculo: 'Comparação da data de vencimento com a data de hoje.',
+        interpretar: 'Priorize renovações antes do vencimento para manter a receita.'
+    },
+    com_agregados: {
+        titulo: 'Agregados / Parceiros Ativos',
+        oque: 'Motoristas e veículos terceiros/agregados ativos no módulo Comercial.',
+        calculo: 'Contagem de prestadores com status ATIVO.',
+        interpretar: 'Atenção aos que têm pendência documental indicada abaixo.'
+    },
+    com_vistorias: {
+        titulo: 'Vistorias de Agregados',
+        oque: 'Vistorias de veículos terceiros que já venceram ou vencem nos próximos 30 dias.',
+        calculo: 'Data da próxima vistoria menor ou igual a hoje + 30 dias.',
+        interpretar: 'Ajuda a manter a segurança e conformidade dos agregados.'
+    },
+    com_grafico: {
+        titulo: 'Faturamento de Clientes por Mês',
+        oque: 'Compara quanto entrou (verde), quanto falta receber (azul) e o total faturado (linha amarela).',
+        calculo: 'Agrupamento mensal real direto do módulo Financeiro (contas a receber).',
+        interpretar: 'Ajuda a enxergar meses com muito faturado em aberto e baixo recebimento.'
+    },
+    com_carteira: {
+        titulo: 'Principais Clientes',
+        oque: 'Une os clientes com contratos e os clientes faturados no Financeiro, ordenando pelos maiores.',
+        calculo: 'Soma o que foi recebido no período + o que está em aberto para receber de cada cliente.',
+        interpretar: 'Mostra de onde vem a maior parte da receita da empresa.'
+    }
+};
+
+let _ghpHideTimer = null;
+let _ghpActiveBtn = null;
+
+function ensureHelpPopoverEl() {
+    let pop = document.getElementById('gerencial-help-popover');
+    if (pop) return pop;
+    pop = document.createElement('div');
+    pop.id = 'gerencial-help-popover';
+    pop.className = 'gerencial-help-popover';
+    pop.setAttribute('role', 'tooltip');
+    pop.addEventListener('mouseenter', () => { if (_ghpHideTimer) clearTimeout(_ghpHideTimer); });
+    pop.addEventListener('mouseleave', () => scheduleHideHelpPopover());
+    document.body.appendChild(pop);
+
+    document.addEventListener('click', (e) => {
+        if (!pop.classList.contains('open')) return;
+        if (pop.contains(e.target) || e.target.closest?.('.info-tip-btn')) return;
+        hideHelpPopover();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && pop.classList.contains('open')) hideHelpPopover();
+    });
+    window.addEventListener('scroll', () => {
+        if (pop.classList.contains('open')) hideHelpPopover();
+    }, true);
+    return pop;
+}
+
+function showHelpPopover(btn, key) {
+    const info = INDICADOR_EXPLICACOES[key];
+    if (!info) return;
+    if (_ghpHideTimer) clearTimeout(_ghpHideTimer);
+
+    const pop = ensureHelpPopoverEl();
+    if (_ghpActiveBtn && _ghpActiveBtn !== btn) _ghpActiveBtn.classList.remove('active');
+    _ghpActiveBtn = btn;
+    btn.classList.add('active');
+
+    pop.innerHTML = `
+        <div class="ghp-title">
+            <span>${info.titulo}</span>
+            <button type="button" class="ghp-close" aria-label="Fechar explicação">&times;</button>
+        </div>
+        <div class="ghp-block"><span class="ghp-label">O que mostra</span><span class="ghp-text">${info.oque}</span></div>
+        <div class="ghp-block"><span class="ghp-label">Como é calculado</span><span class="ghp-text">${info.calculo}</span></div>
+        <div class="ghp-block"><span class="ghp-label">Como interpretar</span><span class="ghp-text">${info.interpretar}</span></div>
+    `;
+    pop.querySelector('.ghp-close')?.addEventListener('click', (e) => { e.stopPropagation(); hideHelpPopover(); });
+
+    pop.classList.add('open');
+    const rect = btn.getBoundingClientRect();
+    const popRect = pop.getBoundingClientRect();
+    let left = rect.left + rect.width / 2 - popRect.width / 2;
+    left = Math.max(12, Math.min(left, window.innerWidth - popRect.width - 12));
+    let top = rect.bottom + 8;
+    if (top + popRect.height > window.innerHeight - 12) {
+        top = Math.max(12, rect.top - popRect.height - 8);
+    }
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+}
+
+function scheduleHideHelpPopover() {
+    if (_ghpHideTimer) clearTimeout(_ghpHideTimer);
+    _ghpHideTimer = setTimeout(hideHelpPopover, 140);
+}
+
+function hideHelpPopover() {
+    const pop = document.getElementById('gerencial-help-popover');
+    if (pop) pop.classList.remove('open');
+    if (_ghpActiveBtn) {
+        _ghpActiveBtn.classList.remove('active');
+        _ghpActiveBtn = null;
+    }
+}
+
+function initIndicatorHelpTooltips() {
+    ensureHelpPopoverEl();
+    document.querySelectorAll('[data-help]').forEach(el => {
+        if (el.querySelector('.info-tip-btn')) return;
+        const key = el.getAttribute('data-help');
+        if (!key || !INDICADOR_EXPLICACOES[key]) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'info-tip-btn';
+        btn.setAttribute('data-help-key', key);
+        btn.setAttribute('aria-label', `Explicação: ${INDICADOR_EXPLICACOES[key].titulo}`);
+        btn.textContent = '?';
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const pop = document.getElementById('gerencial-help-popover');
+            if (_ghpActiveBtn === btn && pop?.classList.contains('open')) hideHelpPopover();
+            else showHelpPopover(btn, key);
+        });
+        btn.addEventListener('mouseenter', () => showHelpPopover(btn, key));
+        btn.addEventListener('mouseleave', () => scheduleHideHelpPopover());
+        btn.addEventListener('focus', () => showHelpPopover(btn, key));
+        btn.addEventListener('blur', () => scheduleHideHelpPopover());
+        el.appendChild(btn);
+    });
+}
+
+window.INDICADOR_EXPLICACOES = INDICADOR_EXPLICACOES;
+window.initIndicatorHelpTooltips = initIndicatorHelpTooltips;

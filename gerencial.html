@@ -1178,11 +1178,136 @@
             color: #a5b4fc;
         }
 
+        /* ─── TOOLTIPS EXPLICATIVOS (?) PARA O DIRETOR ─── */
+        .info-tip-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 17px;
+            height: 17px;
+            min-width: 17px;
+            border-radius: 50%;
+            border: 1px solid rgba(148, 163, 184, 0.45);
+            background: rgba(148, 163, 184, 0.14);
+            color: #cbd5e1;
+            font-size: 0.65rem;
+            font-weight: 800;
+            line-height: 1;
+            cursor: pointer;
+            margin-left: 5px;
+            padding: 0;
+            vertical-align: middle;
+            transition: all 0.18s ease;
+            flex-shrink: 0;
+        }
+        .info-tip-btn:hover,
+        .info-tip-btn:focus-visible,
+        .info-tip-btn.active {
+            background: rgba(56, 189, 248, 0.25);
+            border-color: rgba(56, 189, 248, 0.75);
+            color: #ffffff;
+            outline: none;
+            transform: scale(1.08);
+        }
+        .gerencial-help-popover {
+            position: fixed;
+            z-index: 99999;
+            max-width: 330px;
+            width: calc(100vw - 24px);
+            background: #0f172a;
+            color: #f1f5f9;
+            border: 1px solid rgba(56, 189, 248, 0.45);
+            border-radius: 12px;
+            padding: 0.9rem 1rem;
+            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+            font-size: 0.79rem;
+            line-height: 1.45;
+            pointer-events: auto;
+            display: none;
+        }
+        .gerencial-help-popover.open { display: block; }
+        .gerencial-help-popover .ghp-title {
+            font-size: 0.86rem;
+            font-weight: 800;
+            color: #38bdf8;
+            margin-bottom: 0.45rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+        .gerencial-help-popover .ghp-close {
+            background: none;
+            border: none;
+            color: #94a3b8;
+            font-size: 1rem;
+            line-height: 1;
+            cursor: pointer;
+            padding: 0 2px;
+        }
+        .gerencial-help-popover .ghp-block {
+            margin-top: 0.4rem;
+        }
+        .gerencial-help-popover .ghp-label {
+            font-size: 0.67rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #94a3b8;
+            display: block;
+            margin-bottom: 1px;
+        }
+        .gerencial-help-popover .ghp-text {
+            color: #e2e8f0;
+        }
+
+        /* ─── PILLS DE COMPARATIVO COM PERÍODO ANTERIOR ─── */
+        .kpi-delta-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            font-size: 0.68rem;
+            font-weight: 800;
+            padding: 1px 7px;
+            border-radius: 999px;
+            margin-top: 4px;
+            width: fit-content;
+        }
+        .kpi-delta-pill.delta-up {
+            background: rgba(16, 185, 129, 0.16);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.35);
+        }
+        .kpi-delta-pill.delta-down {
+            background: rgba(239, 68, 68, 0.16);
+            color: #f87171;
+            border: 1px solid rgba(239, 68, 68, 0.35);
+        }
+        .kpi-delta-pill.delta-neutral {
+            background: rgba(148, 163, 184, 0.14);
+            color: #94a3b8;
+            border: 1px solid rgba(148, 163, 184, 0.28);
+        }
+
+        .dp-empty-notice {
+            display: none;
+            align-items: flex-start;
+            gap: 0.7rem;
+            padding: 0.85rem 1rem;
+            border-radius: 12px;
+            margin-bottom: 1rem;
+            background: rgba(56, 189, 248, 0.1);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            color: #e0f2fe;
+            font-size: 0.82rem;
+            line-height: 1.45;
+        }
+
         /* ─── PRINT ESTILIZADO PARA RELATÓRIO EXECUTIVO ─── */
         @media print {
             body { background: #ffffff !important; color: #0f172a !important; background-image: none !important; }
             .page-wrap { padding: 0 !important; max-width: 100% !important; }
-            .ger-header-left .back-link, .header-controls, .tabs-header, .btn-action, #loading-overlay, #modalClassificacoesFrota, #modalDetalheVeiculoFrota { display: none !important; }
+            .ger-header-left .back-link, .header-controls, .tabs-header, .btn-action, .info-tip-btn, #gerencial-help-popover, #loading-overlay, #modalClassificacoesFrota, #modalDetalheVeiculoFrota { display: none !important; }
             .view-section { display: block !important; margin-bottom: 2rem; }
             .card, .health-radar-card, .patrimonio-strip, .alertas-box, .kpi-card, .stat-mini {
                 background: #ffffff !important; border: 1px solid #cbd5e1 !important; color: #0f172a !important;
@@ -1271,19 +1396,19 @@
     <!-- ─── TABS DE NAVEGAÇÃO EXECUTIVA (6 ABAS DEDICADAS) ─── -->
     <nav class="tabs-header">
         <button class="tab-item" id="tab-btn-cockpit" style="display:none;" onclick="switchTab('cockpit')">
-            <i data-lucide="layout-dashboard"></i> Cockpit Executivo
+            <i data-lucide="layout-dashboard"></i> Resumo Geral
         </button>
         <button class="tab-item" id="tab-btn-financeiro" onclick="switchTab('financeiro')">
-            <i data-lucide="dollar-sign"></i> Financeiro
+            <i data-lucide="dollar-sign"></i> Financeiro e Compras
         </button>
         <button class="tab-item" id="tab-btn-frota" onclick="switchTab('frota')">
-            <i data-lucide="truck"></i> Frota
+            <i data-lucide="truck"></i> Frota e Custos
         </button>
         <button class="tab-item" id="tab-btn-operacoes" onclick="switchTab('operacoes')">
-            <i data-lucide="boxes"></i> Operações & Estoque
+            <i data-lucide="boxes"></i> Operações e Estoque
         </button>
         <button class="tab-item" id="tab-btn-pessoas" onclick="switchTab('pessoas')">
-            <i data-lucide="users"></i> Pessoas & Compliance
+            <i data-lucide="users"></i> Pessoas e Obrigações
         </button>
         <button class="tab-item" id="tab-btn-comercial" onclick="switchTab('comercial')">
             <i data-lucide="briefcase"></i> Comercial
@@ -1304,45 +1429,45 @@
                 </svg>
                 <div class="health-circle-inner">
                     <div class="health-score-val" id="health-score-num">--</div>
-                    <div class="health-score-label">Saúde Geral</div>
+                    <div class="health-score-label" data-help="nota_geral">Nota Geral</div>
                 </div>
             </div>
 
             <div>
                 <div class="health-desc-title">
-                    <span>Diagnóstico Executivo:</span>
+                    <span>Situação da Empresa:</span>
                     <span id="health-status-badge" class="health-desc-badge badge-success">Analisando...</span>
                 </div>
                 <div class="health-desc-text" id="health-status-desc">
-                    Consolidando indicadores reais de fluxo de caixa, TCO da frota, compliance trabalhista e suprimentos...
+                    Consolidando indicadores reais de caixa, custos da frota, vencimentos obrigatórios e estoque...
                 </div>
                 
                 <!-- 4 Pilares da Empresa -->
                 <div class="health-pillars-grid">
                     <div class="pillar-mini">
                         <div class="pillar-mini-lbl">
-                            <span>💰 Finanças</span>
+                            <span data-help="pilar_financas">💰 Caixa e Contas</span>
                             <span id="pillar-fin-val">--%</span>
                         </div>
                         <div class="pillar-mini-bar"><div id="pillar-fin-bar" class="pillar-mini-fill" style="width:0%;"></div></div>
                     </div>
                     <div class="pillar-mini">
                         <div class="pillar-mini-lbl">
-                            <span>🚛 Operações</span>
+                            <span data-help="pilar_frota">🚛 Uso da Frota</span>
                             <span id="pillar-ops-val">--%</span>
                         </div>
                         <div class="pillar-mini-bar"><div id="pillar-ops-bar" class="pillar-mini-fill" style="width:0%;"></div></div>
                     </div>
                     <div class="pillar-mini">
                         <div class="pillar-mini-lbl">
-                            <span>👥 Compliance</span>
+                            <span data-help="pilar_obrigacoes">📋 Obrigações em Dia</span>
                             <span id="pillar-comp-val">--%</span>
                         </div>
                         <div class="pillar-mini-bar"><div id="pillar-comp-bar" class="pillar-mini-fill" style="width:0%;"></div></div>
                     </div>
                     <div class="pillar-mini">
                         <div class="pillar-mini-lbl">
-                            <span>📦 Suprimentos</span>
+                            <span data-help="pilar_estoque_com">📦 Estoque e Contratos</span>
                             <span id="pillar-sup-val">--%</span>
                         </div>
                         <div class="pillar-mini-bar"><div id="pillar-sup-bar" class="pillar-mini-fill" style="width:0%;"></div></div>
@@ -1378,73 +1503,76 @@
         <div class="kpi-row-6">
             <div class="kpi-card">
                 <div class="kpi-bg-icon"><i data-lucide="arrow-down-circle" style="color:var(--success);"></i></div>
-                <div class="kpi-lbl"><i data-lucide="trending-up" style="width:13px;height:13px;color:var(--success);"></i> Receita Realizada</div>
+                <div class="kpi-lbl" data-help="receita_realizada"><i data-lucide="trending-up" style="width:13px;height:13px;color:var(--success);"></i> Receita Recebida</div>
                 <div class="kpi-val accent-green" id="kpi-receita">R$ 0,00</div>
-                <div class="kpi-sub" id="kpi-receita-prev-sub">Previsto aberto: R$ 0,00</div>
+                <div id="kpi-receita-delta" class="kpi-delta-pill delta-neutral" style="display:none;"></div>
+                <div class="kpi-sub" id="kpi-receita-prev-sub">A receber no período: R$ 0,00</div>
             </div>
             <div class="kpi-card">
                 <div class="kpi-bg-icon"><i data-lucide="arrow-up-circle" style="color:var(--danger);"></i></div>
-                <div class="kpi-lbl"><i data-lucide="trending-down" style="width:13px;height:13px;color:var(--danger);"></i> Despesa Realizada</div>
+                <div class="kpi-lbl" data-help="despesa_realizada"><i data-lucide="trending-down" style="width:13px;height:13px;color:var(--danger);"></i> Despesa Paga</div>
                 <div class="kpi-val accent-red" id="kpi-despesa">R$ 0,00</div>
-                <div class="kpi-sub" id="kpi-despesa-prev-sub">Em aberto período: R$ 0,00</div>
+                <div id="kpi-despesa-delta" class="kpi-delta-pill delta-neutral" style="display:none;"></div>
+                <div class="kpi-sub" id="kpi-despesa-prev-sub">Em aberto no período: R$ 0,00</div>
             </div>
             <div class="kpi-card">
                 <div class="kpi-bg-icon"><i data-lucide="activity" style="color:var(--primary);"></i></div>
-                <div class="kpi-lbl"><i data-lucide="zap" style="width:13px;height:13px;color:var(--primary);"></i> Resultado Líquido</div>
+                <div class="kpi-lbl" data-help="resultado_liquido"><i data-lucide="zap" style="width:13px;height:13px;color:var(--primary);"></i> Saldo do Período</div>
                 <div class="kpi-val" id="kpi-resultado">R$ 0,00</div>
-                <div class="kpi-sub" id="kpi-margem">Margem líquida: 0%</div>
+                <div id="kpi-resultado-delta" class="kpi-delta-pill delta-neutral" style="display:none;"></div>
+                <div class="kpi-sub" id="kpi-margem">Sobra: 0% do recebido</div>
             </div>
             <div class="kpi-card">
                 <div class="kpi-bg-icon"><i data-lucide="landmark" style="color:var(--info);"></i></div>
-                <div class="kpi-lbl"><i data-lucide="credit-card" style="width:13px;height:13px;color:var(--info);"></i> Caixa Disponível</div>
+                <div class="kpi-lbl" data-help="caixa_disponivel"><i data-lucide="credit-card" style="width:13px;height:13px;color:var(--info);"></i> Dinheiro em Caixa</div>
                 <div class="kpi-val accent-cyan" id="kpi-saldo-caixa">R$ 0,00</div>
                 <div class="kpi-sub" id="kpi-caixa-contas-sub">Saldos bancários reais</div>
             </div>
             <div class="kpi-card">
                 <div class="kpi-bg-icon"><i data-lucide="truck" style="color:#818cf8;"></i></div>
-                <div class="kpi-lbl"><i data-lucide="navigation" style="width:13px;height:13px;color:#818cf8;"></i> Frota em Operação</div>
+                <div class="kpi-lbl" data-help="frota_operacao"><i data-lucide="navigation" style="width:13px;height:13px;color:#818cf8;"></i> Frota em Operação</div>
                 <div class="kpi-val accent-indigo" id="kpi-frota-resumo">0 / 0</div>
                 <div class="kpi-sub" id="kpi-frota-ocupacao">0% em operação</div>
             </div>
             <div class="kpi-card">
                 <div class="kpi-bg-icon"><i data-lucide="users" style="color:var(--purple);"></i></div>
-                <div class="kpi-lbl"><i data-lucide="user-check" style="width:13px;height:13px;color:var(--purple);"></i> Equipe & Folha</div>
+                <div class="kpi-lbl" data-help="equipe_folha"><i data-lucide="user-check" style="width:13px;height:13px;color:var(--purple);"></i> Equipe e Folha</div>
                 <div class="kpi-val accent-purple" id="kpi-dp-funcionarios">0</div>
                 <div class="kpi-sub" id="kpi-dp-folha-sub">Custo: R$ 0,00/mês</div>
             </div>
         </div>
 
-        <!-- 1.3B NOVOS INDICADORES ESTRATÉGICOS DO DONO (LINHA 2) -->
+        <!-- 1.3B INDICADORES DE DECISÃO PARA O DIRETOR (LINHA 2) -->
         <div class="kpi-row-6">
             <div class="stat-mini">
-                <span class="stat-mini-label">🔥 Burn Rate Mensal (Custo/Mês)</span>
+                <span class="stat-mini-label" data-help="custo_medio_mes">🔥 Custo Médio por Mês</span>
                 <span class="stat-mini-val accent-amber" id="kpi-owner-burnrate">R$ 0,00</span>
                 <span class="stat-mini-sub" id="kpi-owner-burnrate-sub">Média mensal de saídas</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">🛡️ Fôlego de Caixa (Runway)</span>
+                <span class="stat-mini-label" data-help="meses_caixa">🛡️ Meses que o Caixa Aguenta</span>
                 <span class="stat-mini-val accent-cyan" id="kpi-owner-runway">-- meses</span>
                 <span class="stat-mini-sub" id="kpi-owner-runway-sub">Cobertura c/ caixa atual</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">⚖️ Ponto de Equilíbrio (Cobertura)</span>
+                <span class="stat-mini-label" data-help="cobertura_despesas">⚖️ Cobertura das Despesas</span>
                 <span class="stat-mini-val accent-green" id="kpi-owner-breakeven">0%</span>
-                <span class="stat-mini-sub" id="kpi-owner-breakeven-sub">Receita / Custo Total</span>
+                <span class="stat-mini-sub" id="kpi-owner-breakeven-sub">Receita ÷ Despesas pagas</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">🚛 TCO Frota (Custo Total / Veíc.)</span>
+                <span class="stat-mini-label" data-help="custo_medio_veic">🚛 Custo Médio por Veículo</span>
                 <span class="stat-mini-val accent-indigo" id="kpi-owner-tco-veic">R$ 0,00</span>
                 <span class="stat-mini-sub" id="kpi-owner-tco-km">R$ 0,00 / KM rodado</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">📉 Inadimplência de Clientes</span>
+                <span class="stat-mini-label" data-help="inadimplencia">📉 Valores Vencidos a Receber</span>
                 <span class="stat-mini-val accent-red" id="kpi-owner-inadimplencia">R$ 0,00</span>
                 <span class="stat-mini-sub" id="kpi-owner-inadimplencia-perc">0% da carteira a receber</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">🏆 Receita / Colaborador Ativo</span>
+                <span class="stat-mini-label" data-help="faturamento_veic">🏆 Faturamento por Veículo</span>
                 <span class="stat-mini-val accent-purple" id="kpi-owner-produtividade">R$ 0,00</span>
-                <span class="stat-mini-sub" id="kpi-owner-produtividade-sub">Produtividade no período</span>
+                <span class="stat-mini-sub" id="kpi-owner-produtividade-sub">Média no período</span>
             </div>
         </div>
 
@@ -1453,8 +1581,8 @@
             <div class="patrimonio-lead">
                 <div class="patrimonio-lead-icon"><i data-lucide="layers"></i></div>
                 <div>
-                    <h4>Balanço Patrimonial Operacional</h4>
-                    <p>Ativos & Passivos em tempo real</p>
+                    <h4 data-help="patrimonio_op">Quanto a Empresa Tem Hoje</h4>
+                    <p>Bens e valores a receber menos contas a pagar</p>
                 </div>
             </div>
             <div class="patri-item">
@@ -1474,23 +1602,23 @@
                 <span class="patri-val accent-green" id="patri-receber">R$ 0,00</span>
             </div>
             <div class="patri-item">
-                <span class="patri-lbl">🔻 Passivo A Pagar (Aberto)</span>
+                <span class="patri-lbl">🔻 Contas a Pagar (Aberto)</span>
                 <span class="patri-val accent-red" id="patri-passivo">R$ 0,00</span>
             </div>
             <div class="patri-item" style="background:rgba(99,102,241,0.12);padding:0.55rem 0.75rem;border-radius:10px;border:1px solid rgba(99,102,241,0.3);">
-                <span class="patri-lbl" style="color:#a5b4fc;">💎 Patrimônio Líquido Op.</span>
+                <span class="patri-lbl" style="color:#a5b4fc;">💎 Saldo Patrimonial Estimado</span>
                 <span class="patri-val" style="font-size:1.2rem;color:#ffffff;" id="patri-total">R$ 0,00</span>
             </div>
         </div>
 
-        <!-- 1.5 EVOLUÇÃO MENSAL + DRE GERENCIAL DETALHADO -->
+        <!-- 1.5 EVOLUÇÃO MENSAL + RESUMO DE ENTRADAS E SAÍDAS (CAIXA REAL) -->
         <div class="grid-2">
             <!-- Gráfico de Evolução Mensal -->
             <div class="card">
                 <div class="card-title">
                     <div class="card-title-left">
                         <i data-lucide="bar-chart-3" style="color:var(--primary);"></i>
-                        <span id="title-chart-cockpit-meses">Evolução Mensal — Receitas, Despesas & Resultado</span>
+                        <span id="title-chart-cockpit-meses" data-help="grafico_evolucao_cockpit">Evolução Mensal — Entradas, Saídas e Saldo</span>
                     </div>
                     <span id="badge-chart-cockpit-meses" class="badge badge-info">Mensal</span>
                 </div>
@@ -1499,56 +1627,60 @@
                 </div>
             </div>
 
-            <!-- DRE Sintético Gerencial -->
+            <!-- Resumo Fechado pelo Plano de Contas (Caixa Real) -->
             <div class="card">
                 <div class="card-title">
                     <div class="card-title-left">
                         <i data-lucide="file-spreadsheet" style="color:var(--success);"></i>
-                        <span>DRE Gerencial Executivo (Período Selecionado)</span>
+                        <span data-help="dre_caixa">Resumo de Entradas e Saídas (Caixa Real)</span>
                     </div>
-                    <span class="badge badge-success">Competência / Caixa</span>
+                    <span class="badge badge-success">Fecha 100% c/ Financeiro</span>
                 </div>
                 <table class="dre-table">
                     <tbody>
                         <tr class="dre-row-receita">
-                            <td><strong>(+) Receitas Brutas Realizadas</strong></td>
+                            <td><strong>(+) Total Recebido no Período</strong></td>
                             <td style="text-align:right;" id="dre-receita">R$ 0,00</td>
                         </tr>
                         <tr class="dre-row-despesa">
-                            <td>(-) Retenções / Tributos s/ Faturamento (INSS, ISS, IR)</td>
-                            <td style="text-align:right;" id="dre-tributos">- R$ 0,00</td>
-                        </tr>
-                        <tr class="dre-row-subtotal">
-                            <td><strong>(=) Receita Operacional Líquida</strong></td>
-                            <td style="text-align:right;" id="dre-receita-liquida">R$ 0,00</td>
+                            <td>(-) Despesas com Veículos e Frota</td>
+                            <td style="text-align:right;" id="dre-veiculos">- R$ 0,00</td>
                         </tr>
                         <tr class="dre-row-despesa">
-                            <td>(-) Combustível & Abastecimentos da Frota</td>
-                            <td style="text-align:right;" id="dre-combustivel">- R$ 0,00</td>
-                        </tr>
-                        <tr class="dre-row-despesa">
-                            <td>(-) Manutenção & Oficinas</td>
-                            <td style="text-align:right;" id="dre-manutencao">- R$ 0,00</td>
-                        </tr>
-                        <tr class="dre-row-despesa">
-                            <td>(-) Seguros, IPVA, Licenciamento, Multas & Rastreio</td>
-                            <td style="text-align:right;" id="dre-desp-veiculares">- R$ 0,00</td>
-                        </tr>
-                        <tr class="dre-row-despesa">
-                            <td>(-) Compras & Suprimentos Operacionais</td>
-                            <td style="text-align:right;" id="dre-compras">- R$ 0,00</td>
-                        </tr>
-                        <tr class="dre-row-despesa">
-                            <td>(-) Folha Salarial, Benefícios & Encargos (DP)</td>
+                            <td>(-) Pessoal, Salários, Encargos e Sócios</td>
                             <td style="text-align:right;" id="dre-pessoal">- R$ 0,00</td>
                         </tr>
                         <tr class="dre-row-despesa">
-                            <td>(-) Despesas Administrativas, Financeiras & Outras</td>
+                            <td>(-) Estoque e Despesas Operacionais</td>
+                            <td style="text-align:right;" id="dre-estoque-op">- R$ 0,00</td>
+                        </tr>
+                        <tr class="dre-row-despesa">
+                            <td>(-) Impostos e Guias Pagas</td>
+                            <td style="text-align:right;" id="dre-impostos">- R$ 0,00</td>
+                        </tr>
+                        <tr class="dre-row-despesa">
+                            <td>(-) Administrativas, Predial e Terceiros</td>
+                            <td style="text-align:right;" id="dre-admin-terc">- R$ 0,00</td>
+                        </tr>
+                        <tr class="dre-row-despesa">
+                            <td>(-) Tarifas, Juros e Financiamentos</td>
+                            <td style="text-align:right;" id="dre-financeiro">- R$ 0,00</td>
+                        </tr>
+                        <tr class="dre-row-despesa">
+                            <td>(-) Outras Despesas Pagas</td>
                             <td style="text-align:right;" id="dre-outras">- R$ 0,00</td>
                         </tr>
+                        <tr class="dre-row-subtotal">
+                            <td><strong>(=) Total de Saídas Pagas</strong></td>
+                            <td style="text-align:right;" id="dre-total-saidas">- R$ 0,00</td>
+                        </tr>
                         <tr class="dre-row-resultado">
-                            <td><strong>(=) RESULTADO LÍQUIDO DO PERÍODO</strong></td>
+                            <td><strong>(=) SALDO LÍQUIDO DO PERÍODO</strong></td>
                             <td style="text-align:right;font-size:1.12rem;" id="dre-resultado">R$ 0,00</td>
+                        </tr>
+                        <tr>
+                            <td style="font-size:0.74rem;color:var(--text-muted);padding-top:0.55rem;"><em>Informativo: Impostos retidos em NFs recebidas</em></td>
+                            <td style="text-align:right;font-size:0.74rem;color:var(--text-muted);padding-top:0.55rem;" id="dre-tributos">R$ 0,00</td>
                         </tr>
                     </tbody>
                 </table>
@@ -1561,9 +1693,9 @@
                 <div class="card-title">
                     <div class="card-title-left">
                         <i data-lucide="pie-chart" style="color:var(--warning);"></i>
-                        <span>Composição Global das Saídas por Macro-Centro de Custo</span>
+                        <span data-help="grafico_macro_custos">Para Onde Foi o Dinheiro (Saídas Pagas)</span>
                     </div>
-                    <span class="badge badge-warning">Visão Dono</span>
+                    <span class="badge badge-warning">Caixa Real</span>
                 </div>
                 <div class="chart-wrap">
                     <canvas id="chart-cockpit-macro-custos"></canvas>
@@ -1574,7 +1706,7 @@
                 <div class="card-title">
                     <div class="card-title-left">
                         <i data-lucide="layers" style="color:var(--info);"></i>
-                        <span>Resumo Executivo dos Módulos no Período</span>
+                        <span data-help="resumo_modulos">Resumo por Área no Período</span>
                     </div>
                 </div>
                 <div id="cockpit-modulos-resumo">
@@ -1601,42 +1733,42 @@
         <!-- Indicadores de Caixa, Contas & Liquidez (8 Cards) -->
         <div class="kpi-grid-auto">
             <div class="stat-mini">
-                <span class="stat-mini-label">🏦 Saldo Consolidado (Bancos)</span>
+                <span class="stat-mini-label" data-help="fin_saldo_caixa">🏦 Saldo em Bancos</span>
                 <span class="stat-mini-val" id="kpi-fin-saldo-caixa">R$ 0,00</span>
                 <span class="stat-mini-sub" id="kpi-fin-saldo-sub">Contas bancárias</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">🔮 Projeção de Caixa (30d)</span>
+                <span class="stat-mini-label" data-help="fin_projecao_30d">🔮 Saldo Previsto (30 dias)</span>
                 <span class="stat-mini-val" id="kpi-fin-projecao">R$ 0,00</span>
-                <span class="stat-mini-sub">Caixa + Receber 30d - Pagar 30d</span>
+                <span class="stat-mini-sub">Bancos + A Receber - A Pagar</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">💧 Liquidez Imediata</span>
+                <span class="stat-mini-label" data-help="fin_liquidez">💧 Caixa vs Contas (30 dias)</span>
                 <span class="stat-mini-val accent-cyan" id="kpi-liquidez">0.00x</span>
-                <span class="stat-mini-sub" id="kpi-liquidez-desc">Caixa / Contas Pagar 30d</span>
+                <span class="stat-mini-sub" id="kpi-liquidez-desc">Quantas vezes o caixa cobre 30d</span>
             </div>
             <div class="stat-mini" style="border-color:rgba(239,68,68,0.25);">
-                <span class="stat-mini-label">🚨 A Pagar Atrasadas</span>
+                <span class="stat-mini-label" data-help="fin_atrasadas">🚨 Contas a Pagar Vencidas</span>
                 <span class="stat-mini-val accent-red" id="kpi-contas-atrasadas">0</span>
                 <span class="stat-mini-sub" style="color:#fca5a5;" id="kpi-contas-atrasadas-val">R$ 0,00</span>
             </div>
             <div class="stat-mini" style="border-color:rgba(245,158,11,0.25);">
-                <span class="stat-mini-label">⚠️ A Pagar Próx. 7 Dias</span>
+                <span class="stat-mini-label" data-help="fin_vencer_7d">⚠️ Vencem nos Próx. 7 Dias</span>
                 <span class="stat-mini-val accent-amber" id="kpi-a-vencer">0</span>
                 <span class="stat-mini-sub" id="kpi-a-vencer-val">R$ 0,00</span>
             </div>
             <div class="stat-mini" style="border-color:rgba(16,185,129,0.25);">
-                <span class="stat-mini-label">📈 A Receber Próx. 30 Dias</span>
+                <span class="stat-mini-label" data-help="fin_receber_30d">📈 A Receber (Próx. 30 Dias)</span>
                 <span class="stat-mini-val accent-green" id="kpi-a-receber">R$ 0,00</span>
-                <span class="stat-mini-sub" id="kpi-inadimplencia-receber">Inadimplência: R$ 0,00</span>
+                <span class="stat-mini-sub" id="kpi-inadimplencia-receber">Em atraso: R$ 0,00</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">🏷️ Descontos Obtidos (Baixa)</span>
+                <span class="stat-mini-label" data-help="fin_descontos">🏷️ Descontos Obtidos</span>
                 <span class="stat-mini-val accent-green" id="kpi-fin-descontos">R$ 0,00</span>
                 <span class="stat-mini-sub" id="kpi-fin-juros-sub">Juros pagos: R$ 0,00</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">🧾 Tributos Retidos (Receitas)</span>
+                <span class="stat-mini-label" data-help="fin_tributos">🧾 Impostos Retidos em NFs</span>
                 <span class="stat-mini-val accent-purple" id="kpi-fin-tributos">R$ 0,00</span>
                 <span class="stat-mini-sub">INSS + ISS + IR no período</span>
             </div>
@@ -1724,32 +1856,32 @@
         
         <div class="kpi-row-6">
             <div class="stat-mini">
-                <span class="stat-mini-label">🛍️ Total Comprado</span>
+                <span class="stat-mini-label" data-help="compras_total">🛍️ Total Comprado</span>
                 <span class="stat-mini-val accent-indigo" id="kpi-compras-total">R$ 0,00</span>
                 <span class="stat-mini-sub">No período selecionado</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">📋 Notas / Pedidos</span>
+                <span class="stat-mini-label" data-help="compras_qtd">📋 Notas de Compra</span>
                 <span class="stat-mini-val" id="kpi-compras-qtd">0</span>
                 <span class="stat-mini-sub">Notas emitidas</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">🏷️ Ticket Médio</span>
+                <span class="stat-mini-label" data-help="compras_ticket">🏷️ Valor Médio por Nota</span>
                 <span class="stat-mini-val accent-cyan" id="kpi-compras-ticket">R$ 0,00</span>
                 <span class="stat-mini-sub">Por nota de compra</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">🤝 Fornecedores Atendidos</span>
+                <span class="stat-mini-label" data-help="compras_forn">🤝 Fornecedores Atendidos</span>
                 <span class="stat-mini-val accent-amber" id="kpi-compras-fornecedores">0</span>
                 <span class="stat-mini-sub">Parceiros acionados</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">🚛 Vinculado a Veículos</span>
+                <span class="stat-mini-label" data-help="compras_veic">🚛 Aplicado em Veículos</span>
                 <span class="stat-mini-val accent-green" id="kpi-compras-veiculos-val">R$ 0,00</span>
                 <span class="stat-mini-sub" id="kpi-compras-veiculos-sub">Aplicação direta na frota</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">📦 Entrada para Estoque</span>
+                <span class="stat-mini-label" data-help="compras_estoque">📦 Compras p/ Estoque</span>
                 <span class="stat-mini-val accent-purple" id="kpi-compras-estoque-val">R$ 0,00</span>
                 <span class="stat-mini-sub">Peças p/ almoxarifado</span>
             </div>
@@ -1925,29 +2057,30 @@
         <!-- Big Numbers Financeiros da Frota (5 Indicadores de Custos) -->
         <div class="kpi-grid-auto" style="margin-bottom:1.25rem;">
             <div class="stat-mini" style="border-left:3px solid #ef4444;">
-                <span class="stat-mini-label">💸 Custo Total Frota (TCO)</span>
+                <span class="stat-mini-label" data-help="frota_tco">💸 Custo Total da Frota</span>
                 <span class="stat-mini-val accent-red" id="kpi-frota-tco-total">R$ 0,00</span>
-                <span class="stat-mini-sub" id="kpi-frota-tco-fipe-perc">Soma consolidada dos custos</span>
+                <span id="kpi-frota-tco-delta" class="kpi-delta-pill delta-neutral" style="display:none;"></span>
+                <span class="stat-mini-sub" id="kpi-frota-tco-fipe-perc">Combustível + Manutenção</span>
             </div>
             <div class="stat-mini" style="border-left:3px solid #10b981;">
-                <span class="stat-mini-label">⛽ Gasto Combustível</span>
+                <span class="stat-mini-label" data-help="frota_comb">⛽ Gasto Combustível</span>
                 <span class="stat-mini-val accent-green" id="kpi-frota-comb-total">R$ 0,00</span>
                 <span class="stat-mini-sub" id="kpi-frota-comb-sub">Abastecimentos no período</span>
             </div>
             <div class="stat-mini" style="border-left:3px solid #f59e0b;">
-                <span class="stat-mini-label">🔧 Custo Manutenção</span>
+                <span class="stat-mini-label" data-help="frota_manut">🔧 Custo Manutenção</span>
                 <span class="stat-mini-val accent-amber" id="kpi-frota-manut-total">R$ 0,00</span>
                 <span class="stat-mini-sub" id="kpi-frota-manut-sub">Peças, MO, pneus e serviços</span>
             </div>
             <div class="stat-mini" style="border-left:3px solid #6366f1;">
-                <span class="stat-mini-label">🛣️ KM Rodado no Período</span>
+                <span class="stat-mini-label" data-help="frota_km">🛣️ KM Rodado no Período</span>
                 <span class="stat-mini-val accent-indigo" id="kpi-frota-km-total">0 KM</span>
                 <span class="stat-mini-sub">Quilometragem acumulada</span>
             </div>
             <div class="stat-mini" style="border-left:3px solid #06b6d4;">
-                <span class="stat-mini-label">📊 Custo Médio por KM (R$/KM)</span>
+                <span class="stat-mini-label" data-help="frota_custo_km">📊 Custo por KM Rodado</span>
                 <span class="stat-mini-val accent-cyan" id="kpi-frota-custo-km-global">R$ 0,00/KM</span>
-                <span class="stat-mini-sub">TCO / KM rodado</span>
+                <span class="stat-mini-sub">Custo total ÷ KM rodado</span>
             </div>
         </div>
 
@@ -2038,29 +2171,29 @@
         <!-- Big Numbers de Combustível -->
         <div class="kpi-grid-auto" style="margin-bottom:1.25rem;">
             <div class="stat-mini" style="border-left:3px solid #10b981;">
-                <span class="stat-mini-label">💸 Gasto Total Combustível</span>
+                <span class="stat-mini-label" data-help="comb_gasto">💸 Gasto Total Combustível</span>
                 <span class="stat-mini-val accent-green" id="kpi-comb-gasto">R$ 0,00</span>
                 <span class="stat-mini-sub" id="kpi-comb-gasto-sub">Período selecionado</span>
             </div>
             <div class="stat-mini" style="border-left:3px solid #06b6d4;">
-                <span class="stat-mini-label">🛢️ Volume Total Abastecido</span>
+                <span class="stat-mini-label" data-help="comb_volume">🛢️ Volume Abastecido</span>
                 <span class="stat-mini-val accent-cyan" id="kpi-comb-litros">0 L</span>
                 <span class="stat-mini-sub" id="kpi-comb-litros-sub">Litros / M³</span>
             </div>
             <div class="stat-mini" style="border-left:3px solid #f59e0b;">
-                <span class="stat-mini-label">📊 Preço Médio por Litro</span>
+                <span class="stat-mini-label" data-help="comb_preco">📊 Preço Médio por Litro</span>
                 <span class="stat-mini-val accent-amber" id="kpi-comb-preco-medio">R$ 0,00</span>
                 <span class="stat-mini-sub">Média ponderada</span>
             </div>
             <div class="stat-mini" style="border-left:3px solid #6366f1;">
-                <span class="stat-mini-label">⚡ Eficiência Média Frota</span>
+                <span class="stat-mini-label" data-help="comb_kml">⚡ Rendimento Médio (KM/L)</span>
                 <span class="stat-mini-val accent-indigo" id="kpi-comb-km-l">-- KM/L</span>
                 <span class="stat-mini-sub">Rendimento da frota</span>
             </div>
             <div class="stat-mini" style="border-left:3px solid #ec4899;">
-                <span class="stat-mini-label">🪙 Custo Combustível / KM</span>
+                <span class="stat-mini-label" data-help="comb_custo_km">🪙 Combustível por KM</span>
                 <span class="stat-mini-val accent-pink" id="kpi-comb-custo-km">R$ --/KM</span>
-                <span class="stat-mini-sub">Gasto / KM rodado</span>
+                <span class="stat-mini-sub">Gasto ÷ KM rodado</span>
             </div>
         </div>
 
@@ -2102,7 +2235,7 @@
             <div class="card-title">
                 <div class="card-title-left">
                     <i data-lucide="alert-octagon" style="color:var(--danger);"></i>
-                    <span>Ranking de Custos por Veículo no Período (TCO Completo por Placa)</span>
+                    <span data-help="ranking_veiculos">Ranking de Custos por Veículo no Período</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:0.6rem;">
                     <button type="button" class="btn-action" id="btn-toggle-todos-viloes" onclick="toggleExibirTodosVeiculosRanking()" style="font-size:0.75rem; height:32px; padding:0 0.85rem; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.15); color:#cbd5e1; display:flex; align-items:center; gap:0.45rem;">
@@ -2147,50 +2280,59 @@
         <div class="section-banner">
             <div class="section-banner-title">
                 <i data-lucide="users" style="color:var(--purple);"></i>
-                <span>Departamento Pessoal, Custos de RH, Turnover & Compliance Legal</span>
+                <span>Pessoas, Folha de Pagamento e Obrigações Legais</span>
             </div>
-            <span class="section-banner-sub">Folha salarial, benefícios ativos, movimentação de pessoal, absenteísmo, férias, ASOs, CNHs e EPIs</span>
+            <span class="section-banner-sub">Funcionários, benefícios, entradas e saídas, atestados, férias, ASOs, CNHs e seguros</span>
+        </div>
+
+        <div id="dp-empty-notice" class="dp-empty-notice">
+            <i data-lucide="info" style="width:18px;height:18px;color:#38bdf8;flex-shrink:0;margin-top:2px;"></i>
+            <div>
+                <strong>Cadastro de funcionários (DP) ainda sem registros.</strong>
+                Os indicadores de folha, férias, benefícios e ASOs serão preenchidos automaticamente assim que a equipe for cadastrada no módulo Departamento Pessoal.
+                Os controles de <strong>CNHs dos Motoristas</strong> e <strong>Seguros dos Veículos</strong> abaixo já estão ativos com dados reais!
+            </div>
         </div>
 
         <!-- 8 KPIs Executivos de Pessoas -->
         <div class="kpi-grid-auto">
             <div class="stat-mini">
-                <span class="stat-mini-label">👷 Funcionários Ativos</span>
+                <span class="stat-mini-label" data-help="dp_ativos">👷 Funcionários Ativos</span>
                 <span class="stat-mini-val accent-indigo" id="kpi-dp-colab-count">0</span>
                 <span class="stat-mini-sub" id="kpi-dp-clt-pj-sub">Quadro funcional ativo</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">💰 Folha Salarial Base</span>
+                <span class="stat-mini-label" data-help="dp_folha">💰 Folha Salarial Base</span>
                 <span class="stat-mini-val" id="kpi-dp-folha-val">R$ 0,00</span>
                 <span class="stat-mini-sub" id="kpi-dp-salario-medio">Média: R$ 0,00</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">🎁 Benefícios Líquidos (Mês)</span>
+                <span class="stat-mini-label" data-help="dp_beneficios">🎁 Benefícios (Líquido/Mês)</span>
                 <span class="stat-mini-val accent-cyan" id="kpi-dp-beneficios-val">R$ 0,00</span>
                 <span class="stat-mini-sub" id="kpi-dp-beneficios-sub">Bruto - Desconto func.</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">🏦 Custo Total Pessoal Estimado</span>
+                <span class="stat-mini-label" data-help="dp_custo_total">🏦 Custo Total com Pessoal</span>
                 <span class="stat-mini-val accent-purple" id="kpi-dp-custo-total">R$ 0,00</span>
                 <span class="stat-mini-sub" id="kpi-dp-custo-per-capita">Salários + Benefícios</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">🔄 Admissões vs Demissões</span>
+                <span class="stat-mini-label" data-help="dp_turnover">🔄 Entradas e Saídas</span>
                 <span class="stat-mini-val accent-green" id="kpi-dp-turnover">0 / 0</span>
-                <span class="stat-mini-sub" id="kpi-dp-turnover-sub">Turnover no período: 0%</span>
+                <span class="stat-mini-sub" id="kpi-dp-turnover-sub">Rotatividade no período: 0%</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">🏥 Absenteísmo (Atestados)</span>
+                <span class="stat-mini-label" data-help="dp_atestados">🏥 Afastamentos (Atestados)</span>
                 <span class="stat-mini-val accent-amber" id="kpi-dp-atestados-dias">0 dias</span>
                 <span class="stat-mini-sub" id="kpi-dp-atestados-qtd">0 atestado(s) no período</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">🏖️ Férias Vencidas / Em Gozo</span>
+                <span class="stat-mini-label" data-help="dp_ferias">🏖️ Férias Vencidas / Em Gozo</span>
                 <span class="stat-mini-val accent-red" id="kpi-dp-ferias-status">0 / 0</span>
                 <span class="stat-mini-sub" id="kpi-dp-ferias-sub">0 programadas</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">🎂 Aniversariantes do Mês</span>
+                <span class="stat-mini-label" data-help="dp_anivers">🎂 Aniversariantes do Mês</span>
                 <span class="stat-mini-val accent-amber" id="kpi-dp-anivers-count">0</span>
                 <span class="stat-mini-sub">Celebrações da equipe</span>
             </div>
@@ -2230,9 +2372,9 @@
                 <div class="card-title">
                     <div class="card-title-left">
                         <i data-lucide="shield-alert" style="color:var(--danger);"></i>
-                        <span>Radar de Conformidade Trabalhista & Riscos Jurídicos</span>
+                        <span data-help="dp_radar">Obrigações e Vencimentos (CNHs, ASOs, Férias e EPIs)</span>
                     </div>
-                    <span class="badge badge-danger">Compliance</span>
+                    <span class="badge badge-danger">Atenção Legal</span>
                 </div>
 
                 <div style="display:grid;grid-template-columns:repeat(2, 1fr);gap:0.75rem;margin-bottom:1rem;">
@@ -2308,32 +2450,32 @@
         <!-- 6 KPIs Comerciais & Prestadores -->
         <div class="kpi-row-6">
             <div class="stat-mini">
-                <span class="stat-mini-label">✅ Contratos Ativos</span>
+                <span class="stat-mini-label" data-help="com_contratos">✅ Contratos Ativos</span>
                 <span class="stat-mini-val accent-green" id="kpi-comercial-ativos">0</span>
-                <span class="stat-mini-sub" id="kpi-comercial-ticket-sub">Ticket médio: R$ 0,00</span>
+                <span class="stat-mini-sub" id="kpi-comercial-ticket-sub">Total cadastrado: 0</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">💲 Receita Contratual Ativa</span>
+                <span class="stat-mini-label" data-help="com_recebido">💲 Faturado e Recebido</span>
                 <span class="stat-mini-val accent-indigo" id="kpi-comercial-valor">R$ 0,00</span>
-                <span class="stat-mini-sub">Base contratual recorrente</span>
+                <span class="stat-mini-sub" id="kpi-comercial-aberto-sub">A receber aberto: R$ 0,00</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">📊 Propostas em Funil</span>
+                <span class="stat-mini-label" data-help="com_propostas">📊 Propostas em Andamento</span>
                 <span class="stat-mini-val accent-cyan" id="kpi-comercial-propostas">0</span>
-                <span class="stat-mini-sub" id="kpi-comercial-propostas-val">Potencial: R$ 0,00</span>
+                <span class="stat-mini-sub" id="kpi-comercial-propostas-val">Em negociação / análise</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">⏰ Contratos Vencendo / Vencidos</span>
+                <span class="stat-mini-label" data-help="com_vencendo">⏰ Vencendo / Vencidos</span>
                 <span class="stat-mini-val"><span class="accent-amber" id="kpi-comercial-vencendo">0</span> / <span class="accent-red" id="kpi-comercial-vencidos">0</span></span>
-                <span class="stat-mini-sub">Atenção de renovação</span>
+                <span class="stat-mini-sub">Contratos p/ renovar</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">🤝 Prestadores / Agregados Ativos</span>
+                <span class="stat-mini-label" data-help="com_agregados">🤝 Agregados / Parceiros Ativos</span>
                 <span class="stat-mini-val accent-purple" id="kpi-prestadores-ativos">0</span>
                 <span class="stat-mini-sub" id="kpi-prestadores-pend-sub">0 com pendência</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">🔍 Vistorias de Agregados</span>
+                <span class="stat-mini-label" data-help="com_vistorias">🔍 Vistorias de Agregados</span>
                 <span class="stat-mini-val accent-amber" id="kpi-prestadores-vistorias">0</span>
                 <span class="stat-mini-sub">Vencidas ou vencendo (30d)</span>
             </div>
@@ -2345,7 +2487,7 @@
                 <div class="card-title">
                     <div class="card-title-left">
                         <i data-lucide="trending-up" style="color:var(--primary);"></i>
-                        <span>Evolução Mensal de Receitas de Clientes (Faturado vs Recebido)</span>
+                        <span data-help="com_grafico">Faturamento de Clientes por Mês (Recebido vs A Receber)</span>
                     </div>
                     <span id="badge-chart-comercial-meses" class="badge badge-info">Mês a Mês</span>
                 </div>
@@ -2359,7 +2501,7 @@
                 <div class="card-title">
                     <div class="card-title-left">
                         <i data-lucide="award" style="color:var(--success);"></i>
-                        <span>Carteira de Clientes & Contratos (Valor Contratual vs Recebido)</span>
+                        <span data-help="com_carteira">Principais Clientes (Faturamento Real no Período)</span>
                     </div>
                 </div>
                 <div class="table-scroll">
@@ -2367,14 +2509,14 @@
                         <thead>
                             <tr>
                                 <th>Cliente</th>
-                                <th>Demanda / Status</th>
+                                <th>Contrato / Status</th>
                                 <th>Vencimento</th>
-                                <th style="text-align:right;">Valor Contrato</th>
-                                <th style="text-align:right;">Recebido Período</th>
+                                <th style="text-align:right;">A Receber (Aberto)</th>
+                                <th style="text-align:right;">Recebido no Período</th>
                             </tr>
                         </thead>
                         <tbody id="top-clientes-list">
-                            <tr><td colspan="5" class="empty-msg">Carregando carteira de contratos...</td></tr>
+                            <tr><td colspan="5" class="empty-msg">Carregando carteira de clientes...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -2401,23 +2543,23 @@
         <div class="kpi-grid-auto" style="margin-bottom:1.25rem;">
             <div class="stat-mini stat-mini-clickable" onclick="abrirModalClassificacoesFrota('total')" title="Clique para expandir o Raio-X de Classificações e Quantidades da Frota">
                 <span class="expand-hint"><i data-lucide="maximize-2" style="width:11px;height:11px;"></i> Expandir</span>
-                <span class="stat-mini-label">🚛 Frota Ativa Total</span>
+                <span class="stat-mini-label" data-help="op_frota_total">🚛 Frota Ativa Total</span>
                 <span class="stat-mini-val accent-indigo" id="kpi-frota-total">0</span>
                 <span class="stat-mini-sub" id="kpi-frota-casa-agreg-sub">Carregando classificações...</span>
             </div>
             <div class="stat-mini stat-mini-clickable" onclick="abrirModalClassificacoesFrota('alocados')" title="Clique para expandir o Raio-X de Veículos em Operação (Rodando)">
                 <span class="expand-hint"><i data-lucide="maximize-2" style="width:11px;height:11px;"></i> Expandir</span>
-                <span class="stat-mini-label">✅ Em Operação (Rodando)</span>
+                <span class="stat-mini-label" data-help="op_em_operacao">✅ Em Operação (Rodando)</span>
                 <span class="stat-mini-val accent-green" id="kpi-frota-alocados">0</span>
                 <span class="stat-mini-sub" id="kpi-frota-disp-manut-sub">Pátio: 0 | Oficina: 0</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">💎 Patrimônio Frota (FIPE)</span>
+                <span class="stat-mini-label" data-help="op_fipe">💎 Valor da Frota (FIPE)</span>
                 <span class="stat-mini-val accent-cyan" id="kpi-frota-fipe-total">R$ 0,00</span>
                 <span class="stat-mini-sub" id="kpi-frota-fipe-media">Média/veículo: R$ 0,00</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">🛡️ Seguros Vigentes</span>
+                <span class="stat-mini-label" data-help="op_seguros">🛡️ Seguros em Dia</span>
                 <span class="stat-mini-val accent-purple" id="kpi-frota-seguros-ok">0 / 0</span>
                 <span class="stat-mini-sub" id="kpi-frota-seguros-alerta-sub">0 vencidos | 0 a vencer</span>
             </div>
@@ -2519,34 +2661,34 @@
 
         <div class="kpi-row-6">
             <div class="stat-mini">
-                <span class="stat-mini-label">📦 SKUs Ativos em Estoque</span>
+                <span class="stat-mini-label" data-help="est_itens">📦 Peças Cadastradas no Estoque</span>
                 <span class="stat-mini-val" id="kpi-estoque-total">0</span>
                 <span class="stat-mini-sub" id="kpi-estoque-unidades-sub">0 unidades totais</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">💵 Capital Imobilizado (Custo)</span>
+                <span class="stat-mini-label" data-help="est_valor">💵 Valor Parado no Estoque</span>
                 <span class="stat-mini-val accent-green" id="kpi-estoque-valor">R$ 0,00</span>
                 <span class="stat-mini-sub" id="kpi-estoque-venda-sub">Valor venda: R$ 0,00</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">⚠️ Abaixo do Mínimo / Zerados</span>
+                <span class="stat-mini-label" data-help="est_minimo">⚠️ Abaixo do Mínimo / Zerados</span>
                 <span class="stat-mini-val accent-red" id="kpi-estoque-alertas">0</span>
                 <span class="stat-mini-sub" id="kpi-estoque-zerados-sub">0 itens zerados</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">📥 Entradas no Período</span>
+                <span class="stat-mini-label" data-help="est_entradas">📥 Entradas no Período</span>
                 <span class="stat-mini-val accent-cyan" id="kpi-estoque-entradas-val">R$ 0,00</span>
                 <span class="stat-mini-sub" id="kpi-estoque-entradas-qtd">0 movimentações</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">📤 Saídas / Consumo no Período</span>
+                <span class="stat-mini-label" data-help="est_saidas">📤 Saídas / Uso no Período</span>
                 <span class="stat-mini-val accent-amber" id="kpi-estoque-saidas-val">R$ 0,00</span>
-                <span class="stat-mini-sub" id="kpi-estoque-saidas-qtd">Aplicado em OS/Frota</span>
+                <span class="stat-mini-sub" id="kpi-estoque-saidas-qtd">Aplicado na frota</span>
             </div>
             <div class="stat-mini">
-                <span class="stat-mini-label">🔄 Giro do Estoque no Período</span>
+                <span class="stat-mini-label" data-help="est_giro">🔄 Ritmo de Uso do Estoque</span>
                 <span class="stat-mini-val accent-purple" id="kpi-estoque-giro">0%</span>
-                <span class="stat-mini-sub">Saídas / Estoque Atual</span>
+                <span class="stat-mini-sub">Quanto saiu vs saldo atual</span>
             </div>
         </div>
 
@@ -2599,9 +2741,9 @@
                 <div class="card-title">
                     <div class="card-title-left">
                         <i data-lucide="layers" style="color:var(--primary);"></i>
-                        <span>Curva ABC — Top Peças por Capital Imobilizado no Almoxarifado</span>
+                        <span data-help="est_abc">Peças com Maior Valor Parado no Estoque</span>
                     </div>
-                    <span class="badge badge-info">Patrimônio Peças</span>
+                    <span class="badge badge-info">Valor em Peças</span>
                 </div>
                 <div class="table-scroll">
                     <table class="ranking-table">
@@ -2823,6 +2965,6 @@
 </div>
 
 <!-- Script do Painel Gerencial -->
-<script src="gerencial.js?v=20261202_cockpit_permissoes"></script>
+<script src="gerencial.js?v=20261222_revisao_diretor"></script>
 </body>
 </html>

@@ -1637,7 +1637,11 @@ function renderVehicles() {
                         const sortedLogs = sortedAllLogs.slice(0, 2);
                         const latestLog = sortedAllLogs[0] || null;
                         const situacaoHtml = sortedLogs.length > 0
-                            ? sortedLogs.map(l => `• ${formatDate(l.data)}: ${l.descricao}`).join('<br>')
+                            ? sortedLogs.map(l => {
+                                const ts = formatMaintLogTimestamp(l);
+                                const horaTxt = ts ? ` às ${ts.timeStr}` : '';
+                                return `• ${formatDate(l.data)}${horaTxt}: ${escapeMaintHtml(l.descricao)}`;
+                            }).join('<br>')
                             : '-';
 
                         const hasLogs = logs.length > 0;
@@ -1689,7 +1693,11 @@ function renderVehicles() {
                         const sortedLogs = sortedAllLogs.slice(0, 2);
                         const latestLog = sortedAllLogs[0] || null;
                         const situacaoHtml = sortedLogs.length > 0
-                            ? sortedLogs.map(l => `• ${formatDate(l.data)}: ${l.descricao}`).join('<br>')
+                            ? sortedLogs.map(l => {
+                                const ts = formatMaintLogTimestamp(l);
+                                const horaTxt = ts ? ` às ${ts.timeStr}` : '';
+                                return `• ${formatDate(l.data)}${horaTxt}: ${escapeMaintHtml(l.descricao)}`;
+                            }).join('<br>')
                             : '-';
 
                         const hasLogs = logs.length > 0;
@@ -2362,6 +2370,9 @@ function openMaintenanceModal(vehicleId, intendedStatus = null) {
         window.initMaintLogDragAndDrop();
     }
 
+    maintLogsLoadedVehicleId = null;
+    renderMaintCurrentPrazoHint(vehicleId);
+
     document.getElementById('maintenanceModal').style.display = 'flex';
     if (window.lucide) lucide.createIcons();
     fetchMaintLogs(vehicleId);
@@ -2724,6 +2735,11 @@ if (!window._maintLightboxEscListener) {
     window._maintLightboxEscListener = true;
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
+            const prazoModal = document.getElementById('maintPrazoDecisionModal');
+            if (prazoModal && prazoModal.style.display === 'flex') {
+                closeMaintPrazoDecisionModal();
+                return;
+            }
             const modal = document.getElementById('maintImageLightbox');
             if (modal && modal.style.display === 'flex') {
                 closeMaintLightbox();
@@ -2872,10 +2888,10 @@ window.confirmMaintDiscardAndProceed = async function() {
 
 window.confirmMaintAddLogAndSaveHeader = async function() {
     window.closeMaintDiscardConfirmModal(false);
-    const added = await addMaintLog();
-    if (added) {
+    const result = await addMaintLog({ afterSaveHeader: true });
+    if (result === true) {
         await executeMaintenanceHeaderSave();
-    } else {
+    } else if (result !== 'pending_prazo') {
         const descEl = document.getElementById('newLogDesc');
         if (descEl) descEl.focus();
     }
@@ -2889,6 +2905,10 @@ function closeMaintenanceModal(force = false) {
     const discardModal = document.getElementById('maintDiscardConfirmModal');
     if (discardModal) discardModal.style.display = 'none';
     pendingMaintDiscardAction = null;
+
+    const prazoModal = document.getElementById('maintPrazoDecisionModal');
+    if (prazoModal) prazoModal.style.display = 'none';
+    pendingMaintPrazoDecision = null;
 
     document.getElementById('maintPendingStatus').value = '';
     document.getElementById('maintenanceModal').style.display = 'none';
@@ -2986,6 +3006,139 @@ function getLatestMaintLogForVehicle(vehicle) {
     return sortMaintLogsDesc(logs)[0] || null;
 }
 
+let maintLogsLoadedVehicleId = null;
+let pendingMaintPrazoDecision = null;
+
+function getPreviousMaintPrazoFromLogs(logs) {
+    const sorted = sortMaintLogsDesc(logs || []);
+    const raw = sorted[0]?.prazo;
+    return raw ? String(raw).trim().slice(0, 10) : null;
+}
+
+function getCurrentVehicleMaintPrazo(vehicleId) {
+    if (!vehicleId) return null;
+    if (maintLogsLoadedVehicleId === vehicleId) {
+        return getPreviousMaintPrazoFromLogs(maintLogs);
+    }
+    const v = (vehicles || []).find(item => item.id === vehicleId);
+    return getPreviousMaintPrazoFromLogs(v?.veiculo_situacoes_log || []);
+}
+
+function shouldPromptPreviousMaintPrazo({ formPrazoVal = null, prevPrazo = null, prazoResolved = false } = {}) {
+    return !prazoResolved && !formPrazoVal && Boolean(prevPrazo);
+}
+
+function renderMaintCurrentPrazoHint(vehicleId) {
+    const hintEl = document.getElementById('maintCurrentPrazoHint');
+    if (!hintEl) return;
+    const prevPrazo = getCurrentVehicleMaintPrazo(vehicleId);
+    if (!prevPrazo) {
+        hintEl.style.display = 'none';
+        hintEl.innerHTML = '';
+        return;
+    }
+    const safePrazo = escapeMaintHtml(prevPrazo);
+    hintEl.innerHTML = `
+        <div class="maint-current-prazo-hint-inner">
+            <span class="maint-current-prazo-hint-label">Prazo vigente:</span>
+            ${renderMaintPrazoTag(prevPrazo, true)}
+            <button type="button" class="maint-current-prazo-use-btn" onclick="applyPreviousMaintPrazo('${safePrazo}')" title="Preencher este prazo no novo registro">Usar</button>
+        </div>
+    `;
+    hintEl.style.display = 'block';
+    if (window.lucide) lucide.createIcons();
+}
+
+window.applyPreviousMaintPrazo = function(prazoIso) {
+    const dateInp = document.getElementById('newLogPrazo');
+    const chk = document.getElementById('newLogSemPrazo');
+    if (!dateInp || !prazoIso) return;
+    dateInp.value = String(prazoIso).trim().slice(0, 10);
+    if (chk) chk.checked = false;
+    dateInp.focus();
+};
+
+function openMaintPrazoDecisionModal(prevPrazo, afterSaveHeader = false) {
+    const modal = document.getElementById('maintPrazoDecisionModal');
+    if (!modal || !prevPrazo) return false;
+    pendingMaintPrazoDecision = { prevPrazo, afterSaveHeader: Boolean(afterSaveHeader) };
+
+    const curBox = document.getElementById('maintPrazoDecisionCurrentBox');
+    if (curBox) {
+        curBox.innerHTML = renderMaintPrazoTag(prevPrazo, false);
+    }
+    const keepBtn = document.getElementById('btnMaintPrazoKeep');
+    if (keepBtn) {
+        keepBtn.textContent = `Manter prazo (${formatDate(prevPrazo)})`;
+    }
+    const newDateEl = document.getElementById('maintPrazoDecisionNewDate');
+    if (newDateEl) newDateEl.value = '';
+    const errEl = document.getElementById('maintPrazoDecisionError');
+    if (errEl) {
+        errEl.textContent = '';
+        errEl.style.display = 'none';
+    }
+
+    modal.style.display = 'flex';
+    if (window.lucide) lucide.createIcons();
+    return true;
+}
+
+window.clearMaintPrazoDecisionError = function() {
+    const errEl = document.getElementById('maintPrazoDecisionError');
+    if (errEl) {
+        errEl.textContent = '';
+        errEl.style.display = 'none';
+    }
+};
+
+window.closeMaintPrazoDecisionModal = function(shouldFocusForm = true) {
+    const modal = document.getElementById('maintPrazoDecisionModal');
+    if (modal) modal.style.display = 'none';
+    pendingMaintPrazoDecision = null;
+    if (shouldFocusForm) {
+        setTimeout(() => {
+            const descEl = document.getElementById('newLogDesc');
+            if (descEl && document.getElementById('maintenanceModal')?.style.display === 'flex') {
+                descEl.focus();
+            }
+        }, 40);
+    }
+};
+
+window.confirmMaintPrazoDecision = async function(choice) {
+    const state = pendingMaintPrazoDecision;
+    if (!state) return;
+
+    let resolvedPrazo = null;
+    if (choice === 'keep') {
+        resolvedPrazo = state.prevPrazo;
+    } else if (choice === 'none') {
+        resolvedPrazo = null;
+    } else if (choice === 'custom') {
+        const newDateEl = document.getElementById('maintPrazoDecisionNewDate');
+        const customVal = (newDateEl?.value || '').trim();
+        if (!customVal) {
+            const errEl = document.getElementById('maintPrazoDecisionError');
+            if (errEl) {
+                errEl.textContent = 'Informe a nova data do prazo antes de salvar.';
+                errEl.style.display = 'block';
+            }
+            if (newDateEl) newDateEl.focus();
+            return;
+        }
+        resolvedPrazo = customVal;
+    } else {
+        return;
+    }
+
+    window.closeMaintPrazoDecisionModal(false);
+    const added = await addMaintLog({ prazoResolved: true, resolvedPrazo });
+    if (added && state.afterSaveHeader) {
+        await executeMaintenanceHeaderSave();
+    }
+};
+
 window.handleMaintPrazoToggle = function(prefix) {
     const isEdit = prefix === 'edit';
     const chk = document.getElementById(isEdit ? 'editMaintLogSemPrazo' : 'newLogSemPrazo');
@@ -3036,6 +3189,36 @@ function sortMaintLogsDesc(list) {
     });
 }
 
+function formatMaintLogTimestamp(log) {
+    const raw = log?.created_at;
+    if (!raw) return null;
+    const d = new Date(raw);
+    if (isNaN(d.getTime())) return null;
+
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const timeStr = `${hh}:${mm}`;
+
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const createdDateIso = `${y}-${m}-${day}`;
+    const createdDateBr = `${day}/${m}/${y}`;
+
+    const logDataIso = log?.data ? String(log.data).trim().slice(0, 10) : '';
+    const sameDay = !logDataIso || createdDateIso === logDataIso;
+    const fullBr = `${createdDateBr} às ${timeStr}`;
+
+    return {
+        timeStr,
+        createdDateIso,
+        createdDateBr,
+        sameDay,
+        fullBr,
+        footerLabel: sameDay ? `às ${timeStr}` : `em ${fullBr}`
+    };
+}
+
 async function fetchMaintLogs(vehicleId) {
     const container = document.getElementById('maintLogHistory');
     if (!container) return;
@@ -3062,6 +3245,7 @@ async function fetchMaintLogs(vehicleId) {
         if (res.error) throw res.error;
 
         maintLogs = sortMaintLogsDesc(res.data || []);
+        maintLogsLoadedVehicleId = vehicleId;
         renderMaintLogs();
     } catch (err) {
         console.error('Erro ao buscar logs:', err);
@@ -3078,6 +3262,8 @@ function renderMaintLogs() {
     if (countBadge) {
         countBadge.innerText = `${maintLogs.length} ${maintLogs.length === 1 ? 'registro' : 'registros'}`;
     }
+
+    renderMaintCurrentPrazoHint(document.getElementById('maintVehicleId')?.value);
 
     if (maintLogs.length === 0) {
         container.innerHTML = `
@@ -3101,6 +3287,8 @@ function renderMaintLogs() {
             const motivo = (l.motivo_entrada || '').toLowerCase();
             const prazoInfo = getMaintPrazoInfo(l.prazo);
             const prazoSearch = prazoInfo ? `${formatDate(l.prazo)} ${prazoInfo.label}`.toLowerCase() : '';
+            const tsInfo = formatMaintLogTimestamp(l);
+            const timeSearch = tsInfo ? `${tsInfo.timeStr} ${tsInfo.createdDateBr}`.toLowerCase() : '';
             const atts = l.anexos && Array.isArray(l.anexos) ? l.anexos.map(a => (a.nome || '').toLowerCase()).join(' ') : '';
             return desc.includes(currentMaintLogSearchQuery) || 
                    date.includes(currentMaintLogSearchQuery) || 
@@ -3108,6 +3296,7 @@ function renderMaintLogs() {
                    oficina.includes(currentMaintLogSearchQuery) ||
                    motivo.includes(currentMaintLogSearchQuery) ||
                    prazoSearch.includes(currentMaintLogSearchQuery) ||
+                   timeSearch.includes(currentMaintLogSearchQuery) ||
                    atts.includes(currentMaintLogSearchQuery);
         });
     }
@@ -3139,6 +3328,7 @@ function renderMaintLogs() {
 
         const hasAttachments = log.anexos && Array.isArray(log.anexos) && log.anexos.length > 0;
         const relativeTime = getRelativeTimeString(log.data);
+        const tsInfo = formatMaintLogTimestamp(log);
 
         // Badge indicativo de anexos no topo do card
         let attCountBadge = '';
@@ -3201,7 +3391,7 @@ function renderMaintLogs() {
         <div class="maint-timeline-item">
             <!-- Marcador lateral da Linha do Tempo -->
             <div class="maint-timeline-marker">
-                <div class="maint-timeline-node" title="Registro em ${formatDate(log.data)}">
+                <div class="maint-timeline-node" title="Registro em ${formatDate(log.data)}${tsInfo ? ` • lançado ${tsInfo.footerLabel}` : ''}">
                     <i data-lucide="${hasAttachments ? 'paperclip' : 'wrench'}" style="width: 12px; height: 12px;"></i>
                 </div>
                 <div class="maint-timeline-line"></div>
@@ -3214,6 +3404,7 @@ function renderMaintLogs() {
                         <span class="maint-timeline-date">
                             <i data-lucide="calendar" style="width: 13px; height: 13px;"></i> ${formatDate(log.data)}
                         </span>
+                        ${tsInfo ? `<span class="maint-timeline-time" title="Registrado em ${tsInfo.fullBr}"><i data-lucide="clock" style="width: 11px; height: 11px;"></i> ${tsInfo.timeStr}</span>` : ''}
                         ${relativeTime ? `<span class="maint-timeline-relative">${relativeTime}</span>` : ''}
                         ${attCountBadge}
                     </div>
@@ -3238,7 +3429,7 @@ function renderMaintLogs() {
                 </div>
                 <div class="maint-timeline-footer">
                     <span class="maint-timeline-author">
-                        <i data-lucide="user" style="width: 11px; height: 11px; opacity: 0.7;"></i> Registrado por: <strong>${authorName}</strong>
+                        <i data-lucide="user" style="width: 11px; height: 11px; opacity: 0.7;"></i> Registrado por: <strong>${authorName}</strong>${tsInfo ? `<span class="maint-timeline-footer-time" title="Registrado em ${tsInfo.fullBr}">• ${tsInfo.footerLabel}</span>` : ''}
                     </span>
                 </div>
             </div>
@@ -3277,7 +3468,14 @@ async function sendMaintLogNotification(logId, event) {
         anexosMsg = `\n📎 *Anexos:* ${log.anexos.map(a => `${a.nome || 'Arquivo'} (${a.url})`).join('\n')}`;
     }
 
-    const msg = `🚗 *FROTALINK - ATUALIZAÇÃO DO VEÍCULO* 🚗\n\n*${placa}*\n\n📅 *Data:* ${formatDate(log.data)}\n📝 *Histórico:* ${log.descricao}${anexosMsg}\n\n🔧 *Status Atual:* ${statusMsgText.toUpperCase()}\n📍 *Local:* ${oficinaNome}\n⚠️ *Motivo:* ${motivo}\n\n----------------------------------------------`;
+    const tsInfo = formatMaintLogTimestamp(log);
+    const dataHoraWhatsApp = tsInfo
+        ? (tsInfo.sameDay
+            ? `${formatDate(log.data)} às ${tsInfo.timeStr}`
+            : `${formatDate(log.data)} _(registrado em ${tsInfo.fullBr})_`)
+        : formatDate(log.data);
+
+    const msg = `🚗 *FROTALINK - ATUALIZAÇÃO DO VEÍCULO* 🚗\n\n*${placa}*\n\n📅 *Data:* ${dataHoraWhatsApp}\n📝 *Histórico:* ${log.descricao}${anexosMsg}\n\n🔧 *Status Atual:* ${statusMsgText.toUpperCase()}\n📍 *Local:* ${oficinaNome}\n⚠️ *Motivo:* ${motivo}\n\n----------------------------------------------`;
 
     const btn = event?.currentTarget;
     if (btn && btn.disabled) return;
@@ -3294,7 +3492,7 @@ async function sendMaintLogNotification(logId, event) {
     }
 }
 
-async function addMaintLog() {
+async function addMaintLog(options = {}) {
     const vehicleId = document.getElementById('maintVehicleId').value;
     const data = document.getElementById('newLogDate').value;
     const desc = (document.getElementById('newLogDesc').value || '').trim();
@@ -3311,6 +3509,17 @@ async function addMaintLog() {
         alert('Você não tem permissão para adicionar históricos.');
         return false;
     }
+
+    const newSemPrazo = document.getElementById('newLogSemPrazo')?.checked;
+    const formPrazoVal = newSemPrazo ? null : ((document.getElementById('newLogPrazo')?.value || '').trim() || null);
+    const prevPrazo = getCurrentVehicleMaintPrazo(vehicleId);
+
+    if (shouldPromptPreviousMaintPrazo({ formPrazoVal, prevPrazo, prazoResolved: Boolean(options?.prazoResolved) })) {
+        openMaintPrazoDecisionModal(prevPrazo, Boolean(options?.afterSaveHeader));
+        return 'pending_prazo';
+    }
+
+    const prazoVal = options?.prazoResolved ? (options.resolvedPrazo || null) : formPrazoVal;
 
     const btnAdd = document.getElementById('btnAddMaintLog');
     const origBtnHtml = btnAdd ? btnAdd.innerHTML : '';
@@ -3360,8 +3569,6 @@ async function addMaintLog() {
         const userEmail = window.currentUser?.email || '';
         const oficinaVal = (document.getElementById('maintOficinaSelect')?.value || '').trim();
         const motivoVal = (document.getElementById('maintMotivo')?.value || '').trim();
-        const newSemPrazo = document.getElementById('newLogSemPrazo')?.checked;
-        const prazoVal = newSemPrazo ? null : ((document.getElementById('newLogPrazo')?.value || '').trim() || null);
 
         const baseLogRow = {
             veiculo_id: vehicleId,
@@ -6358,6 +6565,14 @@ async function sendWhatsAppNotification(message) {
 let statusReportLatestLogsMap = {};
 const STATUS_REPORT_LAST_PHONE_KEY = 'frotalink_status_report_last_phone';
 
+function getLatestDayMaintLogs(logs) {
+    const sorted = sortMaintLogsDesc(logs || []);
+    if (sorted.length === 0) return [];
+    const latestDate = String(sorted[0]?.data || '').trim().slice(0, 10);
+    if (!latestDate) return [sorted[0]];
+    return sorted.filter(l => String(l?.data || '').trim().slice(0, 10) === latestDate);
+}
+
 function getStatusReportDatasets() {
     const activeVehicles = [...(vehicles || [])]
         .filter(v => v.status === 'ATIVO' || !v.status)
@@ -6422,10 +6637,15 @@ function buildStatusReportText(opts = {}) {
         lines.push('');
     } else {
         maintVehicles.forEach((v, idx) => {
-            const latestLog = statusReportLatestLogsMap[v.id] ||
-                (Array.isArray(v.veiculo_situacoes_log) && v.veiculo_situacoes_log.length > 0
-                    ? sortMaintLogsDesc(v.veiculo_situacoes_log)[0]
-                    : null);
+            const mapEntry = statusReportLatestLogsMap[v.id];
+            const sameDayLogs = Array.isArray(mapEntry)
+                ? mapEntry.filter(Boolean)
+                : (mapEntry
+                    ? [mapEntry]
+                    : (Array.isArray(v.veiculo_situacoes_log) && v.veiculo_situacoes_log.length > 0
+                        ? getLatestDayMaintLogs(v.veiculo_situacoes_log)
+                        : []));
+            const latestLog = sameDayLogs[0] || null;
 
             const placa = (v.placa || 'SEM PLACA').toUpperCase();
             const modelo = (v.modelo || 'SEM MODELO').toUpperCase();
@@ -6454,16 +6674,41 @@ function buildStatusReportText(opts = {}) {
                 }
             }
 
-            if (latestLog && latestLog.descricao) {
-                if (includeData && latestLog.data) {
-                    lines.push(`🗓️ _Último registro (${formatDate(latestLog.data)}):_`);
+            const descLogs = sameDayLogs.filter(l => l && String(l.descricao || '').trim() !== '');
+
+            if (descLogs.length === 1) {
+                const singleLog = descLogs[0];
+                const tsInfo = formatMaintLogTimestamp(singleLog);
+                if (includeData && singleLog.data) {
+                    const dataHoraTxt = tsInfo
+                        ? (tsInfo.sameDay
+                            ? `${formatDate(singleLog.data)} às ${tsInfo.timeStr}`
+                            : `${formatDate(singleLog.data)} — lançado em ${tsInfo.fullBr}`)
+                        : formatDate(singleLog.data);
+                    lines.push(`🗓️ _Último registro (${dataHoraTxt}):_`);
                 }
-                const quotedDesc = String(latestLog.descricao)
+                const quotedDesc = String(singleLog.descricao)
                     .trim()
                     .split(/\r?\n/)
                     .map(line => `> ${line}`)
                     .join('\n');
                 lines.push(quotedDesc);
+            } else if (descLogs.length > 1) {
+                if (includeData && latestLog?.data) {
+                    lines.push(`🗓️ _Registros de ${formatDate(latestLog.data)} (${descLogs.length}):_`);
+                }
+                descLogs.forEach((logItem, logIdx) => {
+                    const tsInfo = formatMaintLogTimestamp(logItem);
+                    const timePrefix = tsInfo ? `*[${tsInfo.timeStr}]* ` : '';
+                    const descLines = String(logItem.descricao).trim().split(/\r?\n/);
+                    const quotedBlock = descLines
+                        .map((line, i) => (i === 0 ? `> ${timePrefix}${line}` : `> ${line}`))
+                        .join('\n');
+                    lines.push(quotedBlock);
+                    if (logIdx < descLogs.length - 1) {
+                        lines.push('');
+                    }
+                });
             } else {
                 lines.push('> _Sem registro de atualização até o momento._');
             }
@@ -6590,14 +6835,16 @@ window.openStatusReportModal = async function() {
                 .select('id, veiculo_id, data, descricao, oficina, motivo_entrada, prazo, created_at')
                 .in('veiculo_id', targetIds)
                 .order('data', { ascending: false })
-                .order('created_at', { ascending: false });
+                .order('created_at', { ascending: false })
+                .limit(3000);
 
             if (res.error && isMissingMaintLogColError(res.error)) {
                 res = await client
                     .from('veiculo_situacoes_log')
                     .select('id, veiculo_id, data, descricao')
                     .in('veiculo_id', targetIds)
-                    .order('data', { ascending: false });
+                    .order('data', { ascending: false })
+                    .limit(3000);
             }
 
             if (!res.error && Array.isArray(res.data)) {
@@ -6607,7 +6854,7 @@ window.openStatusReportModal = async function() {
                     grouped[row.veiculo_id].push(row);
                 });
                 Object.keys(grouped).forEach(vid => {
-                    statusReportLatestLogsMap[vid] = sortMaintLogsDesc(grouped[vid])[0];
+                    statusReportLatestLogsMap[vid] = getLatestDayMaintLogs(grouped[vid]);
                 });
             }
         } catch (err) {
