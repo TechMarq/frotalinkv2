@@ -1318,57 +1318,501 @@ window.sendInsuranceWhatsApp = function() {
     }
 };
 
-function openDriverDetail(id) {
-    if (!id || id === 'garagem' || id === 'manutencao' || id === 'disponivel') return;
+let currentDriverFichaId = null;
+let currentDriverFichaTab = 'dados';
+let currentDriverFichaData = { abastecimentos: [], manutencoes: [], financeiro: [], compras: [], loaded: false, loading: false };
+let pendingDriverEditPhotoFile = null;
+let pendingDriverEditRemovePhoto = false;
 
-    const d = drivers.find(item => item.id === id);
+function getDriverInitials(nome) {
+    const parts = String(nome || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'CD';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function getDriverCnhAlertInfo(vencimentoIso, todayIso = null) {
+    const raw = String(vencimentoIso || '').trim().slice(0, 10);
+    if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+        return { status: 'none', label: 'CNH não informada', diffDays: null };
+    }
+    const baseToday = todayIso || (() => {
+        const now = new Date();
+        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    })();
+    const [ty, tm, td] = baseToday.split('-').map(Number);
+    const [vy, vm, vd] = raw.split('-').map(Number);
+    const diffDays = Math.round((new Date(vy, vm - 1, vd).getTime() - new Date(ty, tm - 1, td).getTime()) / 86400000);
+    if (diffDays < 0) return { status: 'expired', label: `CNH vencida há ${Math.abs(diffDays)}d`, diffDays };
+    if (diffDays <= 30) return { status: 'soon', label: diffDays === 0 ? 'CNH vence hoje' : `CNH vence em ${diffDays}d`, diffDays };
+    return { status: 'ok', label: 'CNH em dia', diffDays };
+}
+
+function fmtMoneyBrl(val) {
+    return (Number(val) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+function renderDriverAvatarInner(driver) {
+    if (driver?.foto_url) {
+        return `<img src="${escapeMaintHtml(driver.foto_url)}" alt="${escapeMaintHtml(driver.nome_completo || 'Condutor')}" class="driver-ficha-avatar">`;
+    }
+    return `<div class="driver-ficha-avatar">${escapeMaintHtml(getDriverInitials(driver?.nome_completo))}</div>`;
+}
+
+function renderDriverEditPhotoPreview(driver = null, localPreviewUrl = null) {
+    const el = document.getElementById('driverEditPhotoPreview');
+    const remBtn = document.getElementById('btnRemoveDriverEditPhoto');
+    if (!el) return;
+    if (localPreviewUrl) {
+        el.innerHTML = `<img src="${localPreviewUrl}" alt="Foto">`;
+        if (remBtn) remBtn.style.display = 'inline-flex';
+    } else if (!pendingDriverEditRemovePhoto && driver?.foto_url) {
+        el.innerHTML = `<img src="${escapeMaintHtml(driver.foto_url)}" alt="Foto">`;
+        if (remBtn) remBtn.style.display = 'inline-flex';
+    } else {
+        const nomeVal = document.getElementById('driverNome')?.value || driver?.nome_completo || '';
+        el.textContent = getDriverInitials(nomeVal);
+        if (remBtn) remBtn.style.display = 'none';
+    }
+}
+
+window.handleDriverEditPhotoSelected = (event) => {
+    const file = event?.target?.files?.[0];
+    if (!file) return;
+    if (!file.type || !file.type.startsWith('image/')) {
+        alert('Selecione apenas arquivos de imagem (JPG, PNG, WEBP).');
+        return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+        alert('A foto deve ter no máximo 5 MB.');
+        return;
+    }
+    pendingDriverEditPhotoFile = file;
+    pendingDriverEditRemovePhoto = false;
+    const reader = new FileReader();
+    reader.onload = (ev) => renderDriverEditPhotoPreview(null, ev.target.result);
+    reader.readAsDataURL(file);
+};
+
+window.removeDriverEditPhoto = () => {
+    pendingDriverEditPhotoFile = null;
+    pendingDriverEditRemovePhoto = true;
+    const inp = document.getElementById('driverEditPhotoInput');
+    if (inp) inp.value = '';
+    renderDriverEditPhotoPreview(null, null);
+};
+
+async function uploadDriverPhotoFile(driverId, file) {
+    if (!driverId || !file) return null;
+    if (!file.type || !file.type.startsWith('image/')) {
+        throw new Error('Envie apenas arquivos de imagem (JPG, PNG, WEBP).');
+    }
+    if (file.size > 5 * 1024 * 1024) {
+        throw new Error('A foto deve ter no máximo 5 MB.');
+    }
+    const cleanName = String(file.name || 'foto.jpg').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const storagePath = `condutores/${driverId}/${Date.now()}_${cleanName}`;
+    const { error: upErr } = await client.storage
+        .from('veiculo-historico')
+        .upload(storagePath, file, { cacheControl: '3600', upsert: false });
+    if (upErr) throw upErr;
+
+    const { data: pubData } = client.storage.from('veiculo-historico').getPublicUrl(storagePath);
+    const foto_url = pubData?.publicUrl || '';
+
+    const oldDriver = drivers.find(x => x.id === driverId);
+    const oldPath = oldDriver?.foto_path || null;
+
+    const { error: dbErr } = await client
+        .from('motoristas')
+        .update({ foto_url, foto_path: storagePath })
+        .eq('id', driverId);
+
+    if (dbErr) {
+        if (isMissingMaintLogColError(dbErr)) {
+            throw new Error('Execute sql/64_frota_whatsapp_e_ficha_condutor.sql no Supabase para salvar fotos de condutores.');
+        }
+        throw dbErr;
+    }
+
+    if (oldPath && oldPath !== storagePath) {
+        try { await client.storage.from('veiculo-historico').remove([oldPath]); } catch {}
+    }
+
+    if (oldDriver) {
+        oldDriver.foto_url = foto_url;
+        oldDriver.foto_path = storagePath;
+    }
+    return { foto_url, foto_path: storagePath };
+}
+
+async function removeDriverPhotoFromDb(driverId) {
+    const d = drivers.find(x => x.id === driverId);
     if (!d) return;
+    const oldPath = d.foto_path;
+    const { error } = await client
+        .from('motoristas')
+        .update({ foto_url: null, foto_path: null })
+        .eq('id', driverId);
+    if (error && !isMissingMaintLogColError(error)) throw error;
+    if (oldPath) {
+        try { await client.storage.from('veiculo-historico').remove([oldPath]); } catch {}
+    }
+    d.foto_url = null;
+    d.foto_path = null;
+}
 
-    const modal = document.getElementById('driverDetailModal');
-    const content = document.getElementById('driverDetailContent');
-    const title = document.getElementById('driverDetailTitle');
+window.handleDriverFichaPhotoSelected = async (event) => {
+    const file = event?.target?.files?.[0];
+    if (!file || !currentDriverFichaId) return;
+    try {
+        await uploadDriverPhotoFile(currentDriverFichaId, file);
+        if (event.target) event.target.value = '';
+        renderDriverFichaModal();
+        renderDrivers();
+    } catch (err) {
+        alert('Erro ao enviar foto: ' + (err.message || err));
+    }
+};
 
-    if (!modal || !content || !title) return;
+window.removeCurrentDriverFichaPhoto = async (event) => {
+    if (event) event.stopPropagation();
+    if (!currentDriverFichaId) return;
+    if (!confirm('Remover a foto deste condutor?')) return;
+    try {
+        await removeDriverPhotoFromDb(currentDriverFichaId);
+        renderDriverFichaModal();
+        renderDrivers();
+    } catch (err) {
+        alert('Erro ao remover foto: ' + (err.message || err));
+    }
+};
 
-    title.innerText = d.nome_completo;
+if (!window._driverPhotoPasteListener) {
+    window._driverPhotoPasteListener = true;
+    document.addEventListener('paste', async (e) => {
+        const fichaOpen = document.getElementById('driverDetailModal')?.style.display === 'flex';
+        const editOpen = document.getElementById('driverModal')?.style.display === 'flex';
+        if (!fichaOpen && !editOpen) return;
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        for (const it of items) {
+            if (it.type && it.type.startsWith('image/')) {
+                const file = it.getAsFile();
+                if (!file) continue;
+                if (fichaOpen && currentDriverFichaId) {
+                    try {
+                        await uploadDriverPhotoFile(currentDriverFichaId, file);
+                        renderDriverFichaModal();
+                        renderDrivers();
+                    } catch (err) {
+                        alert('Erro ao colar foto: ' + (err.message || err));
+                    }
+                } else if (editOpen) {
+                    pendingDriverEditPhotoFile = file;
+                    pendingDriverEditRemovePhoto = false;
+                    const reader = new FileReader();
+                    reader.onload = (ev) => renderDriverEditPhotoPreview(null, ev.target.result);
+                    reader.readAsDataURL(file);
+                }
+                break;
+            }
+        }
+    });
+}
 
-    let pjSection = '';
-    if (d.is_pj || d.pj_cnpj) {
-        pjSection = `
-            <div class="form-section-header" style="color: #818cf8;">Pessoa Jurídica (PJ)</div>
-            <div class="detail-item full-width"><strong>Razão Social</strong>${d.pj_razao_social || '-'}</div>
-            <div class="detail-item"><strong>CNPJ</strong>${maskCnpjDriver(d.pj_cnpj) || '-'}</div>
-            <div class="detail-item"><strong>Nome Fantasia</strong>${d.pj_nome_fantasia || '-'}</div>
-            <div class="detail-item"><strong>Inscrição Estadual</strong>${d.pj_inscricao_estadual || '-'}</div>
-            <div class="detail-item"><strong>E-mail PJ</strong>${d.pj_email || '-'}</div>
-            <div class="detail-item full-width"><strong>Chave PIX (PJ)</strong>${d.pj_pix || '-'}</div>
+function getDriverAllocatedVehicles(driverId) {
+    return (vehicles || []).filter(v =>
+        v.motorista_alocado_id === driverId || v.motorista_alocado_2_id === driverId
+    );
+}
+
+async function loadDriverFichaLinkedData(d) {
+    currentDriverFichaData = { abastecimentos: [], manutencoes: [], financeiro: [], compras: [], loaded: false, loading: true };
+    const allocVehs = getDriverAllocatedVehicles(d.id);
+    const allocIds = allocVehs.map(v => v.id).filter(Boolean);
+    const cleanNome = String(d.nome_completo || '').trim();
+
+    const tasks = [
+        client.from('abastecimentos')
+            .select('id, veiculo_id, data, km_atual, litros, valor_total, tipo_combustivel, media_calculada')
+            .eq('motorista_id', d.id)
+            .order('data', { ascending: false })
+            .limit(50),
+        allocIds.length > 0
+            ? client.from('manutencoes')
+                .select('id, veiculo_id, data, km_atual, status, proxima_troca_km, manutencao_itens(descricao, valor_pecas, valor_servicos)')
+                .in('veiculo_id', allocIds)
+                .order('data', { ascending: false })
+                .limit(15)
+            : Promise.resolve({ data: [] }),
+        cleanNome
+            ? client.from('fin_lancamentos')
+                .select('id, tipo, descricao, entidade_nome, valor_total, valor_pago, data_vencimento, status')
+                .ilike('entidade_nome', `%${cleanNome}%`)
+                .order('data_vencimento', { ascending: false })
+                .limit(15)
+            : Promise.resolve({ data: [] }),
+        cleanNome
+            ? client.from('compra_itens')
+                .select('id, descricao, quantidade, valor_unitario, pessoa, created_at')
+                .ilike('pessoa', `%${cleanNome}%`)
+                .order('created_at', { ascending: false })
+                .limit(10)
+            : Promise.resolve({ data: [] })
+    ];
+
+    const [abRes, mRes, fRes, cRes] = await Promise.allSettled(tasks);
+    if (currentDriverFichaId !== d.id) return;
+
+    currentDriverFichaData = {
+        abastecimentos: (abRes.status === 'fulfilled' && !abRes.value?.error) ? (abRes.value.data || []) : [],
+        manutencoes: (mRes.status === 'fulfilled' && !mRes.value?.error) ? (mRes.value.data || []) : [],
+        financeiro: (fRes.status === 'fulfilled' && !fRes.value?.error) ? (fRes.value.data || []) : [],
+        compras: (cRes.status === 'fulfilled' && !cRes.value?.error) ? (cRes.value.data || []) : [],
+        loaded: true,
+        loading: false
+    };
+    renderDriverFichaModal();
+}
+
+window.switchDriverFichaTab = (tab) => {
+    currentDriverFichaTab = tab || 'dados';
+    renderDriverFichaModal();
+};
+
+function renderDriverFichaTabContent(d) {
+    const allocVehs = getDriverAllocatedVehicles(d.id);
+    const insVehs = (vehicles || []).filter(v => v.condutor_principal_id === d.id);
+    const vehById = {};
+    (vehicles || []).forEach(v => { vehById[v.id] = v; });
+
+    if (currentDriverFichaTab === 'dados') {
+        const allocHtml = allocVehs.length === 0
+            ? '<div style="color:var(--text-muted); font-size:0.8rem;">Nenhum veículo alocado atualmente.</div>'
+            : allocVehs.map(v => {
+                const roleLabel = v.motorista_alocado_id === d.id ? '1º Condutor' : '2º Condutor';
+                return `
+                    <div class="driver-ficha-row">
+                        <div><strong>${escapeMaintHtml(v.placa)}</strong> · ${escapeMaintHtml(v.modelo || '')} <span class="badge" style="font-size:0.65rem; margin-left:6px;">${roleLabel}</span></div>
+                        <div style="display:flex; gap:0.4rem;">
+                            <a href="abastecimento.html?placa=${encodeURIComponent(v.placa || '')}" class="driver-ficha-btn">Abastecimento</a>
+                            <a href="manutencao.html?placa=${encodeURIComponent(v.placa || '')}" class="driver-ficha-btn">Manutenção</a>
+                        </div>
+                    </div>`;
+            }).join('');
+
+        const insHtml = insVehs.length > 0
+            ? `<div style="margin-top:0.7rem; font-size:0.76rem; color:var(--text-muted);"><strong>Condutor principal no seguro (${insVehs.length}):</strong> ${insVehs.map(v => escapeMaintHtml(v.placa)).join(', ')}</div>`
+            : '';
+
+        const pjHtml = (d.is_pj || d.pj_cnpj) ? `
+            <div class="form-section-header" style="color: #818cf8; margin-top: 1rem;">Pessoa Jurídica (PJ)</div>
+            <div class="detail-grid">
+                <div class="detail-item full-width"><strong>Razão Social</strong>${escapeMaintHtml(d.pj_razao_social || '-')}</div>
+                <div class="detail-item"><strong>CNPJ</strong>${escapeMaintHtml(maskCnpjDriver(d.pj_cnpj) || '-')}</div>
+                <div class="detail-item"><strong>Nome Fantasia</strong>${escapeMaintHtml(d.pj_nome_fantasia || '-')}</div>
+                <div class="detail-item"><strong>Inscrição Estadual</strong>${escapeMaintHtml(d.pj_inscricao_estadual || '-')}</div>
+                <div class="detail-item"><strong>E-mail PJ</strong>${escapeMaintHtml(d.pj_email || '-')}</div>
+                <div class="detail-item full-width"><strong>Chave PIX (PJ)</strong>${escapeMaintHtml(d.pj_pix || '-')}</div>
+            </div>` : '';
+
+        return `
+            <div class="form-section-header" style="margin-top:0;">Veículo(s) Vinculado(s)</div>
+            <div class="driver-ficha-list">${allocHtml}</div>
+            ${insHtml}
+
+            <div class="form-section-header" style="margin-top:1rem;">Dados Pessoais &amp; Habilitação</div>
+            <div class="detail-grid">
+                <div class="detail-item"><strong>CPF</strong>${escapeMaintHtml(maskCpfDriver(d.cpf) || '-')}</div>
+                <div class="detail-item"><strong>WhatsApp</strong>${escapeMaintHtml(maskTelefoneDriver(d.contato_whatsapp) || '-')}</div>
+                <div class="detail-item"><strong>Nascimento</strong>${formatDate(d.data_nascimento)} (${calcAge(d.data_nascimento)})</div>
+                <div class="detail-item"><strong>Status</strong>${escapeMaintHtml(d.status || '-')}</div>
+                <div class="detail-item"><strong>Registro CNH</strong>${escapeMaintHtml(maskCnhDriver(d.registro_cnh) || '-')}</div>
+                <div class="detail-item"><strong>Categoria / Venc.</strong>${escapeMaintHtml(d.categoria_cnh || '-')} · ${formatDate(d.vencimento_cnh)}</div>
+            </div>
+            ${pjHtml}
         `;
     }
 
+    if (currentDriverFichaData.loading) {
+        return '<div style="text-align:center; padding:2rem; color:var(--text-muted); font-size:0.84rem;">Carregando registros vinculados...</div>';
+    }
+
+    if (currentDriverFichaTab === 'abast') {
+        const list = currentDriverFichaData.abastecimentos || [];
+        const cutoff = new Date();
+        cutoff.setDate(cutoff.getDate() - 90);
+        const recent = list.filter(a => a.data && new Date(a.data + 'T12:00:00') >= cutoff);
+        const base = recent.length > 0 ? recent : list;
+        const totalGasto = base.reduce((s, a) => s + (Number(a.valor_total) || 0), 0);
+        const totalLitros = base.reduce((s, a) => s + (Number(a.litros) || 0), 0);
+        const medias = base.map(a => Number(a.media_calculada)).filter(x => x > 0 && x < 60);
+        const avgMedia = medias.length > 0 ? medias.reduce((s, x) => s + x, 0) / medias.length : null;
+
+        return `
+            <div class="driver-ficha-kpi-grid">
+                <div class="driver-ficha-kpi"><span>Total (${recent.length > 0 ? '90d' : 'hist.'})</span><strong>${fmtMoneyBrl(totalGasto)}</strong></div>
+                <div class="driver-ficha-kpi"><span>Litros</span><strong>${totalLitros.toFixed(1)} L</strong></div>
+                <div class="driver-ficha-kpi"><span>Média Geral</span><strong>${avgMedia !== null ? avgMedia.toFixed(2) + ' km/L' : '—'}</strong></div>
+                <div class="driver-ficha-kpi"><span>Registros</span><strong>${list.length}</strong></div>
+            </div>
+            <div class="driver-ficha-list">
+                ${list.length === 0 ? '<div style="color:var(--text-muted); font-size:0.8rem; text-align:center; padding:1rem;">Nenhum abastecimento vinculado a este condutor.</div>' : list.slice(0, 12).map(a => `
+                    <div class="driver-ficha-row">
+                        <div><strong>${formatDate(a.data)}</strong> · ${escapeMaintHtml(vehById[a.veiculo_id]?.placa || '-')} · ${escapeMaintHtml(a.tipo_combustivel || '')}</div>
+                        <div>${(Number(a.litros) || 0).toFixed(2)} L · <strong>${fmtMoneyBrl(a.valor_total)}</strong>${Number(a.media_calculada) > 0 ? ` · ${Number(a.media_calculada).toFixed(2)} km/L` : ''}</div>
+                    </div>`).join('')}
+            </div>`;
+    }
+
+    if (currentDriverFichaTab === 'manut') {
+        const list = currentDriverFichaData.manutencoes || [];
+        return `
+            <div class="driver-ficha-list">
+                ${list.length === 0 ? '<div style="color:var(--text-muted); font-size:0.8rem; text-align:center; padding:1rem;">Nenhuma manutenção recente encontrada para o(s) veículo(s) alocado(s).</div>' : list.map(m => {
+                    const itens = Array.isArray(m.manutencao_itens) ? m.manutencao_itens : [];
+                    const desc = itens.map(i => i.descricao).filter(Boolean).slice(0, 2).join(' · ') || 'Manutenção';
+                    const total = itens.reduce((s, i) => s + (Number(i.valor_pecas) || 0) + (Number(i.valor_servicos) || 0), 0);
+                    return `
+                        <div class="driver-ficha-row">
+                            <div><strong>${escapeMaintHtml(vehById[m.veiculo_id]?.placa || '-')}</strong> · ${formatDate(m.data)}<div style="font-size:0.72rem; color:var(--text-muted);">${escapeMaintHtml(desc)}</div></div>
+                            <div style="text-align:right;"><strong>${fmtMoneyBrl(total)}</strong><div style="font-size:0.68rem; color:var(--text-muted);">${escapeMaintHtml(m.status || '-')}</div></div>
+                        </div>`;
+                }).join('')}
+            </div>`;
+    }
+
+    const fin = currentDriverFichaData.financeiro || [];
+    const comp = currentDriverFichaData.compras || [];
+    return `
+        <div class="form-section-header" style="margin-top:0;">Lançamentos Financeiros (${fin.length})</div>
+        <div class="driver-ficha-list">
+            ${fin.length === 0 ? '<div style="color:var(--text-muted); font-size:0.78rem;">Nenhum lançamento financeiro encontrado pelo nome do condutor.</div>' : fin.map(f => `
+                <div class="driver-ficha-row">
+                    <div><strong>${escapeMaintHtml(f.descricao || f.entidade_nome || '-')}</strong><div style="font-size:0.7rem; color:var(--text-muted);">Venc.: ${formatDate(f.data_vencimento)} · ${escapeMaintHtml(f.tipo || '')}</div></div>
+                    <div style="text-align:right;"><strong>${fmtMoneyBrl(f.valor_total)}</strong><div style="font-size:0.68rem; color:var(--text-muted);">${escapeMaintHtml(f.status || '-')}</div></div>
+                </div>`).join('')}
+        </div>
+        <div class="form-section-header" style="margin-top:1rem;">Itens de Compras Vinculados (${comp.length})</div>
+        <div class="driver-ficha-list">
+            ${comp.length === 0 ? '<div style="color:var(--text-muted); font-size:0.78rem;">Nenhum item de compra vinculado a este condutor.</div>' : comp.map(c => `
+                <div class="driver-ficha-row">
+                    <div><strong>${escapeMaintHtml(c.descricao || '-')}</strong></div>
+                    <div>Qtd: ${c.quantidade || 1} · <strong>${fmtMoneyBrl((Number(c.quantidade) || 1) * (Number(c.valor_unitario) || 0))}</strong></div>
+                </div>`).join('')}
+        </div>`;
+}
+
+function renderDriverFichaModal() {
+    const content = document.getElementById('driverDetailContent');
+    const title = document.getElementById('driverDetailTitle');
+    const d = drivers.find(x => x.id === currentDriverFichaId);
+    if (!content || !d) return;
+
+    if (title) title.textContent = 'Ficha de Registro do Condutor';
+    const cnhAlert = getDriverCnhAlertInfo(d.vencimento_cnh);
+    const cnhBadgeStyle = cnhAlert.status === 'expired'
+        ? 'background:rgba(239,68,68,0.16); color:#f87171; border:1px solid rgba(239,68,68,0.35);'
+        : (cnhAlert.status === 'soon'
+            ? 'background:rgba(245,158,11,0.16); color:#fbbf24; border:1px solid rgba(245,158,11,0.35);'
+            : 'background:rgba(16,185,129,0.14); color:#34d399; border:1px solid rgba(16,185,129,0.35);');
+
+    const waClean = String(d.contato_whatsapp || '').replace(/\D/g, '');
+    const waHref = waClean ? `https://wa.me/${waClean.startsWith('55') ? waClean : '55' + waClean}` : '';
+    const isPj = !!(d.is_pj || d.pj_cnpj);
+
     content.innerHTML = `
-        <div class="detail-item full-width"><strong>Nome Completo</strong>${d.nome_completo}</div>
-        <div class="detail-item"><strong>CPF</strong>${maskCpfDriver(d.cpf) || '-'}</div>
-        <div class="detail-item"><strong>WhatsApp</strong>${maskTelefoneDriver(d.contato_whatsapp) || '-'}</div>
-        <div class="detail-item"><strong>Idade</strong>${calcAge(d.data_nascimento)}</div>
-        <div class="detail-item"><strong>Nascimento</strong>${formatDate(d.data_nascimento)}</div>
-        
-        <div class="form-section-header">Habilitação</div>
-        <div class="detail-item"><strong>Registro CNH</strong>${maskCnhDriver(d.registro_cnh) || '-'}</div>
-        <div class="detail-item"><strong>Categoria</strong>${d.categoria_cnh || '-'}</div>
-        <div class="detail-item full-width"><strong>Vencimento CNH</strong>${formatDate(d.vencimento_cnh)}</div>
-        
-        ${pjSection}
+        <div class="driver-ficha-hero">
+            <div class="driver-ficha-avatar-wrap" id="driverFichaDropWrap"
+                 onclick="document.getElementById('driverFichaPhotoInput').click()"
+                 ondragover="event.preventDefault(); this.classList.add('drag-active');"
+                 ondragleave="this.classList.remove('drag-active');"
+                 ondrop="event.preventDefault(); this.classList.remove('drag-active'); if(event.dataTransfer.files[0]) handleDriverFichaPhotoSelected({ target: { files: event.dataTransfer.files } });"
+                 title="Clique, arraste ou cole (Ctrl+V) uma foto">
+                ${renderDriverAvatarInner(d)}
+                <div class="driver-ficha-avatar-overlay">${d.foto_url ? 'Trocar foto' : 'Adicionar foto'}</div>
+            </div>
+            <div class="driver-ficha-hero-info">
+                <h3 class="driver-ficha-name">${escapeMaintHtml(d.nome_completo)}</h3>
+                <div class="driver-ficha-badges">
+                    <span class="badge ${d.status === 'ATIVO' ? 'success' : 'danger'}">${escapeMaintHtml(d.status || 'ATIVO')}</span>
+                    ${isPj ? `<span class="badge" style="background:rgba(99,102,241,0.16); color:#818cf8; border:1px solid rgba(99,102,241,0.35);">PJ</span>` : ''}
+                    <span class="badge" style="${cnhBadgeStyle}">${escapeMaintHtml(cnhAlert.label)}</span>
+                </div>
+                <div class="driver-ficha-actions">
+                    ${waHref ? `<a href="${waHref}" target="_blank" class="driver-ficha-btn wa"><i data-lucide="message-circle" style="width:13px; height:13px;"></i> WhatsApp</a>` : ''}
+                    <button type="button" class="driver-ficha-btn" onclick="closeDriverDetail(); editDriver('${d.id}');"><i data-lucide="edit-2" style="width:13px; height:13px;"></i> Editar Cadastro</button>
+                    <button type="button" class="driver-ficha-btn primary" onclick="printDriverFicha('${d.id}')"><i data-lucide="printer" style="width:13px; height:13px;"></i> Imprimir Ficha</button>
+                    ${d.foto_url ? `<button type="button" class="driver-ficha-btn" style="color:#ef4444;" onclick="removeCurrentDriverFichaPhoto(event)">Remover Foto</button>` : ''}
+                </div>
+            </div>
+        </div>
 
-        <div class="form-section-header">Status atual</div>
-        <div class="detail-item full-width"><strong>Status</strong><span class="badge ${d.status === 'ATIVO' ? 'success' : 'danger'}" style="width:fit-content;">${d.status}</span></div>
+        <div class="driver-ficha-tabs">
+            <button type="button" class="driver-ficha-tab ${currentDriverFichaTab === 'dados' ? 'active' : ''}" onclick="switchDriverFichaTab('dados')">Dados &amp; Veículo</button>
+            <button type="button" class="driver-ficha-tab ${currentDriverFichaTab === 'abast' ? 'active' : ''}" onclick="switchDriverFichaTab('abast')">Abastecimentos (${currentDriverFichaData.abastecimentos.length})</button>
+            <button type="button" class="driver-ficha-tab ${currentDriverFichaTab === 'manut' ? 'active' : ''}" onclick="switchDriverFichaTab('manut')">Manutenções (${currentDriverFichaData.manutencoes.length})</button>
+            <button type="button" class="driver-ficha-tab ${currentDriverFichaTab === 'fin' ? 'active' : ''}" onclick="switchDriverFichaTab('fin')">Financeiro &amp; Compras (${currentDriverFichaData.financeiro.length + currentDriverFichaData.compras.length})</button>
+        </div>
+
+        <div>${renderDriverFichaTabContent(d)}</div>
     `;
+    if (window.lucide) lucide.createIcons();
+}
 
+window.printDriverFicha = function(driverId) {
+    const d = drivers.find(x => x.id === driverId);
+    if (!d) return;
+    const allocVehs = getDriverAllocatedVehicles(d.id);
+    const photoHtml = d.foto_url
+        ? `<img src="${escapeMaintHtml(d.foto_url)}" style="width:88px;height:88px;border-radius:12px;object-fit:cover;border:1px solid #cbd5e1;">`
+        : `<div style="width:88px;height:88px;border-radius:12px;background:#16a34a;color:#fff;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;">${escapeMaintHtml(getDriverInitials(d.nome_completo))}</div>`;
+    const w = window.open('', '_blank', 'width=820,height=900');
+    if (!w) return alert('Permita pop-ups para imprimir a ficha.');
+    w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Ficha - ${escapeMaintHtml(d.nome_completo)}</title>
+        <style>body{font-family:Segoe UI,Arial,sans-serif;padding:28px;color:#0f172a}h1{font-size:20px;margin:0}h2{font-size:13px;text-transform:uppercase;color:#15803d;border-bottom:1px solid #cbd5e1;padding-bottom:4px;margin-top:20px}.hero{display:flex;gap:16px;align-items:center;margin-bottom:18px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px}.cell strong{display:block;font-size:10px;color:#64748b;text-transform:uppercase}</style>
+        </head><body>
+        <div class="hero">${photoHtml}<div><h1>${escapeMaintHtml(d.nome_completo)}</h1><div>Status: <strong>${escapeMaintHtml(d.status || '-')}</strong></div><div>Emitido em: ${new Date().toLocaleString('pt-BR')}</div></div></div>
+        <h2>Dados Pessoais & Habilitação</h2>
+        <div class="grid">
+            <div class="cell"><strong>CPF</strong>${escapeMaintHtml(maskCpfDriver(d.cpf) || '-')}</div>
+            <div class="cell"><strong>WhatsApp</strong>${escapeMaintHtml(maskTelefoneDriver(d.contato_whatsapp) || '-')}</div>
+            <div class="cell"><strong>Data de Nascimento</strong>${formatDate(d.data_nascimento)} (${calcAge(d.data_nascimento)})</div>
+            <div class="cell"><strong>CNH / Categoria</strong>${escapeMaintHtml(maskCnhDriver(d.registro_cnh) || '-')} (${escapeMaintHtml(d.categoria_cnh || '-')})</div>
+            <div class="cell"><strong>Vencimento CNH</strong>${formatDate(d.vencimento_cnh)}</div>
+        </div>
+        ${(d.is_pj || d.pj_cnpj) ? `<h2>Dados PJ</h2><div class="grid">
+            <div class="cell"><strong>Razão Social</strong>${escapeMaintHtml(d.pj_razao_social || '-')}</div>
+            <div class="cell"><strong>CNPJ</strong>${escapeMaintHtml(maskCnpjDriver(d.pj_cnpj) || '-')}</div>
+            <div class="cell"><strong>Nome Fantasia</strong>${escapeMaintHtml(d.pj_nome_fantasia || '-')}</div>
+            <div class="cell"><strong>PIX</strong>${escapeMaintHtml(d.pj_pix || '-')}</div>
+        </div>` : ''}
+        <h2>Veículo(s) Alocado(s)</h2>
+        <div>${allocVehs.length === 0 ? 'Nenhum veículo alocado.' : allocVehs.map(v => `<div>• <strong>${escapeMaintHtml(v.placa)}</strong> — ${escapeMaintHtml(v.modelo || '')}</div>`).join('')}</div>
+        <script>window.onload=()=>window.print();<\/script></body></html>`);
+    w.document.close();
+};
+
+function openDriverDetail(id) {
+    if (!id || id === 'garagem' || id === 'manutencao' || id === 'disponivel') return;
+    const d = drivers.find(item => item.id === id);
+    if (!d) return;
+    const modal = document.getElementById('driverDetailModal');
+    if (!modal) return;
+
+    currentDriverFichaId = id;
+    currentDriverFichaTab = 'dados';
+    currentDriverFichaData = { abastecimentos: [], manutencoes: [], financeiro: [], compras: [], loaded: false, loading: true };
+    renderDriverFichaModal();
     modal.style.display = 'flex';
+    loadDriverFichaLinkedData(d);
 }
 
 function closeDriverDetail() {
     const modal = document.getElementById('driverDetailModal');
     if (modal) modal.style.display = 'none';
+    currentDriverFichaId = null;
 }
 
 // Fechar painel ao clicar fora
@@ -2932,6 +3376,8 @@ function isMissingMaintLogColError(err) {
     return code === '42703' || code === 'PGRST204' ||
         msg.includes('oficina') || msg.includes('motivo_entrada') || msg.includes('prazo') ||
         msg.includes('tipo_seguro') || msg.includes('created_at') ||
+        msg.includes('whatsapp_enviado') || msg.includes('whatsapp_envios') ||
+        msg.includes('foto_url') || msg.includes('foto_path') ||
         (msg.includes('column') && msg.includes('does not exist'));
 }
 
@@ -3219,6 +3665,87 @@ function formatMaintLogTimestamp(log) {
     };
 }
 
+function formatMaintWhatsappBadge(log) {
+    const rawTs = log?.whatsapp_enviado_em;
+    const count = parseInt(log?.whatsapp_envios_count, 10) || (rawTs ? 1 : 0);
+    if (!rawTs && count <= 0) return null;
+
+    let shortDate = '';
+    let fullBr = '';
+    if (rawTs) {
+        const d = new Date(rawTs);
+        if (!isNaN(d.getTime())) {
+            const dd = String(d.getDate()).padStart(2, '0');
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const yyyy = d.getFullYear();
+            const hh = String(d.getHours()).padStart(2, '0');
+            const min = String(d.getMinutes()).padStart(2, '0');
+            shortDate = `${dd}/${mm} ${hh}:${min}`;
+            fullBr = `${dd}/${mm}/${yyyy} às ${hh}:${min}`;
+        }
+    }
+    const senderShort = log?.whatsapp_enviado_por ? String(log.whatsapp_enviado_por).split('@')[0] : '';
+    const countSuffix = count > 1 ? ` (${count}x)` : '';
+    const shortLabel = shortDate ? `WhatsApp · ${shortDate}${countSuffix}` : `Enviado via WhatsApp${countSuffix}`;
+    const titleParts = ['Enviado via WhatsApp'];
+    if (fullBr) titleParts.push(`em ${fullBr}`);
+    if (senderShort) titleParts.push(`por ${senderShort}`);
+    if (count > 1) titleParts.push(`(${count} envio(s))`);
+
+    return { shortLabel, title: titleParts.join(' '), count };
+}
+
+async function markMaintLogsAsWhatsappSent(logIds) {
+    const ids = [...new Set((logIds || []).filter(Boolean))];
+    if (!client || ids.length === 0) return;
+
+    const nowIso = new Date().toISOString();
+    const userEmail = window.currentUser?.email || localStorage.getItem('user_email') || 'sistema';
+
+    for (const logId of ids) {
+        const memLog = maintLogs.find(l => l.id === logId);
+        let prevCount = parseInt(memLog?.whatsapp_envios_count, 10) || 0;
+        if (!memLog) {
+            try {
+                const { data: cur } = await client
+                    .from('veiculo_situacoes_log')
+                    .select('whatsapp_envios_count')
+                    .eq('id', logId)
+                    .single();
+                if (cur) prevCount = parseInt(cur.whatsapp_envios_count, 10) || 0;
+            } catch {}
+        }
+        const nextCount = prevCount + 1;
+        const { error } = await client
+            .from('veiculo_situacoes_log')
+            .update({
+                whatsapp_enviado_em: nowIso,
+                whatsapp_enviado_por: userEmail,
+                whatsapp_envios_count: nextCount
+            })
+            .eq('id', logId);
+
+        if (error) {
+            if (isMissingMaintLogColError(error)) {
+                console.warn('Execute sql/64_frota_whatsapp_e_ficha_condutor.sql para registrar envios do WhatsApp no histórico.');
+                return;
+            }
+            console.warn('Aviso ao marcar log como enviado via WhatsApp:', error.message);
+            continue;
+        }
+
+        if (memLog) {
+            memLog.whatsapp_enviado_em = nowIso;
+            memLog.whatsapp_enviado_por = userEmail;
+            memLog.whatsapp_envios_count = nextCount;
+        }
+    }
+
+    if (document.getElementById('maintenanceModal')?.style.display === 'flex') {
+        renderMaintLogs();
+    }
+}
+
 async function fetchMaintLogs(vehicleId) {
     const container = document.getElementById('maintLogHistory');
     if (!container) return;
@@ -3226,20 +3753,28 @@ async function fetchMaintLogs(vehicleId) {
     try {
         let res = await client
             .from('veiculo_situacoes_log')
-            .select('id, data, descricao, usuario_email, anexos, oficina, motivo_entrada, prazo, created_at')
+            .select('id, data, descricao, usuario_email, anexos, oficina, motivo_entrada, prazo, created_at, whatsapp_enviado_em, whatsapp_enviado_por, whatsapp_envios_count')
             .eq('veiculo_id', vehicleId)
             .order('data', { ascending: false })
             .order('created_at', { ascending: false })
             .limit(50);
 
         if (res.error && isMissingMaintLogColError(res.error)) {
-            console.warn('Colunas oficina/motivo_entrada/prazo/created_at ainda não disponíveis no schema. Usando consulta base:', res.error.message);
+            console.warn('Colunas extras ainda não disponíveis no schema. Usando consulta base:', res.error.message);
             res = await client
                 .from('veiculo_situacoes_log')
-                .select('id, data, descricao, usuario_email, anexos')
+                .select('id, data, descricao, usuario_email, anexos, oficina, motivo_entrada, prazo, created_at')
                 .eq('veiculo_id', vehicleId)
                 .order('data', { ascending: false })
                 .limit(50);
+            if (res.error && isMissingMaintLogColError(res.error)) {
+                res = await client
+                    .from('veiculo_situacoes_log')
+                    .select('id, data, descricao, usuario_email, anexos')
+                    .eq('veiculo_id', vehicleId)
+                    .order('data', { ascending: false })
+                    .limit(50);
+            }
         }
 
         if (res.error) throw res.error;
@@ -3289,6 +3824,7 @@ function renderMaintLogs() {
             const prazoSearch = prazoInfo ? `${formatDate(l.prazo)} ${prazoInfo.label}`.toLowerCase() : '';
             const tsInfo = formatMaintLogTimestamp(l);
             const timeSearch = tsInfo ? `${tsInfo.timeStr} ${tsInfo.createdDateBr}`.toLowerCase() : '';
+            const waBadgeSearch = formatMaintWhatsappBadge(l) ? 'whatsapp enviado compartilhado' : '';
             const atts = l.anexos && Array.isArray(l.anexos) ? l.anexos.map(a => (a.nome || '').toLowerCase()).join(' ') : '';
             return desc.includes(currentMaintLogSearchQuery) || 
                    date.includes(currentMaintLogSearchQuery) || 
@@ -3297,6 +3833,7 @@ function renderMaintLogs() {
                    motivo.includes(currentMaintLogSearchQuery) ||
                    prazoSearch.includes(currentMaintLogSearchQuery) ||
                    timeSearch.includes(currentMaintLogSearchQuery) ||
+                   waBadgeSearch.includes(currentMaintLogSearchQuery) ||
                    atts.includes(currentMaintLogSearchQuery);
         });
     }
@@ -3375,6 +3912,7 @@ function renderMaintLogs() {
         }
 
         const authorName = escapeMaintHtml(log.usuario_email ? log.usuario_email.split('@')[0] : 'Sistema');
+        const waBadge = formatMaintWhatsappBadge(log);
         const safeOficina = (log.oficina || '').trim();
         const safeMotivo = (log.motivo_entrada || '').trim();
         const prazoChipHtml = log.prazo ? renderMaintPrazoTag(log.prazo, false) : '';
@@ -3409,7 +3947,7 @@ function renderMaintLogs() {
                         ${attCountBadge}
                     </div>
                     <div class="maint-timeline-actions">
-                        <button type="button" class="btn-edit" onclick="sendMaintLogNotification('${log.id}', event)" title="Compartilhar no WhatsApp" style="color: #25D366; border-color: rgba(37,211,102,0.3); background: rgba(37,211,102,0.08); width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px;">
+                        <button type="button" class="btn-edit" onclick="sendMaintLogNotification('${log.id}', event)" title="${waBadge ? 'Reenviar no WhatsApp' : 'Compartilhar no WhatsApp'}" style="color: #25D366; border-color: rgba(37,211,102,0.3); background: rgba(37,211,102,0.08); width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px;">
                             <i data-lucide="send" style="width: 13px; height: 13px;"></i>
                         </button>
                         ${canEditLog ? `
@@ -3431,6 +3969,7 @@ function renderMaintLogs() {
                     <span class="maint-timeline-author">
                         <i data-lucide="user" style="width: 11px; height: 11px; opacity: 0.7;"></i> Registrado por: <strong>${authorName}</strong>${tsInfo ? `<span class="maint-timeline-footer-time" title="Registrado em ${tsInfo.fullBr}">• ${tsInfo.footerLabel}</span>` : ''}
                     </span>
+                    ${waBadge ? `<span class="maint-timeline-wa-badge" title="${escapeMaintHtml(waBadge.title)}"><i data-lucide="check-check" style="width: 12px; height: 12px;"></i> ${escapeMaintHtml(waBadge.shortLabel)}</span>` : ''}
                 </div>
             </div>
         </div>
@@ -3483,6 +4022,7 @@ async function sendMaintLogNotification(logId, event) {
 
     try {
         await sendWhatsAppNotification(msg);
+        await markMaintLogsAsWhatsappSent([log.id]);
         alert('✅ Notificação enviada!');
     } catch (err) {
         console.error(err);
@@ -4499,10 +5039,10 @@ function renderFullDrivers() {
 
     const actionsHtml = (id) => `
         <div class="table-actions">
-            <button class="btn-edit" onclick="editDriver('${id}')" title="Editar" data-perm="frota_motoristas:edit">
+            <button class="btn-edit" onclick="event.stopPropagation(); editDriver('${id}')" title="Editar" data-perm="frota_motoristas:edit">
                 <i data-lucide="edit-2" style="width: 16px;"></i>
             </button>
-            <button class="btn-edit btn-delete" onclick="deleteDriver('${id}')" title="Excluir" data-perm="frota_motoristas:delete">
+            <button class="btn-edit btn-delete" onclick="event.stopPropagation(); deleteDriver('${id}')" title="Excluir" data-perm="frota_motoristas:delete">
                 <i data-lucide="x-circle" style="width: 16px;"></i>
             </button>
         </div>`;
@@ -4524,9 +5064,12 @@ function renderFullDrivers() {
         // Razão social movida para title/tooltip (evita expandir a linha)
         const pjTooltip = isPj && d.pj_razao_social ? ` title="${d.pj_razao_social}"` : '';
 
+        const avatarMini = d.foto_url
+            ? `<img src="${escapeMaintHtml(d.foto_url)}" class="driver-table-avatar" alt="">`
+            : `<span class="driver-table-avatar">${escapeMaintHtml(getDriverInitials(d.nome_completo))}</span>`;
         const cells = activeCols.map(col => {
             switch (col.key) {
-                case 'nome_completo': return `<td class="col-nome_completo driver"${pjTooltip}><div class="driver-name-wrap">${d.nome_completo} ${pjBadge}</div></td>`;
+                case 'nome_completo': return `<td class="col-nome_completo driver"${pjTooltip}><div class="driver-name-wrap" style="display:flex; align-items:center; gap:0.5rem;">${avatarMini}<span>${d.nome_completo}</span> ${pjBadge}</div></td>`;
                 case 'cpf': return `<td class="col-cpf">${maskCpfDriver(d.cpf) || '-'}</td>`;
                 case 'tipo_contrato': return `<td class="col-tipo_contrato">${isPj ? '<span class="badge" style="background: rgba(99, 102, 241, 0.15); color: #818cf8; border: 1px solid rgba(99, 102, 241, 0.3);">PJ</span>' : '<span class="badge" style="background: rgba(148, 163, 184, 0.1); color: var(--text-muted);">PF</span>'}</td>`;
                 case 'pj_razao_social': return `<td class="col-pj_razao_social">${d.pj_razao_social || '-'}</td>`;
@@ -4548,7 +5091,7 @@ function renderFullDrivers() {
                 default: return `<td class="col-${col.key}">-</td>`;
             }
         }).join('');
-        return `<tr>${cells}</tr>`;
+        return `<tr onclick="openDriverDetail('${d.id}')" style="cursor: pointer;" title="Clique para abrir a Ficha do Condutor">${cells}</tr>`;
     }).join('');
 
     // Render Mobile Cards para Equipe
@@ -5803,16 +6346,34 @@ async function handleAddDriver(e) {
     try {
         const id = document.getElementById('driverId').value;
         let result;
+        let savedDriverId = id;
 
         if (id) {
             // Update
             result = await client.from('motoristas').update(driverData).eq('id', id);
         } else {
             // Insert
-            result = await client.from('motoristas').insert([driverData]);
+            result = await client.from('motoristas').insert([driverData]).select('id').single();
+            if (!result.error && result.data?.id) savedDriverId = result.data.id;
         }
 
         if (result.error) throw result.error;
+
+        if (savedDriverId) {
+            if (pendingDriverEditPhotoFile) {
+                try {
+                    await uploadDriverPhotoFile(savedDriverId, pendingDriverEditPhotoFile);
+                } catch (pErr) {
+                    alert('Condutor salvo, mas houve aviso na foto: ' + (pErr.message || pErr));
+                }
+            } else if (pendingDriverEditRemovePhoto && id) {
+                try {
+                    await removeDriverPhotoFromDb(savedDriverId);
+                } catch (rErr) {
+                    console.warn('Aviso ao remover foto:', rErr);
+                }
+            }
+        }
 
         if (window.registrarLog) {
             if (id) {
@@ -6040,6 +6601,12 @@ function editDriver(id) {
     document.getElementById('driverPjPix').value = d.pj_pix || '';
     toggleDriverPjFields(isPj);
 
+    pendingDriverEditPhotoFile = null;
+    pendingDriverEditRemovePhoto = false;
+    const edPhotoInp = document.getElementById('driverEditPhotoInput');
+    if (edPhotoInp) edPhotoInp.value = '';
+    renderDriverEditPhotoPreview(d, null);
+
     calculateAge();
     driverModal.style.display = 'flex';
 }
@@ -6181,6 +6748,11 @@ function openDriverModal() {
     document.getElementById('driverPjPix').value = '';
     toggleDriverInativoFields();
     toggleDriverPjFields(false);
+    pendingDriverEditPhotoFile = null;
+    pendingDriverEditRemovePhoto = false;
+    const edPhotoInp = document.getElementById('driverEditPhotoInput');
+    if (edPhotoInp) edPhotoInp.value = '';
+    renderDriverEditPhotoPreview(null, null);
     driverModal.style.display = 'flex';
     driverModal.classList.add('active');
 }
@@ -6189,6 +6761,8 @@ function closeDriverModal() {
     driverModal.style.display = 'none';
     driverModal.classList.remove('active');
     driverForm.reset();
+    pendingDriverEditPhotoFile = null;
+    pendingDriverEditRemovePhoto = false;
     toggleDriverInativoFields();
     toggleDriverPjFields(false);
 }
@@ -6937,6 +7511,31 @@ window.sendStatusReportWhatsApp = function() {
         waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
     }
     window.open(waUrl, '_blank');
+
+    // Marca os registros de manutenção incluídos no relatório como enviados via WhatsApp
+    try {
+        const { maintVehicles } = getStatusReportDatasets();
+        const sentIds = [];
+        maintVehicles.forEach(v => {
+            const entry = statusReportLatestLogsMap[v.id];
+            if (Array.isArray(entry)) {
+                entry.forEach(l => { if (l?.id) sentIds.push(l.id); });
+            } else if (entry?.id) {
+                sentIds.push(entry.id);
+            }
+        });
+        if (sentIds.length > 0) {
+            markMaintLogsAsWhatsappSent(sentIds);
+        }
+    } catch (waMarkErr) {
+        console.warn('Aviso ao marcar logs do relatório como enviados:', waMarkErr);
+    }
+};
+
+window._frotaFichaHelpers = {
+    formatMaintWhatsappBadge,
+    getDriverInitials,
+    getDriverCnhAlertInfo
 };
 
 // --- Workshop Quick Add ---

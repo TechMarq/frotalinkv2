@@ -2217,6 +2217,340 @@
             margin-bottom: 1.1rem;
         }
 
+        /* Badge de Enviado via WhatsApp no Histórico */
+        .maint-timeline-footer {
+            flex-wrap: wrap;
+            gap: 0.45rem;
+        }
+
+        .maint-timeline-wa-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 0.68rem;
+            font-weight: 700;
+            color: #34d399;
+            background: rgba(16, 185, 129, 0.14);
+            border: 1px solid rgba(16, 185, 129, 0.34);
+            white-space: nowrap;
+        }
+
+        [data-theme="green_pastel"] .maint-timeline-wa-badge {
+            color: #047857;
+            background: rgba(16, 185, 129, 0.12);
+            border-color: rgba(16, 185, 129, 0.34);
+        }
+
+        /* Miniatura de foto na tabela de Condutores */
+        .driver-table-avatar {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            object-fit: cover;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.68rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #4f46e5, #06b6d4);
+            color: #ffffff;
+            flex-shrink: 0;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        [data-theme="green_pastel"] .driver-table-avatar {
+            background: linear-gradient(135deg, #16a34a, #0d9488);
+            border-color: rgba(45, 158, 107, 0.35);
+        }
+
+        /* Barra de foto no Cadastro/Edição do Condutor */
+        .driver-edit-photo-bar {
+            display: flex;
+            align-items: center;
+            gap: 0.9rem;
+            padding: 0.75rem 0.9rem;
+            border-radius: 12px;
+            background: rgba(99, 102, 241, 0.08);
+            border: 1px dashed rgba(129, 140, 248, 0.38);
+            margin-bottom: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .driver-edit-photo-preview {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #4f46e5, #06b6d4);
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 1.15rem;
+            cursor: pointer;
+            flex-shrink: 0;
+            border: 2px solid rgba(255, 255, 255, 0.25);
+        }
+
+        .driver-edit-photo-preview img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        [data-theme="green_pastel"] .driver-edit-photo-bar {
+            background: rgba(45, 158, 107, 0.07);
+            border-color: rgba(45, 158, 107, 0.32);
+        }
+
+        [data-theme="green_pastel"] .driver-edit-photo-preview {
+            background: linear-gradient(135deg, #16a34a, #0d9488);
+            border-color: rgba(45, 158, 107, 0.3);
+        }
+
+        /* Ficha de Registro 360° do Condutor */
+        .driver-ficha-modal {
+            max-width: 920px !important;
+            width: 94vw !important;
+            max-height: 92vh !important;
+            display: flex !important;
+            flex-direction: column !important;
+            padding: 1.35rem 1.5rem !important;
+        }
+
+        .driver-ficha-scroll {
+            overflow-y: auto;
+            flex: 1;
+            min-height: 0;
+            padding-right: 0.2rem;
+        }
+
+        .driver-ficha-hero {
+            display: flex;
+            align-items: center;
+            gap: 1.15rem;
+            padding: 1rem 1.1rem;
+            border-radius: 14px;
+            background: rgba(30, 41, 59, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            margin-bottom: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .driver-ficha-avatar-wrap {
+            position: relative;
+            width: 96px;
+            height: 96px;
+            border-radius: 18px;
+            overflow: hidden;
+            flex-shrink: 0;
+            cursor: pointer;
+            border: 2px solid rgba(129, 140, 248, 0.45);
+            background: linear-gradient(135deg, #4f46e5, #06b6d4);
+        }
+
+        .driver-ficha-avatar-wrap.drag-active {
+            border-color: #10b981;
+            box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.28);
+        }
+
+        .driver-ficha-avatar {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #ffffff;
+            font-size: 2rem;
+            font-weight: 800;
+        }
+
+        .driver-ficha-avatar-overlay {
+            position: absolute;
+            inset: auto 0 0 0;
+            background: rgba(15, 23, 42, 0.78);
+            color: #f8fafc;
+            font-size: 0.65rem;
+            font-weight: 700;
+            text-align: center;
+            padding: 4px 2px;
+            opacity: 0;
+            transition: opacity 0.18s;
+        }
+
+        .driver-ficha-avatar-wrap:hover .driver-ficha-avatar-overlay {
+            opacity: 1;
+        }
+
+        .driver-ficha-hero-info {
+            flex: 1;
+            min-width: 210px;
+        }
+
+        .driver-ficha-name {
+            font-size: 1.25rem;
+            font-weight: 800;
+            color: var(--text-main);
+            margin: 0 0 0.35rem 0;
+            line-height: 1.2;
+        }
+
+        .driver-ficha-badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            margin-bottom: 0.55rem;
+        }
+
+        .driver-ficha-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+        }
+
+        .driver-ficha-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.42rem 0.78rem;
+            border-radius: 8px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--text-main);
+            cursor: pointer;
+            text-decoration: none;
+        }
+
+        .driver-ficha-btn.wa {
+            background: rgba(37, 211, 102, 0.14);
+            border-color: rgba(37, 211, 102, 0.38);
+            color: #34d399;
+        }
+
+        .driver-ficha-btn.primary {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: #ffffff;
+        }
+
+        .driver-ficha-tabs {
+            display: flex;
+            gap: 0.35rem;
+            flex-wrap: wrap;
+            border-bottom: 1px solid var(--border-color);
+            margin-bottom: 1rem;
+            padding-bottom: 0.4rem;
+        }
+
+        .driver-ficha-tab {
+            border: 1px solid transparent;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 0.78rem;
+            font-weight: 700;
+            padding: 0.45rem 0.85rem;
+            border-radius: 8px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+
+        .driver-ficha-tab.active {
+            background: rgba(99, 102, 241, 0.16);
+            border-color: rgba(99, 102, 241, 0.38);
+            color: #a5b4fc;
+        }
+
+        .driver-ficha-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+            gap: 0.65rem;
+            margin-bottom: 0.9rem;
+        }
+
+        .driver-ficha-kpi {
+            background: rgba(15, 23, 42, 0.5);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 10px;
+            padding: 0.65rem 0.8rem;
+        }
+
+        .driver-ficha-kpi span {
+            display: block;
+            font-size: 0.65rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-muted);
+        }
+
+        .driver-ficha-kpi strong {
+            display: block;
+            font-size: 1rem;
+            font-weight: 800;
+            color: var(--text-main);
+            margin-top: 2px;
+        }
+
+        .driver-ficha-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.45rem;
+        }
+
+        .driver-ficha-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+            padding: 0.6rem 0.8rem;
+            border-radius: 10px;
+            background: rgba(15, 23, 42, 0.42);
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            font-size: 0.78rem;
+        }
+
+        [data-theme="green_pastel"] .driver-ficha-hero {
+            background: #f6fbf8;
+            border-color: rgba(45, 158, 107, 0.22);
+        }
+
+        [data-theme="green_pastel"] .driver-ficha-avatar-wrap {
+            border-color: rgba(45, 158, 107, 0.4);
+            background: linear-gradient(135deg, #16a34a, #0d9488);
+        }
+
+        [data-theme="green_pastel"] .driver-ficha-btn {
+            background: #ffffff;
+            border-color: rgba(45, 158, 107, 0.28);
+            color: #1a2e25;
+        }
+
+        [data-theme="green_pastel"] .driver-ficha-btn.wa {
+            background: rgba(37, 211, 102, 0.12);
+            border-color: rgba(37, 211, 102, 0.35);
+            color: #15803d;
+        }
+
+        [data-theme="green_pastel"] .driver-ficha-tab.active {
+            background: rgba(45, 158, 107, 0.14);
+            border-color: rgba(45, 158, 107, 0.35);
+            color: #15803d;
+        }
+
+        [data-theme="green_pastel"] .driver-ficha-kpi,
+        [data-theme="green_pastel"] .driver-ficha-row {
+            background: #f6fbf8;
+            border-color: rgba(45, 158, 107, 0.2);
+        }
+
         #maintPrazoDecisionModal input[type="date"] {
             background: #0f172a;
             border: 1px solid rgba(148, 163, 184, 0.3);
@@ -3988,6 +4322,27 @@
             <h2 id="driverModalTitle">Cadastrar Novo Motorista</h2>
             <form id="driverForm">
                 <input type="hidden" id="driverId">
+                <div class="driver-edit-photo-bar">
+                    <div class="driver-edit-photo-preview" id="driverEditPhotoPreview"
+                        onclick="document.getElementById('driverEditPhotoInput').click()"
+                        title="Clique para escolher a foto do condutor">
+                        CD
+                    </div>
+                    <div style="flex: 1; min-width: 190px;">
+                        <div style="font-size: 0.8rem; font-weight: 800; color: var(--text-main);">Foto do Condutor</div>
+                        <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 2px;">Clique, arraste ou cole (Ctrl+V) uma imagem JPG/PNG/WEBP (máx. 5 MB).</div>
+                    </div>
+                    <input type="file" id="driverEditPhotoInput" accept="image/*" style="display: none;"
+                        onchange="handleDriverEditPhotoSelected(event)">
+                    <div style="display: flex; gap: 0.45rem;">
+                        <button type="button" class="btn btn-secondary"
+                            onclick="document.getElementById('driverEditPhotoInput').click()"
+                            style="padding: 0.4rem 0.75rem; font-size: 0.75rem; font-weight: 700;">Escolher Foto</button>
+                        <button type="button" class="btn btn-secondary" id="btnRemoveDriverEditPhoto"
+                            onclick="removeDriverEditPhoto()"
+                            style="display: none; padding: 0.4rem 0.7rem; font-size: 0.75rem; font-weight: 700; color: #ef4444;">Remover</button>
+                    </div>
+                </div>
                 <div class="form-grid">
                     <div class="form-group" style="grid-column: span 2;">
                         <label>Nome Completo</label>
@@ -4685,14 +5040,16 @@
         </div>
     </div>
 
-    <!-- Driver Detail Modal -->
+    <!-- Driver Detail Modal (Ficha de Registro 360°) -->
     <div class="modal-overlay" id="driverDetailModal">
-        <div class="modal detail-modal">
-            <div class="detail-modal-header">
-                <h2 id="driverDetailTitle">Detalhes do Motorista</h2>
+        <div class="modal detail-modal driver-ficha-modal">
+            <div class="detail-modal-header" style="flex-shrink: 0; margin-bottom: 0.85rem;">
+                <h2 id="driverDetailTitle" style="display: flex; align-items: center; gap: 0.5rem;">Ficha de Registro do Condutor</h2>
                 <button class="detail-close-btn" onclick="closeDriverDetail()">&times;</button>
             </div>
-            <div id="driverDetailContent" class="detail-grid"></div>
+            <input type="file" id="driverFichaPhotoInput" accept="image/*" style="display: none;"
+                onchange="handleDriverFichaPhotoSelected(event)">
+            <div id="driverDetailContent" class="driver-ficha-scroll"></div>
         </div>
     </div>
 
@@ -4995,7 +5352,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=20261222_prazo_anterior_modal"></script>
+    <script src="app.js?v=20261223_wa_status_ficha_condutor"></script>
     <script src="orb_menu.js?v=20261208_hide_mobile_tools"></script>
 </body>
 

@@ -2963,14 +2963,334 @@ function getAlterationText(log, userMap) {
     return formatSingleHistoryEntry(log, userMap);
 }
 
-window.showRecordHistoryAlert = (recordId) => {
-    const rec = (state.fuelingRecords || []).find(r => String(r.id) === String(recordId));
-    if (!rec) return;
-    const logs = findAlterationLogsForRecord(rec, state.alterationLogs || []);
-    const text = formatRecordHistoryEntries(logs, state.userMap || {});
-    if (text) {
-        alert(`Histórico do Registro (${rec.veiculo_placa || 'Veículo'}):\n\n${text}`);
+function escapeFuelHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function parseFuelHistoryChanges(changesText) {
+    const raw = String(changesText || '').trim();
+    if (!raw) return [{ raw: 'Registro alterado' }];
+
+    const results = [];
+    const re = /([^,;]+?)\s+de\s+"([^"]*)"\s+para\s+"([^"]*)"/gi;
+    let m;
+    while ((m = re.exec(raw)) !== null) {
+        results.push({
+            field: m[1].trim(),
+            from: m[2],
+            to: m[3]
+        });
     }
+    if (results.length > 0) return results;
+    return [{ raw }];
+}
+
+function parseFuelHistoryLogEntry(log, userMap) {
+    if (!log) return null;
+    const user = resolveLogUserDisplay(log, userMap);
+    const dateTimeBr = log.data_hora
+        ? new Date(log.data_hora).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+        : '';
+    const desc = String(log.descricao || '');
+
+    if (log.acao === 'LIMPEZA ALERTA') {
+        let alertasLimpos = 'alerta(s)';
+        if (desc.includes('ALERTAS_LIMPOS:')) {
+            alertasLimpos = desc.split('ALERTAS_LIMPOS:')[1].split('|')[0].trim();
+        }
+        let motivo = '';
+        if (desc.includes('| Motivo:')) {
+            motivo = desc.split('| Motivo:')[1].trim();
+        }
+        return {
+            type: 'LIMPEZA_ALERTA',
+            user,
+            dateTimeBr,
+            alertasLimpos,
+            motivo,
+            changes: [],
+            rawText: formatSingleHistoryEntry(log, userMap)
+        };
+    }
+
+    let changesText = '';
+    if (desc.includes('ALTERACAO:')) {
+        const parts = desc.split('ALTERACAO:');
+        if (parts.length > 1) {
+            let changePart = parts[1].split('|')[0].trim();
+            if (changePart.startsWith('Alterações:')) {
+                changePart = changePart.replace('Alterações:', '').trim();
+            }
+            changesText = changePart;
+        }
+    }
+    if (!changesText) changesText = 'registro alterado';
+    return {
+        type: 'ALTERACAO',
+        user,
+        dateTimeBr,
+        alertasLimpos: '',
+        motivo: '',
+        changes: parseFuelHistoryChanges(changesText),
+        rawText: formatSingleHistoryEntry(log, userMap)
+    };
+}
+
+let fuelHistPopoverTimer = null;
+let fuelHistPopoverPinned = false;
+let fuelHistPopoverKey = null;
+
+function positionFuelHistoryPopover(anchorEl, popEl) {
+    if (!anchorEl || !popEl) return;
+    const margin = 12;
+    const gap = 8;
+    const rect = anchorEl.getBoundingClientRect();
+    const popW = popEl.offsetWidth || 370;
+    const popH = popEl.offsetHeight || 200;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    let left = rect.right + gap;
+    if (left + popW > vw - margin) {
+        left = rect.left - popW - gap;
+    }
+    if (left < margin) {
+        left = Math.max(margin, Math.min(vw - popW - margin, rect.left));
+    }
+
+    let top = rect.top - 10;
+    if (top + popH > vh - margin) {
+        top = Math.max(margin, vh - popH - margin);
+    }
+    if (top < margin) top = margin;
+
+    popEl.style.left = `${Math.round(left)}px`;
+    popEl.style.top = `${Math.round(top)}px`;
+}
+
+window.cancelHideFuelHistoryPopover = () => {
+    if (fuelHistPopoverTimer) {
+        clearTimeout(fuelHistPopoverTimer);
+        fuelHistPopoverTimer = null;
+    }
+};
+
+window.scheduleHideFuelHistoryPopover = () => {
+    if (fuelHistPopoverPinned) return;
+    window.cancelHideFuelHistoryPopover();
+    fuelHistPopoverTimer = setTimeout(() => {
+        if (!fuelHistPopoverPinned) {
+            window.closeFuelRecordHistoryModal();
+        }
+    }, 180);
+};
+
+window.closeFuelRecordHistoryModal = () => {
+    window.cancelHideFuelHistoryPopover();
+    fuelHistPopoverPinned = false;
+    fuelHistPopoverKey = null;
+    const pop = document.getElementById('fuelHistoryPopover');
+    if (pop) {
+        pop.style.display = 'none';
+    }
+};
+
+if (!window._fuelHistEscListener) {
+    window._fuelHistEscListener = true;
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            const pop = document.getElementById('fuelHistoryPopover');
+            if (pop && pop.style.display === 'flex') {
+                window.closeFuelRecordHistoryModal();
+            }
+        }
+    });
+    document.addEventListener('click', (e) => {
+        const pop = document.getElementById('fuelHistoryPopover');
+        if (!pop || pop.style.display !== 'flex') return;
+        if (pop.contains(e.target) || e.target.closest?.('.row-alteration-icon') || e.target.closest?.('.row-alert-icon') || e.target.closest?.('.dup-row-badge')) return;
+        window.closeFuelRecordHistoryModal();
+    });
+    window.addEventListener('scroll', () => {
+        if (!fuelHistPopoverPinned) {
+            const pop = document.getElementById('fuelHistoryPopover');
+            if (pop && pop.style.display === 'flex') window.closeFuelRecordHistoryModal();
+        }
+    }, true);
+}
+
+window.openFuelAlertPopover = (recordId, anchorEl, pin = false) => {
+    const rec = (state.fuelingRecords || []).find(r => String(r.id) === String(recordId));
+    const pop = document.getElementById('fuelHistoryPopover');
+    if (!rec || !pop) return;
+
+    const key = `alert:${recordId}`;
+    window.cancelHideFuelHistoryPopover();
+    if (!pin && fuelHistPopoverPinned && fuelHistPopoverKey !== key) {
+        return;
+    }
+
+    const alerts = (state.currentActiveAlerts || []).filter(a => String(a.id) === String(recordId));
+    if (pin) fuelHistPopoverPinned = true;
+    fuelHistPopoverKey = key;
+
+    const hasDanger = alerts.some(a => a.type === 'danger');
+    const hasWarning = alerts.some(a => a.type === 'warning');
+    const headIcon = hasDanger ? 'alert-triangle' : (hasWarning ? 'alert-circle' : 'info');
+    const headColor = hasDanger ? '#ef4444' : (hasWarning ? '#f59e0b' : '#3b82f6');
+
+    const bodyHtml = alerts.length === 0
+        ? `<div style="text-align:center; padding:0.75rem; color:var(--text-muted); font-size:0.78rem;">Nenhum alerta ativo para este registro.</div>`
+        : alerts.map(a => {
+            const sev = a.type === 'danger' ? 'danger' : (a.type === 'warning' ? 'warning' : 'info');
+            const ic = sev === 'danger' ? 'alert-triangle' : (sev === 'warning' ? 'alert-circle' : 'info');
+            const titleClean = String(a.title || 'Alerta').replace(/^[\p{Emoji_Presentation}\p{Extended_Pictographic}\s]+/u, '').trim() || 'Alerta';
+            const desc = String(a.desc || '').trim();
+            return `
+                <div class="fuel-pop-alert-card sev-${sev}">
+                    <div class="fuel-pop-alert-title">
+                        <i data-lucide="${ic}" style="width:13px; height:13px; flex-shrink:0;"></i>
+                        <span>${escapeFuelHtml(titleClean)}</span>
+                    </div>
+                    ${desc ? `<div class="fuel-pop-alert-desc">${escapeFuelHtml(desc)}</div>` : ''}
+                </div>`;
+        }).join('');
+
+    pop.innerHTML = `
+        <div class="fuel-hist-popover-head">
+            <div class="fuel-hist-popover-title">
+                <i data-lucide="${headIcon}" style="width:14px; height:14px; color:${headColor};"></i>
+                <span>Alertas</span>
+                <span class="fuel-hist-plate-badge">${escapeFuelHtml(rec.veiculo_placa || '-')}</span>
+                <span class="fuel-hist-count-badge" style="color:${headColor}; border-color:${headColor}55; background:${headColor}1a;">${alerts.length}</span>
+            </div>
+            ${fuelHistPopoverPinned ? `<button type="button" class="fuel-hist-popover-close" onclick="closeFuelRecordHistoryModal()" title="Fechar">&times;</button>` : ''}
+        </div>
+        <div class="fuel-hist-popover-body">${bodyHtml}</div>
+        <div class="fuel-pop-footer">
+            <button type="button" class="fuel-pop-footer-btn" onclick="closeFuelRecordHistoryModal(); openFuelModal('${escapeFuelHtml(rec.id)}');">
+                <i data-lucide="edit-3" style="width:11px; height:11px;"></i> Editar
+            </button>
+            <button type="button" class="fuel-pop-footer-btn primary" onclick="closeFuelRecordHistoryModal(); toggleFuelNotiPanel();">
+                <i data-lucide="bell" style="width:11px; height:11px;"></i> Ver todos os alertas
+            </button>
+        </div>
+    `;
+
+    pop.style.display = 'flex';
+    if (window.lucide) lucide.createIcons();
+    positionFuelHistoryPopover(anchorEl, pop);
+};
+
+window.toggleFuelAlertPopover = (recordId, anchorEl = null) => {
+    const pop = document.getElementById('fuelHistoryPopover');
+    const key = `alert:${recordId}`;
+    if (pop && pop.style.display === 'flex' && fuelHistPopoverPinned && fuelHistPopoverKey === key) {
+        window.closeFuelRecordHistoryModal();
+        return;
+    }
+    window.openFuelAlertPopover(recordId, anchorEl, true);
+};
+
+window.openFuelHistoryPopover = (recordId, anchorEl, pin = false) => {
+    const rec = (state.fuelingRecords || []).find(r => String(r.id) === String(recordId));
+    const pop = document.getElementById('fuelHistoryPopover');
+    if (!rec || !pop) return;
+
+    const key = `hist:${recordId}`;
+    window.cancelHideFuelHistoryPopover();
+    if (!pin && fuelHistPopoverPinned && fuelHistPopoverKey !== key) {
+        return;
+    }
+
+    const logs = findAlterationLogsForRecord(rec, state.alterationLogs || []);
+    if (pin) fuelHistPopoverPinned = true;
+    fuelHistPopoverKey = key;
+
+    const bodyHtml = logs.length === 0
+        ? `<div style="text-align:center; padding:0.75rem; color:var(--text-muted); font-size:0.78rem;">Nenhuma alteração registrada.</div>`
+        : logs.map(log => {
+            const parsed = parseFuelHistoryLogEntry(log, state.userMap || {});
+            const isAlertClear = parsed.type === 'LIMPEZA_ALERTA';
+            let contentHtml = '';
+            if (isAlertClear) {
+                contentHtml = `
+                    <div class="fuel-hist-diff-row">
+                        <span class="fuel-hist-field">Alertas limpos:</span>
+                        <span>${escapeFuelHtml(parsed.alertasLimpos)}</span>
+                    </div>
+                    ${parsed.motivo ? `<div class="fuel-hist-diff-row" style="margin-top:0.25rem;"><span class="fuel-hist-field">Motivo:</span><span>${escapeFuelHtml(parsed.motivo)}</span></div>` : ''}
+                `;
+            } else {
+                contentHtml = `<div class="fuel-hist-diff-list">` +
+                    parsed.changes.map(c => {
+                        if (c.raw !== undefined) {
+                            return `<div class="fuel-hist-diff-row">${escapeFuelHtml(c.raw)}</div>`;
+                        }
+                        return `
+                            <div class="fuel-hist-diff-row">
+                                <span class="fuel-hist-field">${escapeFuelHtml(c.field)}:</span>
+                                <span class="fuel-hist-old">${escapeFuelHtml(c.from || '—')}</span>
+                                <span class="fuel-hist-arrow">→</span>
+                                <span class="fuel-hist-new">${escapeFuelHtml(c.to || '—')}</span>
+                            </div>`;
+                    }).join('') +
+                    `</div>`;
+            }
+            return `
+                <div class="fuel-hist-item">
+                    <div class="fuel-hist-marker">
+                        <div class="fuel-hist-dot ${isAlertClear ? 'is-alert-clear' : ''}"></div>
+                        <div class="fuel-hist-line"></div>
+                    </div>
+                    <div class="fuel-hist-card">
+                        <div class="fuel-hist-card-head">
+                            <span class="fuel-hist-type-badge ${isAlertClear ? 'is-alert-clear' : ''}">
+                                <i data-lucide="${isAlertClear ? 'bell-off' : 'edit-3'}" style="width:10px; height:10px;"></i>
+                                ${isAlertClear ? 'Limpeza de Alerta' : 'Alteração'}
+                            </span>
+                            <span class="fuel-hist-meta">${escapeFuelHtml(parsed.dateTimeBr || '-')}</span>
+                        </div>
+                        ${contentHtml}
+                        <div class="fuel-hist-user-foot">
+                            <i data-lucide="user" style="width:10px; height:10px;"></i>
+                            <strong>${escapeFuelHtml(parsed.user)}</strong>
+                        </div>
+                    </div>
+                </div>`;
+        }).join('');
+
+    pop.innerHTML = `
+        <div class="fuel-hist-popover-head">
+            <div class="fuel-hist-popover-title">
+                <i data-lucide="history" style="width:14px; height:14px; color:var(--primary);"></i>
+                <span>Histórico</span>
+                <span class="fuel-hist-plate-badge">${escapeFuelHtml(rec.veiculo_placa || '-')}</span>
+                <span class="fuel-hist-count-badge">${logs.length}</span>
+            </div>
+            ${fuelHistPopoverPinned ? `<button type="button" class="fuel-hist-popover-close" onclick="closeFuelRecordHistoryModal()" title="Fechar">&times;</button>` : ''}
+        </div>
+        <div class="fuel-hist-popover-body">${bodyHtml}</div>
+    `;
+
+    pop.style.display = 'flex';
+    if (window.lucide) lucide.createIcons();
+    positionFuelHistoryPopover(anchorEl, pop);
+};
+
+window.showRecordHistoryAlert = (recordId, anchorEl = null) => {
+    const pop = document.getElementById('fuelHistoryPopover');
+    const key = `hist:${recordId}`;
+    if (pop && pop.style.display === 'flex' && fuelHistPopoverPinned && fuelHistPopoverKey === key) {
+        window.closeFuelRecordHistoryModal();
+        return;
+    }
+    window.openFuelHistoryPopover(recordId, anchorEl, true);
 };
 
 function renderFuelTable() {
@@ -3124,7 +3444,7 @@ function renderFuelTable() {
             }
 
             alertIconHtml = `
-                <span class="row-alert-icon" title="${tooltipText}" style="color: ${severityColor}; display: inline-flex; align-items: center; margin-right: 0.35rem; cursor: help;" onclick="event.stopPropagation(); toggleFuelNotiPanel();">
+                <span class="row-alert-icon" style="color: ${severityColor}; display: inline-flex; align-items: center; margin-right: 0.35rem; cursor: pointer;" onmouseenter="openFuelAlertPopover('${f.id}', this, false)" onmouseleave="scheduleHideFuelHistoryPopover()" onclick="event.stopPropagation(); toggleFuelAlertPopover('${f.id}', this);">
                     <i data-lucide="${iconName}" style="width: 15px; height: 15px; stroke-width: 2.5;"></i>
                 </span>
             `;
@@ -3136,7 +3456,7 @@ function renderFuelTable() {
             const tooltipText = formatRecordHistoryEntries(recordLogs, state.userMap || {});
             const escapedTooltip = tooltipText.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
             alterationIconHtml = `
-                <span class="row-alteration-icon" title="${escapedTooltip}" style="color: #fbbf24; display: inline-flex; align-items: center; cursor: help; margin-left: 0.25rem;" onclick="event.stopPropagation(); showRecordHistoryAlert('${f.id}');">
+                <span class="row-alteration-icon" style="color: #fbbf24; display: inline-flex; align-items: center; cursor: pointer; margin-left: 0.25rem;" onmouseenter="openFuelHistoryPopover('${f.id}', this, false)" onmouseleave="scheduleHideFuelHistoryPopover()" onclick="event.stopPropagation(); showRecordHistoryAlert('${f.id}', this);">
                     <i data-lucide="history" style="width: 14px; height: 14px; stroke-width: 2.5;"></i>
                 </span>
             `;
@@ -3174,7 +3494,7 @@ function renderFuelTable() {
                         ${alterationIconHtml}
                     </div>
                     <div style="font-size: 0.75rem; color: var(--text-muted);">${formatTime24h(f.data, f.horario)}</div>
-                    ${dupAlert ? `<div><span class="dup-row-badge" title="${dupTooltip}">DUPLICADO</span></div>` : ''}
+                    ${dupAlert ? `<div><span class="dup-row-badge" style="cursor:pointer;" onmouseenter="openFuelAlertPopover('${f.id}', this, false)" onmouseleave="scheduleHideFuelHistoryPopover()" onclick="event.stopPropagation(); toggleFuelAlertPopover('${f.id}', this);">DUPLICADO</span></div>` : ''}
                 </td>
                 <td class="desktop-cell" data-label="Veículo / Cat." data-column="veiculo">
                     <div style="font-weight: 700; cursor: pointer; color: var(--primary-light); text-decoration: underline; text-underline-offset: 2px;" onclick="filterByPlate('${f.veiculo_placa || ''}')" title="Filtrar este veículo">
@@ -3277,7 +3597,7 @@ function renderFuelTable() {
                         iconName = 'alert-circle';
                     }
                     alertIconHtml = `
-                        <span class="row-alert-icon" title="${tooltipText}" style="color: ${severityColor}; display: inline-flex; align-items: center; margin-right: 0.35rem;" onclick="event.stopPropagation(); toggleFuelNotiPanel();">
+                        <span class="row-alert-icon" style="color: ${severityColor}; display: inline-flex; align-items: center; margin-right: 0.35rem; cursor: pointer;" onmouseenter="openFuelAlertPopover('${f.id}', this, false)" onmouseleave="scheduleHideFuelHistoryPopover()" onclick="event.stopPropagation(); toggleFuelAlertPopover('${f.id}', this);">
                             <i data-lucide="${iconName}" style="width: 14px; height: 14px; stroke-width: 2.5;"></i>
                         </span>
                     `;
@@ -3289,7 +3609,7 @@ function renderFuelTable() {
                     const tooltipText = formatRecordHistoryEntries(recordLogsMob, state.userMap || {});
                     const escapedTooltipMob = tooltipText.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
                     alterationIconHtml = `
-                        <span class="row-alteration-icon" title="${escapedTooltipMob}" style="color: #fbbf24; display: inline-flex; align-items: center; margin-left: 0.25rem;" onclick="event.stopPropagation(); showRecordHistoryAlert('${f.id}');">
+                        <span class="row-alteration-icon" style="color: #fbbf24; display: inline-flex; align-items: center; cursor: pointer; margin-left: 0.25rem;" onmouseenter="openFuelHistoryPopover('${f.id}', this, false)" onmouseleave="scheduleHideFuelHistoryPopover()" onclick="event.stopPropagation(); showRecordHistoryAlert('${f.id}', this);">
                             <i data-lucide="history" style="width: 13px; height: 13px; stroke-width: 2.5;"></i>
                         </span>
                     `;
@@ -3322,7 +3642,7 @@ function renderFuelTable() {
                                 <div class="mob-plate-row">
                                     <span class="mob-plate" onclick="filterByPlate('${f.veiculo_placa || ''}')" title="Filtrar veículo">${f.veiculo_placa || 'SEM PLACA'}</span>
                                     <span class="mob-cat-badge">${f.veiculo_classificacao || 'FROTA'}</span>
-                                    ${dupAlert ? `<span class="dup-row-badge" title="${dupTooltip}">DUPLICADO</span>` : ''}
+                                    ${dupAlert ? `<span class="dup-row-badge" style="cursor:pointer;" onmouseenter="openFuelAlertPopover('${f.id}', this, false)" onmouseleave="scheduleHideFuelHistoryPopover()" onclick="event.stopPropagation(); toggleFuelAlertPopover('${f.id}', this);">DUPLICADO</span>` : ''}
                                     ${alertIconHtml}
                                     ${alterationIconHtml}
                                 </div>

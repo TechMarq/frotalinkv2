@@ -2262,6 +2262,414 @@
             border-color: rgba(148, 163, 184, 0.32);
             color: var(--text-muted);
         }
+        /* ==================== POPOVER FLUTUANTE HISTÓRICO DO REGISTRO ==================== */
+        .fuel-hist-popover {
+            position: fixed;
+            z-index: 9500;
+            width: 370px;
+            max-width: calc(100vw - 24px);
+            max-height: 360px;
+            display: none;
+            flex-direction: column;
+            border-radius: 12px;
+            background: #0f172a;
+            border: 1px solid rgba(148, 163, 184, 0.28);
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+            overflow: hidden;
+            animation: fuelPopIn 0.14s ease-out;
+        }
+        @keyframes fuelPopIn {
+            from { opacity: 0; transform: translateY(4px) scale(0.98); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .fuel-hist-popover-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.65rem 0.85rem;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+            background: rgba(30, 41, 59, 0.85);
+            flex-shrink: 0;
+        }
+        .fuel-hist-popover-title {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            flex-wrap: wrap;
+            font-size: 0.78rem;
+            font-weight: 800;
+            color: var(--text-main);
+        }
+        .fuel-hist-popover-close {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            font-size: 1.2rem;
+            line-height: 1;
+            cursor: pointer;
+            padding: 0 4px;
+        }
+        .fuel-hist-popover-body {
+            padding: 0.7rem 0.8rem;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 0.55rem;
+        }
+        .fuel-hist-popover .fuel-hist-card {
+            padding: 0.6rem 0.75rem;
+        }
+        .fuel-hist-popover .fuel-hist-dot {
+            width: 10px;
+            height: 10px;
+            margin-top: 10px;
+        }
+        .fuel-hist-popover .fuel-hist-item {
+            grid-template-columns: 16px 1fr;
+            gap: 0.45rem;
+        }
+        [data-theme="green_pastel"] .fuel-hist-popover {
+            background: #ffffff;
+            border-color: rgba(45, 158, 107, 0.28);
+            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+        }
+        [data-theme="green_pastel"] .fuel-hist-popover-head {
+            background: #f6fbf8;
+            border-bottom-color: rgba(45, 158, 107, 0.18);
+        }
+        [data-theme="green_pastel"] .fuel-hist-popover-title {
+            color: #1a2e25;
+        }
+        .fuel-pop-alert-card {
+            border-radius: 10px;
+            padding: 0.6rem 0.75rem;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            background: rgba(30, 41, 59, 0.8);
+            display: flex;
+            flex-direction: column;
+            gap: 0.22rem;
+        }
+        .fuel-pop-alert-card.sev-danger {
+            border-color: rgba(239, 68, 68, 0.42);
+            background: rgba(239, 68, 68, 0.12);
+        }
+        .fuel-pop-alert-card.sev-warning {
+            border-color: rgba(245, 158, 11, 0.42);
+            background: rgba(245, 158, 11, 0.12);
+        }
+        .fuel-pop-alert-card.sev-info {
+            border-color: rgba(59, 130, 246, 0.42);
+            background: rgba(59, 130, 246, 0.12);
+        }
+        .fuel-pop-alert-title {
+            font-size: 0.75rem;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+            color: var(--text-main);
+        }
+        .fuel-pop-alert-card.sev-danger .fuel-pop-alert-title { color: #f87171; }
+        .fuel-pop-alert-card.sev-warning .fuel-pop-alert-title { color: #fbbf24; }
+        .fuel-pop-alert-card.sev-info .fuel-pop-alert-title { color: #60a5fa; }
+        .fuel-pop-alert-desc {
+            font-size: 0.74rem;
+            color: var(--text-main);
+            line-height: 1.4;
+            opacity: 0.92;
+        }
+        .fuel-pop-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 0.45rem;
+            padding: 0.55rem 0.8rem;
+            border-top: 1px solid rgba(148, 163, 184, 0.2);
+            background: rgba(15, 23, 42, 0.45);
+            flex-shrink: 0;
+        }
+        .fuel-pop-footer-btn {
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--text-main);
+            font-size: 0.71rem;
+            font-weight: 700;
+            padding: 0.32rem 0.65rem;
+            border-radius: 7px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+        }
+        .fuel-pop-footer-btn.primary {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: #ffffff;
+        }
+        [data-theme="green_pastel"] .fuel-pop-alert-card.sev-danger {
+            background: #fef2f2;
+            border-color: #fecaca;
+        }
+        [data-theme="green_pastel"] .fuel-pop-alert-card.sev-danger .fuel-pop-alert-title { color: #b91c1c; }
+        [data-theme="green_pastel"] .fuel-pop-alert-card.sev-warning {
+            background: #fffbeb;
+            border-color: #fde68a;
+        }
+        [data-theme="green_pastel"] .fuel-pop-alert-card.sev-warning .fuel-pop-alert-title { color: #b45309; }
+        [data-theme="green_pastel"] .fuel-pop-alert-card.sev-info {
+            background: #eff6ff;
+            border-color: #bfdbfe;
+        }
+        [data-theme="green_pastel"] .fuel-pop-alert-card.sev-info .fuel-pop-alert-title { color: #1d4ed8; }
+        [data-theme="green_pastel"] .fuel-pop-alert-desc { color: #1a2e25; }
+        [data-theme="green_pastel"] .fuel-pop-footer {
+            background: #f6fbf8;
+            border-top-color: rgba(45, 158, 107, 0.18);
+        }
+        [data-theme="green_pastel"] .fuel-pop-footer-btn {
+            background: #ffffff;
+            border-color: rgba(45, 158, 107, 0.28);
+            color: #1a2e25;
+        }
+        [data-theme="green_pastel"] .fuel-pop-footer-btn.primary {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: #ffffff;
+        }
+        /* ==================== MODAL HISTÓRICO DO REGISTRO ==================== */
+        .fuel-hist-modal-card {
+            max-width: 640px !important;
+            width: 94vw !important;
+            max-height: 88vh !important;
+            display: flex !important;
+            flex-direction: column !important;
+        }
+        .fuel-hist-badges {
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+            flex-wrap: wrap;
+            margin-top: 0.35rem;
+        }
+        .fuel-hist-plate-badge {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.72rem;
+            font-weight: 800;
+            color: #a5b4fc;
+            background: rgba(99, 102, 241, 0.16);
+            border: 1px solid rgba(99, 102, 241, 0.35);
+            padding: 2px 8px;
+            border-radius: 6px;
+        }
+        .fuel-hist-count-badge {
+            font-size: 0.7rem;
+            font-weight: 700;
+            color: #34d399;
+            background: rgba(16, 185, 129, 0.14);
+            border: 1px solid rgba(16, 185, 129, 0.32);
+            padding: 2px 8px;
+            border-radius: 999px;
+        }
+        .fuel-hist-summary {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+            gap: 0.55rem;
+            background: rgba(15, 23, 42, 0.55);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            border-radius: 12px;
+            padding: 0.75rem 0.9rem;
+            margin-bottom: 1rem;
+        }
+        .fuel-hist-summary-item span {
+            display: block;
+            font-size: 0.63rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-muted);
+        }
+        .fuel-hist-summary-item strong {
+            display: block;
+            font-size: 0.8rem;
+            font-weight: 800;
+            color: var(--text-main);
+            margin-top: 2px;
+            word-break: break-word;
+        }
+        .fuel-hist-timeline {
+            overflow-y: auto;
+            flex: 1;
+            min-height: 80px;
+            padding-right: 0.25rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.7rem;
+        }
+        .fuel-hist-item {
+            display: grid;
+            grid-template-columns: 22px 1fr;
+            gap: 0.6rem;
+            align-items: stretch;
+        }
+        .fuel-hist-marker {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .fuel-hist-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #6366f1;
+            border: 2px solid #c7d2fe;
+            margin-top: 12px;
+            flex-shrink: 0;
+        }
+        .fuel-hist-dot.is-alert-clear {
+            background: #f59e0b;
+            border-color: #fde68a;
+        }
+        .fuel-hist-line {
+            width: 2px;
+            flex: 1;
+            background: rgba(148, 163, 184, 0.28);
+            margin-top: 4px;
+        }
+        .fuel-hist-item:last-child .fuel-hist-line {
+            display: none;
+        }
+        .fuel-hist-card {
+            background: rgba(30, 41, 59, 0.82);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            border-radius: 12px;
+            padding: 0.75rem 0.9rem;
+        }
+        .fuel-hist-card-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+            margin-bottom: 0.5rem;
+            padding-bottom: 0.4rem;
+            border-bottom: 1px dashed rgba(148, 163, 184, 0.2);
+        }
+        .fuel-hist-type-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 0.68rem;
+            font-weight: 800;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: rgba(99, 102, 241, 0.16);
+            color: #a5b4fc;
+            border: 1px solid rgba(99, 102, 241, 0.35);
+        }
+        .fuel-hist-type-badge.is-alert-clear {
+            background: rgba(245, 158, 11, 0.16);
+            color: #fbbf24;
+            border-color: rgba(245, 158, 11, 0.35);
+        }
+        .fuel-hist-meta {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+        .fuel-hist-diff-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+        }
+        .fuel-hist-diff-row {
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+            flex-wrap: wrap;
+            font-size: 0.78rem;
+            line-height: 1.4;
+        }
+        .fuel-hist-field {
+            font-weight: 800;
+            color: var(--text-main);
+        }
+        .fuel-hist-old {
+            padding: 1px 7px;
+            border-radius: 6px;
+            background: rgba(239, 68, 68, 0.14);
+            color: #fca5a5;
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            text-decoration: line-through;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.74rem;
+        }
+        .fuel-hist-arrow {
+            color: var(--text-muted);
+            font-weight: 800;
+        }
+        .fuel-hist-new {
+            padding: 1px 7px;
+            border-radius: 6px;
+            background: rgba(16, 185, 129, 0.14);
+            color: #6ee7b7;
+            border: 1px solid rgba(16, 185, 129, 0.32);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.74rem;
+            font-weight: 700;
+        }
+        .fuel-hist-user-foot {
+            margin-top: 0.5rem;
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        [data-theme="green_pastel"] .fuel-hist-plate-badge {
+            color: #15803d;
+            background: rgba(45, 158, 107, 0.12);
+            border-color: rgba(45, 158, 107, 0.28);
+        }
+        [data-theme="green_pastel"] .fuel-hist-count-badge {
+            color: #047857;
+            background: rgba(16, 185, 129, 0.12);
+            border-color: rgba(16, 185, 129, 0.3);
+        }
+        [data-theme="green_pastel"] .fuel-hist-summary {
+            background: #f6fbf8;
+            border-color: rgba(45, 158, 107, 0.22);
+        }
+        [data-theme="green_pastel"] .fuel-hist-card {
+            background: #ffffff;
+            border-color: rgba(45, 158, 107, 0.22);
+            box-shadow: 0 2px 8px rgba(45, 158, 107, 0.08);
+        }
+        [data-theme="green_pastel"] .fuel-hist-dot {
+            background: #2d9e6b;
+            border-color: #bbf7d0;
+        }
+        [data-theme="green_pastel"] .fuel-hist-line {
+            background: rgba(45, 158, 107, 0.22);
+        }
+        [data-theme="green_pastel"] .fuel-hist-type-badge {
+            background: rgba(45, 158, 107, 0.12);
+            color: #15803d;
+            border-color: rgba(45, 158, 107, 0.28);
+        }
+        [data-theme="green_pastel"] .fuel-hist-type-badge.is-alert-clear {
+            background: rgba(245, 158, 11, 0.14);
+            color: #b45309;
+            border-color: rgba(245, 158, 11, 0.32);
+        }
+        [data-theme="green_pastel"] .fuel-hist-old {
+            color: #b91c1c;
+            background: rgba(239, 68, 68, 0.08);
+            border-color: rgba(239, 68, 68, 0.24);
+        }
+        [data-theme="green_pastel"] .fuel-hist-new {
+            color: #047857;
+            background: rgba(16, 185, 129, 0.1);
+            border-color: rgba(16, 185, 129, 0.28);
+        }
     </style>
     <script src="config.js"></script>
 </head>
@@ -3475,6 +3883,11 @@
             </div>
         </div>
 
+        <!-- Popover Flutuante: Histórico de Alterações do Registro (Hover / Clique sem ofuscar a tela) -->
+        <div id="fuelHistoryPopover" class="fuel-hist-popover"
+            onmouseenter="cancelHideFuelHistoryPopover()"
+            onmouseleave="scheduleHideFuelHistoryPopover()"></div>
+
         <div id="toast" class="toast">
             <i data-lucide="info"></i>
             <span id="toastMsg">Mensagem</span>
@@ -3496,7 +3909,7 @@
             </button>
         </nav>
 
-        <script src="abastecimento.js?v=20261216_limpar_alertas_lote"></script>
+        <script src="abastecimento.js?v=20261223_popover_todos_alertas"></script>
         <script src="orb_menu.js?v=20260904_01"></script>
         <script>
             function switchTab(tabId) {
