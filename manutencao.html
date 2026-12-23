@@ -109,6 +109,7 @@
         #maintSection,
         #planosSection,
         #osSection,
+        #pneusSection,
         #setupSection {
             display: none;
         }
@@ -118,9 +119,390 @@
         #maintSection.active,
         #planosSection.active,
         #osSection.active,
+        #pneusSection.active,
         #setupSection.active {
             display: block;
             animation: fadeIn 0.4s ease-out;
+        }
+
+        /* ==================== CONTROLE DE PNEUS ==================== */
+        .pneus-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+            gap: 0.9rem;
+            margin-bottom: 1.25rem;
+        }
+        .pneu-kpi-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-card);
+            border-radius: 14px;
+            padding: 1rem 1.1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+        }
+        .pneu-kpi-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .pneu-kpi-label {
+            font-size: 0.68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-muted);
+        }
+        .pneu-kpi-val {
+            font-size: 1.3rem;
+            font-weight: 800;
+            color: var(--text-main);
+            line-height: 1.15;
+        }
+        .pneu-kpi-sub {
+            font-size: 0.68rem;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+        .pneus-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+            margin-bottom: 1rem;
+        }
+        .pneus-view-switch {
+            display: inline-flex;
+            background: var(--bg-card);
+            border: 1px solid var(--border-card);
+            border-radius: 10px;
+            padding: 0.25rem;
+            gap: 0.25rem;
+        }
+        .pneus-view-btn {
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 0.8rem;
+            font-weight: 700;
+            padding: 0.45rem 0.9rem;
+            border-radius: 8px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            transition: all 0.2s;
+        }
+        .pneus-view-btn.active {
+            background: var(--primary);
+            color: #ffffff;
+        }
+        .pneu-map-header {
+            background: var(--bg-card);
+            border: 1px solid var(--border-card);
+            border-radius: 14px;
+            padding: 1rem 1.2rem;
+            margin-bottom: 1rem;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.85rem;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .pneu-chassis-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-card);
+            border-radius: 16px;
+            padding: 1.5rem 1.25rem;
+            max-width: 780px;
+            margin: 0 auto;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+        }
+        .pneu-chassis-front-label {
+            text-align: center;
+            font-size: 0.72rem;
+            font-weight: 800;
+            letter-spacing: 0.8px;
+            color: var(--text-muted);
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.3rem;
+        }
+        .pneu-axle-row {
+            display: grid;
+            grid-template-columns: minmax(170px, 1fr) 120px minmax(170px, 1fr);
+            gap: 0.75rem;
+            align-items: center;
+        }
+        .pneu-axle-row-dual {
+            grid-template-columns: minmax(210px, 1fr) 110px minmax(210px, 1fr);
+        }
+        .pneu-dual-side {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.5rem;
+        }
+        .pneu-axle-bar {
+            height: 8px;
+            border-radius: 6px;
+            background: rgba(100, 116, 139, 0.25);
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .pneu-axle-bar span {
+            position: absolute;
+            top: -18px;
+            font-size: 0.6rem;
+            font-weight: 800;
+            color: var(--text-muted);
+            white-space: nowrap;
+            letter-spacing: 0.4px;
+        }
+        .pneu-chassis-spine {
+            width: 10px;
+            height: 44px;
+            background: rgba(100, 116, 139, 0.2);
+            margin: 0.35rem auto;
+            border-radius: 4px;
+        }
+        .pneu-spare-row {
+            margin-top: 1.25rem;
+            padding-top: 1rem;
+            border-top: 1px dashed var(--border-card);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.45rem;
+        }
+        .pneu-spare-label {
+            font-size: 0.68rem;
+            font-weight: 800;
+            color: var(--text-muted);
+            letter-spacing: 0.8px;
+        }
+        .pneu-spare-row .pneu-slot-card {
+            width: 100%;
+            max-width: 240px;
+        }
+        .pneu-slot-card {
+            border-radius: 12px;
+            padding: 0.8rem 0.85rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.32rem;
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+        .pneu-slot-empty {
+            background: rgba(148, 163, 184, 0.08);
+            border: 1.5px dashed rgba(148, 163, 184, 0.45);
+            align-items: center;
+            text-align: center;
+        }
+        .pneu-slot-occupied {
+            background: var(--bg-card);
+            border: 1.5px solid rgba(99, 102, 241, 0.42);
+            box-shadow: 0 3px 10px rgba(79, 70, 229, 0.1);
+        }
+        .pneu-slot-alert {
+            border-color: #ef4444 !important;
+            box-shadow: 0 3px 12px rgba(239, 68, 68, 0.18) !important;
+        }
+        .pneu-slot-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.3rem;
+        }
+        .pneu-slot-pos {
+            font-size: 0.68rem;
+            font-weight: 800;
+            color: var(--primary);
+            background: rgba(45, 158, 107, 0.12);
+            padding: 2px 7px;
+            border-radius: 6px;
+        }
+        .pneu-slot-label {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+        .pneu-slot-empty-txt {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            opacity: 0.75;
+            margin: 0.15rem 0;
+        }
+        .pneu-slot-code {
+            font-size: 0.96rem;
+            font-weight: 800;
+            color: var(--text-main);
+            cursor: pointer;
+        }
+        .pneu-slot-code:hover {
+            color: var(--primary);
+            text-decoration: underline;
+        }
+        .pneu-slot-brand {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            font-weight: 600;
+            line-height: 1.25;
+        }
+        .pneu-slot-stats {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            font-size: 0.69rem;
+            color: var(--text-main);
+            margin-top: 0.15rem;
+        }
+        .pneu-slot-actions {
+            display: flex;
+            gap: 0.35rem;
+            margin-top: 0.35rem;
+        }
+        .pneu-slot-btn {
+            border: 1px solid var(--border-card);
+            background: transparent;
+            color: var(--text-main);
+            border-radius: 7px;
+            padding: 0.32rem 0.6rem;
+            font-size: 0.7rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.28rem;
+        }
+        .pneu-slot-btn-mount {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: #fff;
+        }
+        .pneu-slot-btn-remove {
+            color: #d97706;
+            border-color: rgba(245, 158, 11, 0.4);
+            background: rgba(245, 158, 11, 0.08);
+            flex: 1;
+            justify-content: center;
+        }
+        .pneu-status-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 0.68rem;
+            font-weight: 800;
+            white-space: nowrap;
+        }
+        .pneu-mini-alert {
+            display: inline-flex;
+            padding: 1px 6px;
+            border-radius: 6px;
+            font-size: 0.62rem;
+            font-weight: 800;
+            background: rgba(239, 68, 68, 0.15);
+            color: #dc2626;
+            border: 1px solid rgba(239, 68, 68, 0.35);
+            margin-left: 0.25rem;
+        }
+        .pneu-mini-alert.warn {
+            background: rgba(245, 158, 11, 0.16);
+            color: #b45309;
+            border-color: rgba(245, 158, 11, 0.35);
+        }
+        .pneu-chips-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            margin-bottom: 0.85rem;
+        }
+        .pneu-chip {
+            border: 1px solid var(--border-card);
+            background: var(--bg-card);
+            color: var(--text-muted);
+            padding: 0.35rem 0.78rem;
+            border-radius: 999px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .pneu-chip.active {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: #fff;
+        }
+        .pneu-hist-kpis {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+            gap: 0.55rem;
+            margin-bottom: 1rem;
+        }
+        .pneu-hist-kpi {
+            background: rgba(148, 163, 184, 0.08);
+            border: 1px solid var(--border-card);
+            border-radius: 10px;
+            padding: 0.55rem 0.7rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.15rem;
+        }
+        .pneu-hist-kpi span {
+            font-size: 0.65rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-muted);
+        }
+        .pneu-hist-kpi strong {
+            font-size: 0.88rem;
+            font-weight: 800;
+            color: var(--text-main);
+        }
+        .pneu-rodizio-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.55rem 0.75rem;
+            background: rgba(148, 163, 184, 0.07);
+            border: 1px solid var(--border-card);
+            border-radius: 10px;
+            margin-bottom: 0.45rem;
+            flex-wrap: wrap;
+        }
+        .pneu-schema-banner {
+            display: none;
+            align-items: center;
+            gap: 0.7rem;
+            background: rgba(245, 158, 11, 0.14);
+            border: 1px solid rgba(245, 158, 11, 0.4);
+            color: #92400e;
+            padding: 0.85rem 1rem;
+            border-radius: 12px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+        }
+        @media (max-width: 720px) {
+            .pneu-axle-row,
+            .pneu-axle-row-dual {
+                grid-template-columns: 1fr;
+            }
+            .pneu-axle-bar {
+                display: none;
+            }
+            .pneu-chassis-spine {
+                height: 20px;
+            }
         }
 
         @keyframes fadeIn {
@@ -2827,6 +3209,10 @@
                 <i data-lucide="clipboard-list" style="width: 18px;"></i>
                 Planos
             </div>
+            <div class="tab-item" onclick="switchMainTab('pneus')" data-perm="manutencao_pneus:view">
+                <i data-lucide="disc-3" style="width: 18px;"></i>
+                Pneus
+            </div>
             <div class="tab-item" onclick="switchMainTab('setup')" data-perm="manutencao_cadastros:view">
                 <i data-lucide="settings" style="width: 18px;"></i>
                 Cadastros
@@ -3215,6 +3601,127 @@
                     </thead>
                     <tbody id="osTableBody"></tbody>
                 </table>
+            </div>
+        </div>
+
+        <!-- Controle de Pneus Section -->
+        <div id="pneusSection">
+            <div id="pneusSchemaMissingBanner" class="pneu-schema-banner">
+                <i data-lucide="alert-triangle" style="width: 20px; flex-shrink: 0;"></i>
+                <span>Para ativar o Controle de Pneus, execute o script <strong>sql/62_controle_pneus.sql</strong> no SQL Editor do Supabase e recarregue esta página.</span>
+            </div>
+
+            <div class="pneus-kpi-grid">
+                <div class="pneu-kpi-card">
+                    <div class="pneu-kpi-icon" style="background: rgba(100,116,139,0.12); color:#475569;"><i data-lucide="disc-3"></i></div>
+                    <div><div class="pneu-kpi-label">Total de Pneus</div><div class="pneu-kpi-val" id="pneuKpiTotal">0</div></div>
+                </div>
+                <div class="pneu-kpi-card">
+                    <div class="pneu-kpi-icon" style="background: rgba(99,102,241,0.12); color:#4f46e5;"><i data-lucide="truck"></i></div>
+                    <div><div class="pneu-kpi-label">Em Uso</div><div class="pneu-kpi-val" id="pneuKpiEmUso" style="color:#4f46e5;">0</div></div>
+                </div>
+                <div class="pneu-kpi-card">
+                    <div class="pneu-kpi-icon" style="background: rgba(16,185,129,0.12); color:#059669;"><i data-lucide="package"></i></div>
+                    <div><div class="pneu-kpi-label">Em Estoque</div><div class="pneu-kpi-val" id="pneuKpiEstoque" style="color:#059669;">0</div><div class="pneu-kpi-sub" id="pneuKpiEstoqueSub">0 novo(s) • 0 usado(s)</div></div>
+                </div>
+                <div class="pneu-kpi-card">
+                    <div class="pneu-kpi-icon" style="background: rgba(245,158,11,0.14); color:#d97706;"><i data-lucide="wrench"></i></div>
+                    <div><div class="pneu-kpi-label">Em Conserto</div><div class="pneu-kpi-val" id="pneuKpiConserto" style="color:#d97706;">0</div></div>
+                </div>
+                <div class="pneu-kpi-card">
+                    <div class="pneu-kpi-icon" style="background: rgba(239,68,68,0.12); color:#dc2626;"><i data-lucide="alert-triangle"></i></div>
+                    <div><div class="pneu-kpi-label">Alertas (KM / Sulco)</div><div class="pneu-kpi-val" id="pneuKpiAlertas" style="color:#dc2626;">0</div></div>
+                </div>
+                <div class="pneu-kpi-card">
+                    <div class="pneu-kpi-icon" style="background: rgba(13,148,136,0.12); color:#0d9488;"><i data-lucide="trending-down"></i></div>
+                    <div><div class="pneu-kpi-label">Custo Médio / 1.000 km</div><div class="pneu-kpi-val" id="pneuKpiCusto1000" style="color:#0d9488;">—</div></div>
+                </div>
+            </div>
+
+            <div class="pneus-toolbar">
+                <div class="pneus-view-switch">
+                    <button type="button" id="btnPneuViewMap" class="pneus-view-btn active" onclick="setPneusViewMode('map')">
+                        <i data-lucide="layout-grid" style="width:15px;"></i> Mapa por Veículo
+                    </button>
+                    <button type="button" id="btnPneuViewTable" class="pneus-view-btn" onclick="setPneusViewMode('table')">
+                        <i data-lucide="list" style="width:15px;"></i> Todos os Pneus
+                    </button>
+                </div>
+                <div style="display:flex; gap:0.55rem; flex-wrap:wrap;">
+                    <button type="button" class="btn-secondary" onclick="openPneuMontarModal()" data-perm="manutencao_pneus:edit" style="border-radius:10px; padding:0.55rem 0.95rem; font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">
+                        <i data-lucide="disc-3" style="width:15px;"></i> Montar Pneu
+                    </button>
+                    <button type="button" class="btn-plus" onclick="openPneuCadastroModal()" data-perm="manutencao_pneus:add">
+                        <i data-lucide="plus" style="width:16px;"></i> Cadastrar Pneu
+                    </button>
+                </div>
+            </div>
+
+            <!-- Visão 1: Mapa Visual por Veículo -->
+            <div id="pneusMapView">
+                <div class="pneu-map-header">
+                    <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap; flex:1; min-width:240px;">
+                        <label for="pneuMapVehicleSelect" style="font-size:0.72rem; font-weight:800; text-transform:uppercase; color:var(--text-muted);">Veículo:</label>
+                        <select id="pneuMapVehicleSelect" class="form-input" style="max-width:320px; height:38px; font-weight:700;" onchange="selectPneuMapVehicle(this.value)"></select>
+                        <label style="display:inline-flex; align-items:center; gap:0.35rem; font-size:0.76rem; font-weight:700; color:var(--text-muted); cursor:pointer;">
+                            <input type="checkbox" id="pneuMapRodadoDuplo" onchange="toggleVehicleRodadoDuplo(this.checked)"> Rodado Duplo (Utilitário)
+                        </label>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
+                        <div id="pneuMapVehicleInfo" style="font-size:0.8rem; color:var(--text-muted);"></div>
+                        <button type="button" id="btnPneuRodizio" class="btn-secondary" onclick="openPneuRodizioModal()" data-perm="manutencao_pneus:edit" style="border-radius:9px; padding:0.45rem 0.85rem; font-size:0.78rem; font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">
+                            <i data-lucide="refresh-cw" style="width:14px;"></i> Rodízio
+                        </button>
+                    </div>
+                </div>
+                <div id="pneusChassisContainer"></div>
+            </div>
+
+            <!-- Visão 2: Tabela Geral -->
+            <div id="pneusTableView" style="display:none;">
+                <div style="display:flex; gap:0.65rem; flex-wrap:wrap; align-items:center; margin-bottom:0.75rem;">
+                    <div class="search-box" style="position:relative; flex:1; min-width:220px; max-width:360px;">
+                        <i data-lucide="search" style="position:absolute; left:0.9rem; top:50%; transform:translateY(-50%); color:var(--text-muted); width:16px;"></i>
+                        <input type="text" placeholder="Buscar PN-0001, número, placa, marca, medida, NF..." oninput="filterPneusSearch(this.value)"
+                            style="width:100%; padding:0.6rem 0.9rem 0.6rem 2.45rem; background:var(--bg-card); border:1px solid var(--border-card); border-radius:10px; color:var(--text-main); font-size:0.82rem;">
+                    </div>
+                    <select id="pneuFilterMarca" class="form-input" style="max-width:175px; height:38px;" onchange="setPneuMarcaFilter(this.value)">
+                        <option value="">Todas as Marcas</option>
+                    </select>
+                    <select id="pneuFilterMedida" class="form-input" style="max-width:175px; height:38px;" onchange="setPneuMedidaFilter(this.value)">
+                        <option value="">Todas as Medidas</option>
+                    </select>
+                    <span id="pneusTableCount" style="font-size:0.78rem; font-weight:700; color:var(--text-muted); margin-left:auto;">0 pneu(s)</span>
+                </div>
+
+                <div class="pneu-chips-row" id="pneuStatusChips">
+                    <button type="button" class="pneu-chip active" onclick="setPneuStatusFilter('TODOS', this)">Todos</button>
+                    <button type="button" class="pneu-chip" onclick="setPneuStatusFilter('EM_USO', this)">Em Uso</button>
+                    <button type="button" class="pneu-chip" onclick="setPneuStatusFilter('EM_ESTOQUE_NOVO', this)">Estoque Novo</button>
+                    <button type="button" class="pneu-chip" onclick="setPneuStatusFilter('EM_ESTOQUE_USADO', this)">Estoque Usado</button>
+                    <button type="button" class="pneu-chip" onclick="setPneuStatusFilter('EM_CONSERTO', this)">Em Conserto</button>
+                    <button type="button" class="pneu-chip" onclick="setPneuStatusFilter('DESCARTADO', this)">Descartado</button>
+                    <button type="button" class="pneu-chip" onclick="setPneuStatusFilter('ALERTAS', this)">Alertas</button>
+                </div>
+
+                <div class="glass-table-container">
+                    <table class="mobile-cards">
+                        <thead>
+                            <tr>
+                                <th style="width:110px;">ID</th>
+                                <th>Marca / Modelo / Medida</th>
+                                <th style="width:165px;">Status</th>
+                                <th style="width:130px;">Posição</th>
+                                <th style="width:135px;">KM Total</th>
+                                <th style="width:85px;">Sulco</th>
+                                <th style="width:135px;">Custo Total</th>
+                                <th style="width:135px;">R$ / km</th>
+                                <th style="width:155px; text-align:center;">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pneusTableBody"></tbody>
+                    </table>
+                </div>
             </div>
         </div>
 
@@ -4001,8 +4508,237 @@
         </button>
     </nav>
 
-    <script src="manutencao.js?v=20261221_fantasia_fornecedor"></script>
+    <!-- ==================== MODAIS CONTROLE DE PNEUS ==================== -->
+    <!-- 1. Cadastrar / Editar Pneu -->
+    <div id="pneuCadastroModal" class="modal" style="display:none; z-index:10030;" onclick="if(event.target===this) closePneuCadastroModal()">
+        <div class="modal-content" style="max-width:640px; width:94vw; max-height:92vh; overflow-y:auto;">
+            <div class="modal-header">
+                <h2 id="pneuCadTitle">Cadastrar Pneu Manualmente</h2>
+                <button type="button" class="btn-close" onclick="closePneuCadastroModal()">&times;</button>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:0.75rem; margin-top:0.5rem;">
+                <div class="form-group" id="pneuCadQtyGroup">
+                    <label>Quantidade (gera IDs seq.)</label>
+                    <input type="number" id="pneuCadQty" class="form-input" min="1" max="50" value="1">
+                </div>
+                <div class="form-group" id="pneuCadStatusGroup">
+                    <label>Condição Inicial</label>
+                    <select id="pneuCadStatus" class="form-input">
+                        <option value="EM_ESTOQUE_NOVO">Estoque (Novo)</option>
+                        <option value="EM_ESTOQUE_USADO">Estoque (Usado / Disponível)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Marca *</label>
+                    <input type="text" id="pneuCadMarca" class="form-input" placeholder="Ex: PIRELLI, MICHELIN">
+                </div>
+                <div class="form-group">
+                    <label>Modelo</label>
+                    <input type="text" id="pneuCadModelo" class="form-input" placeholder="Ex: Cinturato P7">
+                </div>
+                <div class="form-group">
+                    <label>Medida</label>
+                    <input type="text" id="pneuCadMedida" class="form-input" placeholder="Ex: 205/55R16">
+                </div>
+                <div class="form-group">
+                    <label>DOT / Nº de Fogo (opcional)</label>
+                    <input type="text" id="pneuCadDot" class="form-input" placeholder="Ex: 3824">
+                </div>
+                <div class="form-group">
+                    <label>Valor de Compra (R$)</label>
+                    <input type="number" id="pneuCadValor" class="form-input" step="0.01" placeholder="0.00">
+                </div>
+                <div class="form-group">
+                    <label>Data da Compra</label>
+                    <input type="date" id="pneuCadDataCompra" class="form-input">
+                </div>
+                <div class="form-group">
+                    <label>Nº Nota Fiscal</label>
+                    <input type="text" id="pneuCadNota" class="form-input" placeholder="Opcional">
+                </div>
+                <div class="form-group">
+                    <label>Fornecedor</label>
+                    <input type="text" id="pneuCadFornecedor" class="form-input" placeholder="Opcional">
+                </div>
+                <div class="form-group">
+                    <label>KM já rodado (se usado)</label>
+                    <input type="number" id="pneuCadKmAcumulado" class="form-input" min="0" value="0">
+                </div>
+                <div class="form-group">
+                    <label>Meta de KM (alerta)</label>
+                    <input type="number" id="pneuCadMetaKm" class="form-input" min="1000" value="50000">
+                </div>
+                <div class="form-group">
+                    <label>Sulco Atual (mm)</label>
+                    <input type="number" id="pneuCadSulco" class="form-input" step="0.1" placeholder="Ex: 8.0">
+                </div>
+                <div class="form-group">
+                    <label>Sulco Mínimo (mm)</label>
+                    <input type="number" id="pneuCadSulcoMin" class="form-input" step="0.1" value="3.0">
+                </div>
+            </div>
+            <div class="form-group" style="margin-top:0.65rem;">
+                <label>Observações</label>
+                <textarea id="pneuCadObs" class="form-input" rows="2" placeholder="Anotações gerais..."></textarea>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:0.6rem; margin-top:1rem;">
+                <button type="button" class="btn-secondary" onclick="closePneuCadastroModal()" style="border-radius:9px; padding:0.55rem 1rem; font-weight:700;">Cancelar</button>
+                <button type="button" id="btnSavePneuCad" class="btn-plus" onclick="savePneuCadastro()">Salvar Pneu</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Montar Pneu no Veículo -->
+    <div id="pneuMontarModal" class="modal" style="display:none; z-index:10030;" onclick="if(event.target===this) closePneuMontarModal()">
+        <div class="modal-content" style="max-width:540px; width:94vw;">
+            <div class="modal-header">
+                <h2>Montar Pneu em Veículo</h2>
+                <button type="button" class="btn-close" onclick="closePneuMontarModal()">&times;</button>
+            </div>
+            <div class="form-group" style="margin-top:0.5rem;">
+                <label>Pneu Disponível *</label>
+                <select id="pneuMontarSelectPneu" class="form-input" onchange="refreshPneuMontarContext()"></select>
+            </div>
+            <div class="form-group">
+                <label>Veículo *</label>
+                <select id="pneuMontarSelectVehicle" class="form-input" onchange="refreshPneuMontarContext()"></select>
+            </div>
+            <div class="form-group">
+                <label>Posição / Eixo / Lado *</label>
+                <select id="pneuMontarPosicao" class="form-input"></select>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:0.65rem;">
+                <div class="form-group"><label>Data</label><input type="date" id="pneuMontarData" class="form-input"></div>
+                <div class="form-group"><label>KM do Veículo</label><input type="number" id="pneuMontarKm" class="form-input" min="0"></div>
+                <div class="form-group"><label>Sulco (mm)</label><input type="number" id="pneuMontarSulco" class="form-input" step="0.1" placeholder="Opcional"></div>
+            </div>
+            <div id="pneuMontarEstoqueNotice" style="display:none; margin:0.4rem 0 0.7rem; padding:0.55rem 0.75rem; border-radius:9px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); font-size:0.76rem; color:#047857; font-weight:600;">
+                Este pneu novo está vinculado ao Estoque: 1 unidade será baixada automaticamente ao confirmar a montagem.
+            </div>
+            <label style="display:flex; align-items:center; gap:0.45rem; font-size:0.8rem; font-weight:600; margin:0.35rem 0 0.75rem; cursor:pointer;">
+                <input type="checkbox" id="pneuMontarRegistrarMaint" checked> Registrar também nos Registros de Manutenção
+            </label>
+            <div class="form-group"><label>Observação</label><input type="text" id="pneuMontarObs" class="form-input" placeholder="Opcional"></div>
+            <div style="display:flex; justify-content:flex-end; gap:0.6rem; margin-top:1rem;">
+                <button type="button" class="btn-secondary" onclick="closePneuMontarModal()" style="border-radius:9px; padding:0.55rem 1rem; font-weight:700;">Cancelar</button>
+                <button type="button" id="btnConfirmPneuMontar" class="btn-plus" onclick="confirmPneuMontar()">Confirmar Montagem</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Retirar Pneu / Conserto / Descarte -->
+    <div id="pneuRetirarModal" class="modal" style="display:none; z-index:10030;" onclick="if(event.target===this) closePneuRetirarModal()">
+        <div class="modal-content" style="max-width:540px; width:94vw;">
+            <div class="modal-header">
+                <h2>Retirar Pneu do Veículo</h2>
+                <button type="button" class="btn-close" onclick="closePneuRetirarModal()">&times;</button>
+            </div>
+            <div id="pneuRetirarHeader" style="font-size:0.82rem; color:var(--text-muted); margin-bottom:0.75rem;"></div>
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:0.65rem;">
+                <div class="form-group"><label>Data</label><input type="date" id="pneuRetirarData" class="form-input"></div>
+                <div class="form-group"><label>KM na Retirada</label><input type="number" id="pneuRetirarKm" class="form-input" min="0" oninput="updatePneuRetirarPreview()"></div>
+                <div class="form-group"><label>Sulco (mm)</label><input type="number" id="pneuRetirarSulco" class="form-input" step="0.1" placeholder="Opcional"></div>
+            </div>
+            <div id="pneuRetirarKmPreview" style="padding:0.55rem 0.75rem; border-radius:9px; background:rgba(99,102,241,0.1); border:1px solid rgba(99,102,241,0.28); font-size:0.78rem; margin-bottom:0.75rem;"></div>
+            <div class="form-group">
+                <label>Destino do Pneu</label>
+                <select id="pneuRetirarDestino" class="form-input" onchange="togglePneuRetirarDestinoFields()">
+                    <option value="EM_ESTOQUE_USADO">Retornar para Estoque (Usado / Disponível)</option>
+                    <option value="EM_CONSERTO">Enviar para Conserto / Borracharia</option>
+                    <option value="DESCARTADO">Descartar / Sucata</option>
+                </select>
+            </div>
+            <div id="pneuRetirarConsertoBox" style="display:none; grid-template-columns:1fr 1fr; gap:0.65rem;">
+                <div class="form-group"><label>Custo do Conserto (R$)</label><input type="number" id="pneuRetirarCustoConserto" class="form-input" step="0.01" placeholder="0.00"></div>
+                <div class="form-group"><label>Borracharia / Oficina</label><input type="text" id="pneuRetirarOficina" class="form-input" placeholder="Nome do local"></div>
+            </div>
+            <div id="pneuRetirarDescarteBox" style="display:none;" class="form-group">
+                <label>Motivo do Descarte</label>
+                <input type="text" id="pneuRetirarMotivoDescarte" class="form-input" placeholder="Ex: Fim de vida útil, corte lateral, bolha...">
+            </div>
+            <div class="form-group"><label>Observação</label><input type="text" id="pneuRetirarObs" class="form-input" placeholder="Opcional"></div>
+            <div style="display:flex; justify-content:flex-end; gap:0.6rem; margin-top:1rem;">
+                <button type="button" class="btn-secondary" onclick="closePneuRetirarModal()" style="border-radius:9px; padding:0.55rem 1rem; font-weight:700;">Cancelar</button>
+                <button type="button" id="btnConfirmPneuRetirar" class="btn-plus" onclick="confirmPneuRetirar()">Confirmar Retirada</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. Rodízio de Pneus no Veículo -->
+    <div id="pneuRodizioModal" class="modal" style="display:none; z-index:10030;" onclick="if(event.target===this) closePneuRodizioModal()">
+        <div class="modal-content" style="max-width:560px; width:94vw; max-height:90vh; overflow-y:auto;">
+            <div class="modal-header">
+                <h2>Rodízio de Pneus</h2>
+                <button type="button" class="btn-close" onclick="closePneuRodizioModal()">&times;</button>
+            </div>
+            <div id="pneuRodizioVehicleHeader" style="font-weight:800; color:var(--primary); margin-bottom:0.65rem;"></div>
+            <div style="display:flex; gap:0.45rem; flex-wrap:wrap; margin-bottom:0.75rem;">
+                <button type="button" class="pneu-chip" onclick="applyPneuRodizioPreset('x')">Preset: Rodízio em X</button>
+                <button type="button" class="pneu-chip" onclick="applyPneuRodizioPreset('fb')">Preset: Frente ↔ Trás</button>
+            </div>
+            <div id="pneuRodizioRows" style="margin-bottom:0.75rem;"></div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.65rem;">
+                <div class="form-group"><label>Data do Rodízio</label><input type="date" id="pneuRodizioData" class="form-input"></div>
+                <div class="form-group"><label>KM do Veículo</label><input type="number" id="pneuRodizioKm" class="form-input" min="0"></div>
+            </div>
+            <div class="form-group"><label>Observação</label><input type="text" id="pneuRodizioObs" class="form-input" placeholder="Opcional"></div>
+            <div style="display:flex; justify-content:flex-end; gap:0.6rem; margin-top:1rem;">
+                <button type="button" class="btn-secondary" onclick="closePneuRodizioModal()" style="border-radius:9px; padding:0.55rem 1rem; font-weight:700;">Cancelar</button>
+                <button type="button" id="btnConfirmPneuRodizio" class="btn-plus" onclick="confirmPneuRodizio()">Confirmar Rodízio</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. Retorno do Conserto -->
+    <div id="pneuConsertoRetornoModal" class="modal" style="display:none; z-index:10030;" onclick="if(event.target===this) closePneuConsertoRetornoModal()">
+        <div class="modal-content" style="max-width:480px; width:94vw;">
+            <div class="modal-header">
+                <h2>Retorno do Conserto / Borracharia</h2>
+                <button type="button" class="btn-close" onclick="closePneuConsertoRetornoModal()">&times;</button>
+            </div>
+            <div id="pneuConsertoHeader" style="font-weight:700; color:var(--primary); margin-bottom:0.75rem;"></div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.65rem;">
+                <div class="form-group"><label>Data</label><input type="date" id="pneuConsertoData" class="form-input"></div>
+                <div class="form-group"><label>Custo Adicional (R$)</label><input type="number" id="pneuConsertoCustoAdd" class="form-input" step="0.01" placeholder="0.00"></div>
+            </div>
+            <div class="form-group"><label>Oficina / Borracharia</label><input type="text" id="pneuConsertoOficina" class="form-input" placeholder="Opcional"></div>
+            <div class="form-group">
+                <label>Resultado</label>
+                <select id="pneuConsertoDestino" class="form-input">
+                    <option value="EM_ESTOQUE_USADO">Consertado — Retornar ao Estoque (Usado)</option>
+                    <option value="DESCARTADO">Sem recuperação — Descartar</option>
+                </select>
+            </div>
+            <div class="form-group"><label>Observação</label><input type="text" id="pneuConsertoObs" class="form-input" placeholder="Opcional"></div>
+            <div style="display:flex; justify-content:flex-end; gap:0.6rem; margin-top:1rem;">
+                <button type="button" class="btn-secondary" onclick="closePneuConsertoRetornoModal()" style="border-radius:9px; padding:0.55rem 1rem; font-weight:700;">Cancelar</button>
+                <button type="button" class="btn-plus" onclick="confirmPneuConsertoRetorno()">Salvar Retorno</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 6. Histórico Completo & Custos do Pneu -->
+    <div id="pneuHistoricoModal" class="modal" style="display:none; z-index:10030;" onclick="if(event.target===this) closePneuHistoricoModal()">
+        <div class="modal-content" style="max-width:740px; width:94vw; max-height:92vh; overflow-y:auto;">
+            <div class="modal-header">
+                <div>
+                    <h2 id="pneuHistTitle" style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin:0;"></h2>
+                    <div id="pneuHistSubtitle" style="font-size:0.78rem; color:var(--text-muted); margin-top:0.2rem;"></div>
+                </div>
+                <button type="button" class="btn-close" onclick="closePneuHistoricoModal()">&times;</button>
+            </div>
+            <div id="pneuHistKpis" class="pneu-hist-kpis" style="margin-top:0.75rem;"></div>
+            <div style="font-size:0.76rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin-bottom:0.55rem;">Linha do Tempo de Movimentações</div>
+            <div id="pneuHistTimeline"></div>
+            <div style="display:flex; justify-content:flex-end; margin-top:1rem;">
+                <button type="button" class="btn-secondary" onclick="closePneuHistoricoModal()" style="border-radius:9px; padding:0.55rem 1.2rem; font-weight:700;">Fechar</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="manutencao.js?v=20261223_controle_pneus"></script>
     <script src="manutencao_planos_os.js?v=20261221_fantasia_fornecedor"></script>
+    <script src="manutencao_pneus.js?v=20261223_controle_pneus"></script>
     <script src="orb_menu.js"></script>
     <script>
         if (typeof lucide !== 'undefined') lucide.createIcons();

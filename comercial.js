@@ -11,6 +11,11 @@ try {
 // --- Estado Global ---
 let contratos = [];
 let prestadores = [];
+let prestadorVeiculos = [];
+let prestadorVeiculoVinculos = [];
+let prestadorVeiculosSchemaMissing = false;
+let prestadorVeiculosDraft = [];
+let prestadorRemovedVehicleIds = [];
 let config = {
     status: [],
     demandas: [],
@@ -5208,19 +5213,239 @@ window.addEventListener('themechange', () => {
 });
 
 // ============================================================
-//  MÓDULO PRESTADORES (AGREGADOS)
+//  MÓDULO PRESTADORES (AGREGADOS) — MÚLTIPLOS VEÍCULOS & COMPARTILHAMENTO (N:N)
 // ============================================================
+
+function normalizePrestadorPlaca(placa) {
+    return String(placa || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function escPv(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function calcProximaVistoriaIso(dataVistoria, prazoDias) {
+    const dtStr = String(dataVistoria || '').trim().slice(0, 10);
+    const dias = parseInt(prazoDias, 10);
+    if (!dtStr || isNaN(dias) || dias <= 0) return '';
+    const pts = dtStr.split('-').map(Number);
+    if (pts.length !== 3 || pts.some(isNaN)) return '';
+    const d = new Date(pts[0], pts[1] - 1, pts[2]);
+    if (isNaN(d.getTime())) return '';
+    d.setDate(d.getDate() + dias);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
+function buildPrestadorVehiclesView(prestador, allVeiculos = [], allVinculos = [], allPrestadores = []) {
+    if (!prestador) return [];
+    const prestId = prestador.id;
+    const links = (allVinculos || []).filter(v => v.prestador_id === prestId);
+
+    if (links.length > 0) {
+        const vehById = {};
+        (allVeiculos || []).forEach(v => { vehById[v.id] = v; });
+        const prestById = {};
+        (allPrestadores || []).forEach(p => { prestById[p.id] = p; });
+
+        return links
+            .map(lnk => {
+                const veic = vehById[lnk.veiculo_id];
+                if (!veic) return null;
+                const sharedLinks = (allVinculos || []).filter(x => x.veiculo_id === lnk.veiculo_id && x.prestador_id !== prestId);
+                const sharedWith = sharedLinks
+                    .map(x => {
+                        const sp = prestById[x.prestador_id];
+                        return sp ? { id: sp.id, nome: sp.nome_prestador || '' } : null;
+                    })
+                    .filter(Boolean);
+                return {
+                    veiculo: veic,
+                    is_principal: !!lnk.is_principal,
+                    papel: lnk.papel || (sharedWith.length > 0 ? 'COMPARTILHADO' : 'TITULAR'),
+                    sharedWith
+                };
+            })
+            .filter(Boolean)
+            .sort((a, b) => {
+                if (a.is_principal !== b.is_principal) return a.is_principal ? -1 : 1;
+                return String(a.veiculo.placa || '').localeCompare(String(b.veiculo.placa || ''));
+            });
+    }
+
+    // Fallback seguro para dados legados (antes da migração SQL ou sem vínculo)
+    const hasLegacyVehicle = !!(String(prestador.placa || '').trim() || String(prestador.modelo || '').trim() || String(prestador.marca || '').trim());
+    if (!hasLegacyVehicle) return [];
+    return [{
+        veiculo: {
+            id: null,
+            placa: prestador.placa || '',
+            exercicio: prestador.exercicio || '',
+            ano_fabricacao: prestador.ano_fabricacao || null,
+            ano_modelo: prestador.ano_modelo || null,
+            marca: prestador.marca || '',
+            modelo: prestador.modelo || '',
+            cor: prestador.cor || '',
+            nome_documento: prestador.nome_documento || '',
+            cpf_cnpj_doc_veicular: prestador.cpf_cnpj_doc_veicular || '',
+            rastreador: prestador.rastreador || 'Nao',
+            seguro_app: prestador.seguro_app || 'Nao',
+            data_vistoria: prestador.data_vistoria || null,
+            prazo_proxima_vistoria_dias: prestador.prazo_proxima_vistoria_dias || null,
+            data_proxima_vistoria: prestador.data_proxima_vistoria || null
+        },
+        is_principal: true,
+        papel: 'TITULAR',
+        sharedWith: []
+    }];
+}
+
+function getUrgentVistoriaInfo(vehiclesList = [], todayIso = null) {
+    const withDate = (vehiclesList || [])
+        .map(entry => {
+            const v = entry?.veiculo || entry;
+            const dateIso = v?.data_proxima_vistoria ? String(v.data_proxima_vistoria).slice(0, 10) : '';
+            if (!dateIso) return null;
+            return { dateIso, placa: v?.placa || '' };
+        })
+        .filter(Boolean);
+
+    if (withDate.length === 0) return null;
+    withDate.sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+    const chosen = withDate[0];
+
+    const baseToday = todayIso || (() => {
+        const now = new Date();
+        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    })();
+
+    const [ty, tm, td] = baseToday.split('-').map(Number);
+    const [cy, cm, cd] = chosen.dateIso.split('-').map(Number);
+    const tDate = new Date(ty, tm - 1, td);
+    const cDate = new Date(cy, cm - 1, cd);
+    const diffDays = Math.round((cDate.getTime() - tDate.getTime()) / 86400000);
+
+    let status = 'ok';
+    if (diffDays < 0) status = 'expired';
+    else if (diffDays <= 30) status = 'soon';
+
+    return {
+        dateIso: chosen.dateIso,
+        placa: chosen.placa,
+        diffDays,
+        status
+    };
+}
+
+function buildLegacyMirrorPayload(vehiclesDraft = []) {
+    const valid = (vehiclesDraft || []).filter(v =>
+        v && (String(v.placa || '').trim() || String(v.modelo || '').trim() || String(v.marca || '').trim())
+    );
+    const principal = valid.find(v => v.is_principal) || valid[0] || null;
+    const anyShared = valid.some(v => Array.isArray(v.sharedPrestadorIds) && v.sharedPrestadorIds.length > 0);
+
+    if (!principal) {
+        return {
+            veiculo_compartilhado: 'Nao',
+            placa: null,
+            exercicio: null,
+            ano_fabricacao: null,
+            ano_modelo: null,
+            marca: null,
+            modelo: null,
+            cor: null,
+            nome_documento: null,
+            cpf_cnpj_doc_veicular: null,
+            rastreador: 'Nao',
+            seguro_app: 'Nao',
+            data_vistoria: null,
+            prazo_proxima_vistoria_dias: null,
+            data_proxima_vistoria: null
+        };
+    }
+
+    return {
+        veiculo_compartilhado: anyShared ? 'Sim' : 'Nao',
+        placa: String(principal.placa || '').trim().toUpperCase() || null,
+        exercicio: String(principal.exercicio || '').trim() || null,
+        ano_fabricacao: parseInt(principal.ano_fabricacao, 10) || null,
+        ano_modelo: parseInt(principal.ano_modelo, 10) || null,
+        marca: String(principal.marca || '').trim() || null,
+        modelo: String(principal.modelo || '').trim() || null,
+        cor: String(principal.cor || '').trim() || null,
+        nome_documento: String(principal.nome_documento || '').trim() || null,
+        cpf_cnpj_doc_veicular: String(principal.cpf_cnpj_doc_veicular || '').trim() || null,
+        rastreador: principal.rastreador || 'Nao',
+        seguro_app: principal.seguro_app || 'Nao',
+        data_vistoria: principal.data_vistoria || null,
+        prazo_proxima_vistoria_dias: parseInt(principal.prazo_proxima_vistoria_dias, 10) || null,
+        data_proxima_vistoria: principal.data_proxima_vistoria || null
+    };
+}
+
+function isMissingPvSchemaErr(err) {
+    const msg = String(err?.message || '').toLowerCase();
+    return err?.code === '42P01' || err?.code === 'PGRST205' || msg.includes('does not exist') || msg.includes('schema cache');
+}
+
+function createEmptyPrestadorVehicleDraft(isPrincipal = false) {
+    return {
+        draftKey: 'pv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        id: null,
+        is_principal: isPrincipal,
+        papel: 'TITULAR',
+        placa: '',
+        exercicio: '',
+        ano_fabricacao: '',
+        ano_modelo: '',
+        marca: '',
+        modelo: '',
+        cor: '',
+        nome_documento: '',
+        cpf_cnpj_doc_veicular: '',
+        rastreador: 'Nao',
+        seguro_app: 'Nao',
+        data_vistoria: '',
+        prazo_proxima_vistoria_dias: '',
+        data_proxima_vistoria: '',
+        sharedPrestadorIds: [],
+        expanded: true
+    };
+}
 
 async function loadPrestadores() {
     if (!supabaseClient) return;
     try {
-        const { data, error } = await supabaseClient
-            .from('com_prestadores')
-            .select('*')
-            .order('nome_prestador', { ascending: true });
+        const [pRes, vRes, lnkRes] = await Promise.all([
+            supabaseClient.from('com_prestadores').select('*').order('nome_prestador', { ascending: true }),
+            supabaseClient.from('com_prestador_veiculos').select('*').order('placa', { ascending: true }),
+            supabaseClient.from('com_prestador_veiculo_vinculos').select('*')
+        ]);
 
-        if (error) throw error;
-        prestadores = data || [];
+        if (pRes.error) throw pRes.error;
+        prestadores = pRes.data || [];
+
+        if (vRes.error || lnkRes.error) {
+            if (isMissingPvSchemaErr(vRes.error) || isMissingPvSchemaErr(lnkRes.error)) {
+                prestadorVeiculosSchemaMissing = true;
+                prestadorVeiculos = [];
+                prestadorVeiculoVinculos = [];
+            } else {
+                console.warn('Aviso ao carregar veículos de prestadores:', vRes.error || lnkRes.error);
+            }
+        } else {
+            prestadorVeiculosSchemaMissing = false;
+            prestadorVeiculos = vRes.data || [];
+            prestadorVeiculoVinculos = lnkRes.data || [];
+        }
+
         renderPrestadores();
     } catch (err) {
         console.error('Erro ao carregar prestadores:', err);
@@ -5240,6 +5465,14 @@ function renderPrestadores() {
         if (filterTipoContrato && p.tipo_contrato !== filterTipoContrato) return false;
 
         if (searchTerm) {
+            const pVehs = buildPrestadorVehiclesView(p, prestadorVeiculos, prestadorVeiculoVinculos, prestadores);
+            const vehText = pVehs.map(item => [
+                item.veiculo.placa,
+                item.veiculo.marca,
+                item.veiculo.modelo,
+                item.sharedWith.map(s => s.nome).join(' ')
+            ].join(' ')).join(' ');
+
             const searchable = [
                 p.nome_prestador,
                 p.cpf,
@@ -5247,7 +5480,8 @@ function renderPrestadores() {
                 p.razao_social,
                 p.placa,
                 p.modelo,
-                p.marca
+                p.marca,
+                vehText
             ].map(v => (v || '').toLowerCase()).join(' ');
 
             return searchable.includes(searchTerm);
@@ -5267,17 +5501,53 @@ function renderPrestadores() {
 
     tbody.innerHTML = filtered.map(p => {
         const docFormatted = p.tipo_contrato === 'CNPJ' ? (p.cnpj || '-') : (p.cpf || '-');
+        const pVehs = buildPrestadorVehiclesView(p, prestadorVeiculos, prestadorVeiculoVinculos, prestadores);
+        const primary = pVehs[0] || null;
+        const extraCount = Math.max(0, pVehs.length - 1);
+        const allSharedNames = [...new Set(pVehs.flatMap(x => x.sharedWith.map(s => s.nome)).filter(Boolean))];
+        const allPlatesTip = pVehs.map(x => `${x.veiculo.placa || '-'}${x.veiculo.modelo ? ' (' + x.veiculo.modelo + ')' : ''}`).join(' | ');
+
+        let vehCellHtml = `<span style="color:var(--text-muted);">-</span>`;
+        if (primary) {
+            const pv = primary.veiculo;
+            const extraBadge = extraCount > 0
+                ? `<span class="pv-badge-extra" title="${escPv(allPlatesTip)}">+${extraCount}</span>`
+                : '';
+            const sharedBadge = allSharedNames.length > 0
+                ? `<div style="margin-top:3px;"><span class="pv-badge-shared" title="Compartilhado com: ${escPv(allSharedNames.join(', '))}">⇄ Compart. ${escPv(allSharedNames.length === 1 ? allSharedNames[0].split(' ')[0] : allSharedNames.length + ' prest.')}</span></div>`
+                : (String(p.veiculo_compartilhado || '').toLowerCase() === 'sim'
+                    ? `<div style="margin-top:3px;"><span class="pv-badge-shared" title="Marcado como compartilhado">⇄ Compartilhado</span></div>`
+                    : '');
+            vehCellHtml = `
+                <div title="${escPv(allPlatesTip)}">
+                    ${escPv(pv.marca || '')} ${escPv(pv.modelo || '')}
+                    <span style="font-family:'JetBrains Mono',monospace; font-weight:800; color:var(--primary); margin-left:4px;">(${escPv(pv.placa || '-')})</span>${extraBadge}
+                </div>
+                ${sharedBadge}
+            `;
+        }
+
+        const urgentVist = getUrgentVistoriaInfo(pVehs);
+        let vistHtml = '-';
+        if (urgentVist) {
+            const vColor = urgentVist.status === 'expired' ? '#ef4444' : (urgentVist.status === 'soon' ? '#f59e0b' : 'inherit');
+            const vWeight = urgentVist.status === 'ok' ? '500' : '800';
+            const vTip = pVehs.length > 1
+                ? `Vistoria mais urgente: ${urgentVist.placa || '-'} (${fmtDataBR(urgentVist.dateIso)})`
+                : '';
+            vistHtml = `<span style="color:${vColor}; font-weight:${vWeight};" title="${escPv(vTip)}">${fmtDataBR(urgentVist.dateIso)}</span>`;
+        }
         
         let statusStyle = 'background:rgba(16,185,129,0.15);color:#10b981;border:1px solid rgba(16,185,129,0.3);';
         if (p.status === 'Congelado') statusStyle = 'background:rgba(245,158,11,0.15);color:#f59e0b;border:1px solid rgba(245,158,11,0.3);';
         if (p.status === 'Inativo') statusStyle = 'background:rgba(239,68,68,0.15);color:#ef4444;border:1px solid rgba(239,68,68,0.3);';
 
         const pendenciaBadge = p.tem_pendencia 
-            ? `<span style="font-size: 0.65rem; font-weight:800; padding:1px 6px; border-radius:10px; background:rgba(239,68,68,0.15); color:#ef4444; border:1px solid rgba(239,68,68,0.3);" title="${p.pendencia_descricao || 'Com pendência'}">SIM</span>`
+            ? `<span style="font-size: 0.65rem; font-weight:800; padding:1px 6px; border-radius:10px; background:rgba(239,68,68,0.15); color:#ef4444; border:1px solid rgba(239,68,68,0.3);" title="${escPv(p.pendencia_descricao || 'Com pendência')}">SIM</span>`
             : `<span style="font-size: 0.68rem; font-weight:700; color:var(--text-muted);">NÃO</span>`;
 
         const actionDriveBtn = p.link_documentos
-            ? `<a href="${p.link_documentos}" target="_blank" rel="noopener noreferrer" class="action-btn-mini" title="Abrir pasta de documentos (Google Drive)" style="background: rgba(59,130,246,0.15); color: #3b82f6; border: 1px solid rgba(59,130,246,0.3); display: inline-flex; align-items: center; justify-content: center; text-decoration: none;">
+            ? `<a href="${escPv(p.link_documentos)}" target="_blank" rel="noopener noreferrer" class="action-btn-mini" title="Abrir pasta de documentos (Google Drive)" style="background: rgba(59,130,246,0.15); color: #3b82f6; border: 1px solid rgba(59,130,246,0.3); display: inline-flex; align-items: center; justify-content: center; text-decoration: none;">
                 <i data-lucide="folder-git-2"></i>
                </a>`
             : `<button class="action-btn-mini" onclick="alert('Nenhuma pasta de documentos cadastrada para este prestador.')" title="Sem pasta cadastrada" style="opacity: 0.35; cursor: not-allowed; border: 1px solid rgba(255,255,255,0.1); background: transparent; color: var(--text-muted);">
@@ -5286,12 +5556,12 @@ function renderPrestadores() {
 
         return `
             <tr>
-                <td style="font-weight: 700; font-size: 0.74rem;">${p.nome_prestador}</td>
-                <td style="text-align: center;"><span style="font-size:0.65rem; font-weight:800; background:rgba(99,102,241,0.12); color:var(--primary); padding:1px 6px; border-radius:4px; display:inline-block;">${p.tipo_contrato || '-'}</span></td>
-                <td style="font-size:0.72rem; font-family:'JetBrains Mono',monospace;">${docFormatted}</td>
-                <td style="text-align: center;"><span class="proposta-status-badge" style="font-size:0.62rem; padding:2px 6px; ${statusStyle}">${p.status || 'Ativo'}</span></td>
-                <td style="font-size:0.72rem;">${p.marca || ''} ${p.modelo || ''} <span style="font-family:'JetBrains Mono',monospace; font-weight:800; color:var(--primary); margin-left:4px;">(${p.placa || '-'})</span></td>
-                <td style="text-align: center; font-size:0.72rem;">${fmtDataBR(p.data_proxima_vistoria)}</td>
+                <td style="font-weight: 700; font-size: 0.74rem;">${escPv(p.nome_prestador)}</td>
+                <td style="text-align: center;"><span style="font-size:0.65rem; font-weight:800; background:rgba(99,102,241,0.12); color:var(--primary); padding:1px 6px; border-radius:4px; display:inline-block;">${escPv(p.tipo_contrato || '-')}</span></td>
+                <td style="font-size:0.72rem; font-family:'JetBrains Mono',monospace;">${escPv(docFormatted)}</td>
+                <td style="text-align: center;"><span class="proposta-status-badge" style="font-size:0.62rem; padding:2px 6px; ${statusStyle}">${escPv(p.status || 'Ativo')}</span></td>
+                <td style="font-size:0.72rem;">${vehCellHtml}</td>
+                <td style="text-align: center; font-size:0.72rem;">${vistHtml}</td>
                 <td style="text-align: center;">${pendenciaBadge}</td>
                 <td style="text-align: right; white-space: nowrap;">
                     <div style="display: flex; gap: 4px; justify-content: flex-end; align-items: center;">
@@ -5346,19 +5616,446 @@ window.toggleMotivoStatusCampo = () => {
     }
 };
 
-window.calcularProximaVistoria = () => {
-    const dtVistoria = document.getElementById('p_data_vistoria')?.value;
-    const prazoDias = parseInt(document.getElementById('p_prazo_proxima_vistoria_dias')?.value);
-    const outProx = document.getElementById('p_data_proxima_vistoria');
+function syncPrestadorSharedFlagSelect() {
+    const sel = document.getElementById('p_veiculo_compartilhado');
+    if (!sel) return;
+    const anyShared = prestadorVeiculosDraft.some(v => Array.isArray(v.sharedPrestadorIds) && v.sharedPrestadorIds.length > 0);
+    if (anyShared) sel.value = 'Sim';
+    else if (prestadorVeiculosDraft.length > 0 && !prestadorVeiculosSchemaMissing) sel.value = 'Nao';
+}
 
-    if (dtVistoria && !isNaN(prazoDias) && prazoDias > 0) {
-        const date = new Date(dtVistoria + 'T12:00:00');
-        date.setDate(date.getDate() + prazoDias);
-        if (outProx) outProx.value = date.toISOString().split('T')[0];
-    } else {
-        if (outProx) outProx.value = '';
+window.toggleLinkExistingVehicleBox = (forceOpen = null) => {
+    const box = document.getElementById('prestadorLinkExistingBox');
+    if (!box) return;
+    if (prestadorVeiculosSchemaMissing) {
+        alert('Execute sql/63_comercial_prestadores_veiculos.sql no Supabase para vincular veículos existentes.');
+        return;
+    }
+    const open = typeof forceOpen === 'boolean' ? forceOpen : box.style.display !== 'block';
+    box.style.display = open ? 'block' : 'none';
+    if (open) {
+        const inp = document.getElementById('prestadorLinkExistingSearch');
+        if (inp) {
+            inp.value = '';
+            inp.focus();
+        }
+        window.renderLinkExistingVehicleResults('');
     }
 };
+
+window.renderLinkExistingVehicleResults = (query = '') => {
+    const container = document.getElementById('prestadorLinkExistingResults');
+    if (!container) return;
+    const q = String(query || '').toLowerCase().trim();
+    const editId = document.getElementById('prestadorEditId')?.value || '';
+    const alreadyIds = new Set(prestadorVeiculosDraft.map(d => d.id).filter(Boolean));
+    const prestById = {};
+    prestadores.forEach(p => { prestById[p.id] = p; });
+
+    const candidates = prestadorVeiculos
+        .filter(v => !alreadyIds.has(v.id))
+        .map(v => {
+            const owners = prestadorVeiculoVinculos
+                .filter(l => l.veiculo_id === v.id && l.prestador_id !== editId)
+                .map(l => prestById[l.prestador_id]?.nome_prestador || '')
+                .filter(Boolean);
+            return { v, owners };
+        })
+        .filter(({ v, owners }) => {
+            if (!q) return true;
+            const hay = `${v.placa || ''} ${v.marca || ''} ${v.modelo || ''} ${owners.join(' ')}`.toLowerCase();
+            return hay.includes(q);
+        })
+        .slice(0, 25);
+
+    if (candidates.length === 0) {
+        container.innerHTML = '<div style="font-size:0.76rem; color:var(--text-muted); padding:0.4rem;">Nenhum veículo disponível encontrado.</div>';
+        return;
+    }
+
+    container.innerHTML = candidates.map(({ v, owners }) => `
+        <div class="pv-link-existing-item">
+            <div>
+                <strong style="font-family:'JetBrains Mono',monospace; color:var(--primary);">${escPv(v.placa || 'SEM PLACA')}</strong>
+                <span style="margin-left:6px;">${escPv(v.marca || '')} ${escPv(v.modelo || '')}</span>
+                ${owners.length > 0 ? `<div style="font-size:0.68rem; color:var(--text-muted);">Vinculado a: ${escPv(owners.join(', '))}</div>` : ''}
+            </div>
+            <button type="button" class="pv-btn-action primary" onclick="linkExistingPrestadorVehicle('${v.id}')">Vincular</button>
+        </div>
+    `).join('');
+};
+
+window.linkExistingPrestadorVehicle = (veiculoId) => {
+    const v = prestadorVeiculos.find(x => x.id === veiculoId);
+    if (!v) return;
+    if (prestadorVeiculosDraft.some(d => d.id === veiculoId)) return;
+
+    const editId = document.getElementById('prestadorEditId')?.value || '';
+    const sharedIds = prestadorVeiculoVinculos
+        .filter(l => l.veiculo_id === veiculoId && l.prestador_id !== editId)
+        .map(l => l.prestador_id);
+
+    const hasPrincipal = prestadorVeiculosDraft.some(d => d.is_principal);
+    prestadorVeiculosDraft.push({
+        draftKey: 'pv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        id: v.id,
+        is_principal: !hasPrincipal,
+        papel: 'COMPARTILHADO',
+        placa: v.placa || '',
+        exercicio: v.exercicio || '',
+        ano_fabricacao: v.ano_fabricacao || '',
+        ano_modelo: v.ano_modelo || '',
+        marca: v.marca || '',
+        modelo: v.modelo || '',
+        cor: v.cor || '',
+        nome_documento: v.nome_documento || '',
+        cpf_cnpj_doc_veicular: v.cpf_cnpj_doc_veicular || '',
+        rastreador: v.rastreador || 'Nao',
+        seguro_app: v.seguro_app || 'Nao',
+        data_vistoria: v.data_vistoria || '',
+        prazo_proxima_vistoria_dias: v.prazo_proxima_vistoria_dias || '',
+        data_proxima_vistoria: v.data_proxima_vistoria || '',
+        sharedPrestadorIds: sharedIds,
+        expanded: true
+    });
+    prestadorRemovedVehicleIds = prestadorRemovedVehicleIds.filter(rid => rid !== veiculoId);
+
+    window.toggleLinkExistingVehicleBox(false);
+    syncPrestadorSharedFlagSelect();
+    renderPrestadorVehiclesDraft();
+};
+
+window.addPrestadorVehicleDraft = () => {
+    if (prestadorVeiculosSchemaMissing && prestadorVeiculosDraft.length >= 1) {
+        alert('Execute sql/63_comercial_prestadores_veiculos.sql no Supabase para cadastrar mais de um veículo.');
+        return;
+    }
+    const isPrincipal = prestadorVeiculosDraft.length === 0 || !prestadorVeiculosDraft.some(v => v.is_principal);
+    prestadorVeiculosDraft.push(createEmptyPrestadorVehicleDraft(isPrincipal));
+    renderPrestadorVehiclesDraft();
+};
+
+window.togglePrestadorVehicleExpand = (draftKey) => {
+    const item = prestadorVeiculosDraft.find(v => v.draftKey === draftKey);
+    if (!item) return;
+    item.expanded = !item.expanded;
+    renderPrestadorVehiclesDraft();
+};
+
+window.setPrincipalPrestadorVehicle = (draftKey) => {
+    prestadorVeiculosDraft.forEach(v => { v.is_principal = (v.draftKey === draftKey); });
+    renderPrestadorVehiclesDraft();
+};
+
+window.removeOrUnlinkPrestadorVehicle = (draftKey) => {
+    const item = prestadorVeiculosDraft.find(v => v.draftKey === draftKey);
+    if (!item) return;
+    const isShared = Array.isArray(item.sharedPrestadorIds) && item.sharedPrestadorIds.length > 0;
+    const msg = isShared
+        ? `Desvincular o veículo ${item.placa || ''} deste prestador? (Ele continuará vinculado aos demais prestadores.)`
+        : `Remover o veículo ${item.placa || 'selecionado'} deste prestador?`;
+    if (!confirm(msg)) return;
+
+    if (item.id && !prestadorRemovedVehicleIds.includes(item.id)) {
+        prestadorRemovedVehicleIds.push(item.id);
+    }
+    prestadorVeiculosDraft = prestadorVeiculosDraft.filter(v => v.draftKey !== draftKey);
+    if (prestadorVeiculosDraft.length > 0 && !prestadorVeiculosDraft.some(v => v.is_principal)) {
+        prestadorVeiculosDraft[0].is_principal = true;
+    }
+    syncPrestadorSharedFlagSelect();
+    renderPrestadorVehiclesDraft();
+};
+
+window.updatePrestadorVehicleField = (draftKey, field, value) => {
+    const item = prestadorVeiculosDraft.find(v => v.draftKey === draftKey);
+    if (!item) return;
+    if (field === 'cpf_cnpj_doc_veicular' && typeof maskCnpjCpf === 'function') {
+        value = maskCnpjCpf(value);
+    }
+    item[field] = field === 'placa' ? String(value || '').toUpperCase() : value;
+
+    if (field === 'data_vistoria' || field === 'prazo_proxima_vistoria_dias') {
+        item.data_proxima_vistoria = calcProximaVistoriaIso(item.data_vistoria, item.prazo_proxima_vistoria_dias);
+        const proxEl = document.getElementById(`pv_prox_${draftKey}`);
+        if (proxEl) proxEl.value = item.data_proxima_vistoria || '';
+    }
+    if (field === 'placa' || field === 'marca' || field === 'modelo') {
+        const titleEl = document.getElementById(`pv_title_${draftKey}`);
+        if (titleEl) {
+            titleEl.textContent = `${item.placa || 'NOVO VEÍCULO'}${item.marca || item.modelo ? ` · ${item.marca || ''} ${item.modelo || ''}` : ''}`;
+        }
+    }
+};
+
+window.openPvShareSearch = (draftKey, query = '') => {
+    const dd = document.getElementById(`pv_share_dd_${draftKey}`);
+    const item = prestadorVeiculosDraft.find(v => v.draftKey === draftKey);
+    if (!dd || !item) return;
+
+    // Fecha outros dropdowns abertos
+    document.querySelectorAll('.pv-share-dropdown').forEach(el => {
+        if (el !== dd) el.style.display = 'none';
+    });
+
+    const editId = document.getElementById('prestadorEditId')?.value || '';
+    const sharedIds = Array.isArray(item.sharedPrestadorIds) ? item.sharedPrestadorIds : [];
+    const q = String(query || '').toLowerCase().trim();
+
+    const matches = prestadores
+        .filter(p => p.id !== editId && !sharedIds.includes(p.id))
+        .filter(p => {
+            if (!q) return true;
+            const hay = `${p.nome_prestador || ''} ${p.cpf || ''} ${p.cnpj || ''} ${p.razao_social || ''} ${p.placa || ''}`.toLowerCase();
+            return hay.includes(q);
+        })
+        .slice(0, 20);
+
+    if (matches.length === 0) {
+        dd.innerHTML = `<div style="padding:0.55rem 0.7rem; font-size:0.74rem; color:var(--text-muted);">Nenhum prestador encontrado.</div>`;
+    } else {
+        dd.innerHTML = matches.map((p, idx) => {
+            const doc = p.tipo_contrato === 'CNPJ' ? (p.cnpj || '') : (p.cpf || '');
+            const subParts = [doc, p.placa ? `Placa: ${p.placa}` : ''].filter(Boolean).join(' · ');
+            return `
+                <div class="pv-share-dropdown-item${idx === 0 ? ' active' : ''}"
+                     data-prestador-id="${p.id}"
+                     onmousedown="event.preventDefault(); selectSharedPrestador('${draftKey}', '${p.id}')">
+                    <strong>${escPv(p.nome_prestador)}</strong>
+                    ${subParts ? `<span class="pv-dd-sub">${escPv(subParts)}</span>` : ''}
+                </div>`;
+        }).join('');
+    }
+    dd.style.display = 'block';
+};
+
+window.handlePvShareSearchKeydown = (e, draftKey) => {
+    const dd = document.getElementById(`pv_share_dd_${draftKey}`);
+    if (!dd) return;
+    const items = [...dd.querySelectorAll('.pv-share-dropdown-item')];
+
+    if (e.key === 'Escape') {
+        dd.style.display = 'none';
+        e.stopPropagation();
+        return;
+    }
+    if (dd.style.display === 'none' || items.length === 0) return;
+
+    let activeIdx = items.findIndex(el => el.classList.contains('active'));
+    if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (activeIdx >= 0) items[activeIdx].classList.remove('active');
+        activeIdx = (activeIdx + 1) % items.length;
+        items[activeIdx].classList.add('active');
+        items[activeIdx].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (activeIdx >= 0) items[activeIdx].classList.remove('active');
+        activeIdx = activeIdx <= 0 ? items.length - 1 : activeIdx - 1;
+        items[activeIdx].classList.add('active');
+        items[activeIdx].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const target = activeIdx >= 0 ? items[activeIdx] : items[0];
+        const pid = target?.getAttribute('data-prestador-id');
+        if (pid) window.selectSharedPrestador(draftKey, pid);
+    }
+};
+
+window.selectSharedPrestador = (draftKey, prestadorId) => {
+    const item = prestadorVeiculosDraft.find(v => v.draftKey === draftKey);
+    if (!item || !prestadorId) return;
+    if (!Array.isArray(item.sharedPrestadorIds)) item.sharedPrestadorIds = [];
+    if (!item.sharedPrestadorIds.includes(prestadorId)) {
+        item.sharedPrestadorIds.push(prestadorId);
+    }
+    const dd = document.getElementById(`pv_share_dd_${draftKey}`);
+    if (dd) dd.style.display = 'none';
+    syncPrestadorSharedFlagSelect();
+    renderPrestadorVehiclesDraft();
+};
+
+if (!window._pvShareOutsideListener) {
+    window._pvShareOutsideListener = true;
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('.pv-share-search-wrap')) {
+            document.querySelectorAll('.pv-share-dropdown').forEach(el => {
+                el.style.display = 'none';
+            });
+        }
+    });
+}
+
+window.addSharedPrestadorToVehicle = (draftKey, selectEl) => {
+    const targetId = selectEl?.value;
+    if (!targetId) return;
+    window.selectSharedPrestador(draftKey, targetId);
+};
+
+window.removeSharedPrestadorFromVehicle = (draftKey, targetPrestadorId) => {
+    const item = prestadorVeiculosDraft.find(v => v.draftKey === draftKey);
+    if (!item) return;
+    item.sharedPrestadorIds = (item.sharedPrestadorIds || []).filter(id => id !== targetPrestadorId);
+    syncPrestadorSharedFlagSelect();
+    renderPrestadorVehiclesDraft();
+};
+
+function renderPrestadorVehiclesDraft() {
+    const container = document.getElementById('prestadorVeiculosList');
+    const countBadge = document.getElementById('prestadorVeiculosCountBadge');
+    const schemaBanner = document.getElementById('prestadorVeiculosSchemaBanner');
+    if (schemaBanner) schemaBanner.style.display = prestadorVeiculosSchemaMissing ? 'flex' : 'none';
+    if (countBadge) countBadge.textContent = `${prestadorVeiculosDraft.length}`;
+    if (!container) return;
+
+    if (prestadorVeiculosDraft.length === 0) {
+        container.innerHTML = `
+            <div style="padding:1.25rem; text-align:center; border:1px dashed var(--border-color); border-radius:12px; color:var(--text-muted); font-size:0.8rem;">
+                Nenhum veículo vinculado a este prestador. Clique em <strong>+ Novo Veículo</strong> ou <strong>Vincular Veículo Existente</strong>.
+            </div>`;
+        if (window.lucide) lucide.createIcons();
+        return;
+    }
+
+    const editId = document.getElementById('prestadorEditId')?.value || '';
+    const prestById = {};
+    prestadores.forEach(p => { prestById[p.id] = p; });
+    const otherPrestadores = prestadores.filter(p => p.id !== editId);
+
+    container.innerHTML = prestadorVeiculosDraft.map(v => {
+        const dk = v.draftKey;
+        const sharedIds = Array.isArray(v.sharedPrestadorIds) ? v.sharedPrestadorIds : [];
+        const availableToShare = otherPrestadores.filter(p => !sharedIds.includes(p.id));
+        const sharedChipsHtml = sharedIds.map(sid => {
+            const sp = prestById[sid];
+            const nome = sp ? sp.nome_prestador : sid;
+            return `<span class="pv-share-chip">${escPv(nome)} <button type="button" onclick="removeSharedPrestadorFromVehicle('${dk}', '${sid}')" title="Remover compartilhamento">&times;</button></span>`;
+        }).join('');
+
+        return `
+        <div class="pv-card ${v.is_principal ? 'is-principal' : ''}">
+            <div class="pv-card-header" onclick="togglePrestadorVehicleExpand('${dk}')">
+                <div class="pv-card-title">
+                    <i data-lucide="car" style="width:15px; color:var(--primary);"></i>
+                    <span id="pv_title_${dk}" style="font-family:'JetBrains Mono',monospace;">${escPv(v.placa || 'NOVO VEÍCULO')}${v.marca || v.modelo ? ` · ${escPv(v.marca || '')} ${escPv(v.modelo || '')}` : ''}</span>
+                    ${v.is_principal ? `<span class="pv-badge-principal">Principal</span>` : ''}
+                    ${sharedIds.length > 0 ? `<span class="pv-badge-shared">⇄ Compartilhado (${sharedIds.length})</span>` : ''}
+                </div>
+                <div style="display:flex; align-items:center; gap:0.4rem;" onclick="event.stopPropagation()">
+                    ${!v.is_principal ? `<button type="button" class="pv-card-mini-btn" onclick="setPrincipalPrestadorVehicle('${dk}')" title="Definir como veículo principal">Tornar Principal</button>` : ''}
+                    <button type="button" class="pv-card-mini-btn danger" onclick="removeOrUnlinkPrestadorVehicle('${dk}')" title="${sharedIds.length > 0 ? 'Desvincular deste prestador' : 'Remover veículo'}">
+                        ${sharedIds.length > 0 ? 'Desvincular' : 'Remover'}
+                    </button>
+                    <button type="button" class="pv-card-mini-btn" onclick="togglePrestadorVehicleExpand('${dk}')">${v.expanded ? '▲' : '▼'}</button>
+                </div>
+            </div>
+            ${v.expanded ? `
+            <div class="pv-card-body">
+                <div class="pv-fields-grid" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem;">
+                    <div class="com-group">
+                        <label>Placa</label>
+                        <input type="text" class="com-input" value="${escPv(v.placa || '')}" placeholder="ABC1D23"
+                            style="text-transform: uppercase;" oninput="updatePrestadorVehicleField('${dk}', 'placa', this.value)">
+                    </div>
+                    <div class="com-group">
+                        <label>Exercício</label>
+                        <input type="text" class="com-input" value="${escPv(v.exercicio || '')}" placeholder="2026"
+                            oninput="updatePrestadorVehicleField('${dk}', 'exercicio', this.value)">
+                    </div>
+                    <div class="com-group">
+                        <label>Ano Fabricação</label>
+                        <input type="number" class="com-input" value="${escPv(v.ano_fabricacao || '')}" placeholder="2022"
+                            oninput="updatePrestadorVehicleField('${dk}', 'ano_fabricacao', this.value)">
+                    </div>
+                    <div class="com-group">
+                        <label>Ano Modelo</label>
+                        <input type="number" class="com-input" value="${escPv(v.ano_modelo || '')}" placeholder="2023"
+                            oninput="updatePrestadorVehicleField('${dk}', 'ano_modelo', this.value)">
+                    </div>
+                    <div class="com-group">
+                        <label>Marca</label>
+                        <input type="text" class="com-input" value="${escPv(v.marca || '')}" placeholder="Ex: VW, Toyota"
+                            oninput="updatePrestadorVehicleField('${dk}', 'marca', this.value)">
+                    </div>
+                    <div class="com-group">
+                        <label>Modelo</label>
+                        <input type="text" class="com-input" value="${escPv(v.modelo || '')}" placeholder="Ex: Corolla, Spin"
+                            oninput="updatePrestadorVehicleField('${dk}', 'modelo', this.value)">
+                    </div>
+                    <div class="com-group">
+                        <label>Cor</label>
+                        <input type="text" class="com-input" value="${escPv(v.cor || '')}" placeholder="Branco"
+                            oninput="updatePrestadorVehicleField('${dk}', 'cor', this.value)">
+                    </div>
+                    <div class="com-group">
+                        <label>Nome no Documento</label>
+                        <input type="text" class="com-input" value="${escPv(v.nome_documento || '')}" placeholder="Proprietário CRLV"
+                            oninput="updatePrestadorVehicleField('${dk}', 'nome_documento', this.value)">
+                    </div>
+                    <div class="com-group pv-span-2" style="grid-column: span 2;">
+                        <label>CPF / CNPJ Documento Veicular</label>
+                        <input type="text" class="com-input" value="${escPv(v.cpf_cnpj_doc_veicular || '')}" placeholder="CPF/CNPJ no CRLV"
+                            oninput="updatePrestadorVehicleField('${dk}', 'cpf_cnpj_doc_veicular', this.value); this.value = (typeof maskCnpjCpf === 'function' ? maskCnpjCpf(this.value) : this.value);">
+                    </div>
+                    <div class="com-group">
+                        <label>Rastreador?</label>
+                        <select class="com-input" onchange="updatePrestadorVehicleField('${dk}', 'rastreador', this.value)">
+                            <option value="Sim" ${v.rastreador === 'Sim' ? 'selected' : ''}>Sim</option>
+                            <option value="Nao" ${v.rastreador !== 'Sim' ? 'selected' : ''}>Não</option>
+                        </select>
+                    </div>
+                    <div class="com-group">
+                        <label>Seguro APP?</label>
+                        <select class="com-input" onchange="updatePrestadorVehicleField('${dk}', 'seguro_app', this.value)">
+                            <option value="Sim" ${v.seguro_app === 'Sim' ? 'selected' : ''}>Sim</option>
+                            <option value="Nao" ${v.seguro_app !== 'Sim' ? 'selected' : ''}>Não</option>
+                        </select>
+                    </div>
+                    <div class="com-group">
+                        <label>Data Vistoria</label>
+                        <input type="date" class="com-input" value="${escPv(v.data_vistoria ? String(v.data_vistoria).slice(0, 10) : '')}"
+                            onchange="updatePrestadorVehicleField('${dk}', 'data_vistoria', this.value)">
+                    </div>
+                    <div class="com-group">
+                        <label>Prazo Vistoria (Dias)</label>
+                        <input type="number" class="com-input" value="${escPv(v.prazo_proxima_vistoria_dias || '')}" placeholder="Ex: 90, 180"
+                            oninput="updatePrestadorVehicleField('${dk}', 'prazo_proxima_vistoria_dias', this.value)">
+                    </div>
+                    <div class="com-group pv-span-2" style="grid-column: span 2;">
+                        <label>Data Próxima Vistoria (Automático)</label>
+                        <input type="date" id="pv_prox_${dk}" class="com-input" value="${escPv(v.data_proxima_vistoria ? String(v.data_proxima_vistoria).slice(0, 10) : '')}" readonly
+                            style="background: rgba(15, 23, 42, 0.4); opacity: 0.85;">
+                    </div>
+                </div>
+
+                <div class="pv-share-panel">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+                        <label style="font-size:0.72rem; font-weight:800; color:var(--text-muted); text-transform:uppercase;">
+                            ⇄ Compartilhar este veículo com outro(s) prestador(es):
+                        </label>
+                        ${!prestadorVeiculosSchemaMissing ? `
+                        <div class="pv-share-search-wrap">
+                            <i data-lucide="search" class="pv-share-search-icon"></i>
+                            <input type="text"
+                                id="pv_share_input_${dk}"
+                                class="com-input pv-share-search-input"
+                                placeholder="Buscar prestador para compartilhar..."
+                                autocomplete="off"
+                                onfocus="openPvShareSearch('${dk}', this.value)"
+                                oninput="openPvShareSearch('${dk}', this.value)"
+                                onkeydown="handlePvShareSearchKeydown(event, '${dk}')">
+                            <div id="pv_share_dd_${dk}" class="pv-share-dropdown" style="display:none;"></div>
+                        </div>
+                        ` : `<span style="font-size:0.72rem; color:#f59e0b;">Requer sql/63_comercial_prestadores_veiculos.sql</span>`}
+                    </div>
+                    ${sharedChipsHtml ? `<div class="pv-share-chips">${sharedChipsHtml}</div>` : `<div style="font-size:0.72rem; color:var(--text-muted); margin-top:0.35rem;">Uso exclusivo deste prestador (não compartilhado).</div>`}
+                </div>
+            </div>` : ''}
+        </div>`;
+    }).join('');
+
+    if (window.lucide) lucide.createIcons();
+}
 
 window.openPrestadorModal = (id = null) => {
     if (typeof canDo === 'function') {
@@ -5374,8 +6071,12 @@ window.openPrestadorModal = (id = null) => {
     if (!modal || !form) return;
 
     form.reset();
+    prestadorRemovedVehicleIds = [];
     document.getElementById('prestadorEditId').value = id || '';
     document.getElementById('prestadorModalTitle').innerText = id ? 'Editar Prestador Agregado' : 'Novo Prestador Agregado';
+
+    const linkBox = document.getElementById('prestadorLinkExistingBox');
+    if (linkBox) linkBox.style.display = 'none';
 
     if (id) {
         const p = prestadores.find(x => x.id === id);
@@ -5395,28 +6096,43 @@ window.openPrestadorModal = (id = null) => {
             document.getElementById('p_status').value = p.status || 'Ativo';
             document.getElementById('p_motivo_status').value = p.motivo_status || '';
             document.getElementById('p_observacao').value = p.observacao || '';
-            document.getElementById('p_placa').value = p.placa || '';
-            document.getElementById('p_exercicio').value = p.exercicio || '';
-            document.getElementById('p_ano_fabricacao').value = p.ano_fabricacao || '';
-            document.getElementById('p_ano_modelo').value = p.ano_modelo || '';
-            document.getElementById('p_marca').value = p.marca || '';
-            document.getElementById('p_modelo').value = p.modelo || '';
-            document.getElementById('p_cor').value = p.cor || '';
-            document.getElementById('p_nome_documento').value = p.nome_documento || '';
-            document.getElementById('p_cpf_cnpj_doc_veicular').value = p.cpf_cnpj_doc_veicular || '';
-            document.getElementById('p_rastreador').value = p.rastreador || 'Nao';
-            document.getElementById('p_seguro_app').value = p.seguro_app || 'Nao';
-            document.getElementById('p_data_vistoria').value = p.data_vistoria || '';
-            document.getElementById('p_prazo_proxima_vistoria_dias').value = p.prazo_proxima_vistoria_dias || '';
-            document.getElementById('p_data_proxima_vistoria').value = p.data_proxima_vistoria || '';
+
+            const viewVehs = buildPrestadorVehiclesView(p, prestadorVeiculos, prestadorVeiculoVinculos, prestadores);
+            prestadorVeiculosDraft = viewVehs.map((entry, idx) => ({
+                draftKey: 'pv_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 5),
+                id: entry.veiculo.id || null,
+                is_principal: !!entry.is_principal,
+                papel: entry.papel || 'TITULAR',
+                placa: entry.veiculo.placa || '',
+                exercicio: entry.veiculo.exercicio || '',
+                ano_fabricacao: entry.veiculo.ano_fabricacao || '',
+                ano_modelo: entry.veiculo.ano_modelo || '',
+                marca: entry.veiculo.marca || '',
+                modelo: entry.veiculo.modelo || '',
+                cor: entry.veiculo.cor || '',
+                nome_documento: entry.veiculo.nome_documento || '',
+                cpf_cnpj_doc_veicular: entry.veiculo.cpf_cnpj_doc_veicular || '',
+                rastreador: entry.veiculo.rastreador || 'Nao',
+                seguro_app: entry.veiculo.seguro_app || 'Nao',
+                data_vistoria: entry.veiculo.data_vistoria || '',
+                prazo_proxima_vistoria_dias: entry.veiculo.prazo_proxima_vistoria_dias || '',
+                data_proxima_vistoria: entry.veiculo.data_proxima_vistoria || '',
+                sharedPrestadorIds: (entry.sharedWith || []).map(s => s.id),
+                expanded: idx === 0
+            }));
+        } else {
+            prestadorVeiculosDraft = [];
         }
     } else {
         document.getElementById('p_data_inicio_contrato').value = dataAtualISO();
+        prestadorVeiculosDraft = [createEmptyPrestadorVehicleDraft(true)];
     }
 
     toggleTipoContratoCampos();
     togglePendenciaCampo();
     toggleMotivoStatusCampo();
+    syncPrestadorSharedFlagSelect();
+    renderPrestadorVehiclesDraft();
 
     modal.classList.add('active');
 };
@@ -5424,6 +6140,8 @@ window.openPrestadorModal = (id = null) => {
 window.closePrestadorModal = () => {
     const modal = document.getElementById('prestadorModal');
     if (modal) modal.classList.remove('active');
+    prestadorVeiculosDraft = [];
+    prestadorRemovedVehicleIds = [];
 };
 
 window.handleSavePrestador = async (e) => {
@@ -5443,6 +6161,14 @@ window.handleSavePrestador = async (e) => {
     const statusVal = document.getElementById('p_status').value;
     const temPendencia = document.getElementById('p_tem_pendencia').checked;
 
+    const activeVehicles = prestadorVeiculosDraft.filter(v =>
+        v && (String(v.placa || '').trim() || String(v.modelo || '').trim() || String(v.marca || '').trim() || v.id)
+    );
+    const mirror = buildLegacyMirrorPayload(activeVehicles);
+    if (prestadorVeiculosSchemaMissing) {
+        mirror.veiculo_compartilhado = document.getElementById('p_veiculo_compartilhado').value;
+    }
+
     const payload = {
         data_inicio_contrato: document.getElementById('p_data_inicio_contrato').value || null,
         nome_prestador: document.getElementById('p_nome_prestador').value.trim(),
@@ -5452,38 +6178,209 @@ window.handleSavePrestador = async (e) => {
         razao_social: (tipoContrato === 'CNPJ') ? document.getElementById('p_razao_social').value.trim() : null,
         contrato_formalizado: document.getElementById('p_contrato_formalizado').value,
         comodato_locacao: document.getElementById('p_comodato_locacao').value,
-        veiculo_compartilhado: document.getElementById('p_veiculo_compartilhado').value,
         link_documentos: document.getElementById('p_link_documentos')?.value.trim() || null,
         tem_pendencia: temPendencia,
         pendencia_descricao: temPendencia ? document.getElementById('p_pendencia_descricao').value.trim() : null,
         status: statusVal,
         motivo_status: (statusVal === 'Congelado' || statusVal === 'Inativo') ? document.getElementById('p_motivo_status').value.trim() : null,
         observacao: document.getElementById('p_observacao').value.trim() || null,
-        placa: document.getElementById('p_placa').value.trim().toUpperCase(),
-        exercicio: document.getElementById('p_exercicio').value.trim() || null,
-        ano_fabricacao: parseInt(document.getElementById('p_ano_fabricacao').value) || null,
-        ano_modelo: parseInt(document.getElementById('p_ano_modelo').value) || null,
-        marca: document.getElementById('p_marca').value.trim() || null,
-        modelo: document.getElementById('p_modelo').value.trim() || null,
-        cor: document.getElementById('p_cor').value.trim() || null,
-        nome_documento: document.getElementById('p_nome_documento').value.trim() || null,
-        cpf_cnpj_doc_veicular: document.getElementById('p_cpf_cnpj_doc_veicular').value.trim() || null,
-        rastreador: document.getElementById('p_rastreador').value,
-        seguro_app: document.getElementById('p_seguro_app').value,
-        data_vistoria: document.getElementById('p_data_vistoria').value || null,
-        prazo_proxima_vistoria_dias: parseInt(document.getElementById('p_prazo_proxima_vistoria_dias').value) || null,
-        data_proxima_vistoria: document.getElementById('p_data_proxima_vistoria').value || null
+        ...mirror
     };
 
     try {
-        let res;
+        let savedPrestadorId = editId;
         if (editId) {
-            res = await supabaseClient.from('com_prestadores').update(payload).eq('id', editId);
+            const { error } = await supabaseClient.from('com_prestadores').update(payload).eq('id', editId);
+            if (error) throw error;
         } else {
-            res = await supabaseClient.from('com_prestadores').insert([payload]);
+            const { data: insertedP, error } = await supabaseClient
+                .from('com_prestadores')
+                .insert([payload])
+                .select('id')
+                .single();
+            if (error) throw error;
+            savedPrestadorId = insertedP?.id;
         }
 
-        if (res.error) throw res.error;
+        if (!prestadorVeiculosSchemaMissing && savedPrestadorId) {
+            const affectedPrestadorIds = new Set();
+
+            // 1. Remove vínculos de veículos desvinculados/removidos apenas para este prestador
+            for (const remVehId of prestadorRemovedVehicleIds) {
+                const otherLinks = prestadorVeiculoVinculos.filter(l => l.veiculo_id === remVehId && l.prestador_id !== savedPrestadorId);
+                otherLinks.forEach(l => affectedPrestadorIds.add(l.prestador_id));
+
+                await supabaseClient
+                    .from('com_prestador_veiculo_vinculos')
+                    .delete()
+                    .eq('prestador_id', savedPrestadorId)
+                    .eq('veiculo_id', remVehId);
+
+                const { data: remainingLinks } = await supabaseClient
+                    .from('com_prestador_veiculo_vinculos')
+                    .select('id')
+                    .eq('veiculo_id', remVehId)
+                    .limit(1);
+
+                if (!remainingLinks || remainingLinks.length === 0) {
+                    await supabaseClient.from('com_prestador_veiculos').delete().eq('id', remVehId);
+                }
+            }
+
+            // 2. Salva/atualiza cada veículo ativo e seus vínculos N:N
+            for (const vDraft of activeVehicles) {
+                const placaClean = String(vDraft.placa || '').trim().toUpperCase() || null;
+                const placaNorm = normalizePrestadorPlaca(placaClean) || null;
+                const vPayload = {
+                    placa: placaClean,
+                    placa_norm: placaNorm,
+                    exercicio: String(vDraft.exercicio || '').trim() || null,
+                    ano_fabricacao: parseInt(vDraft.ano_fabricacao, 10) || null,
+                    ano_modelo: parseInt(vDraft.ano_modelo, 10) || null,
+                    marca: String(vDraft.marca || '').trim() || null,
+                    modelo: String(vDraft.modelo || '').trim() || null,
+                    cor: String(vDraft.cor || '').trim() || null,
+                    nome_documento: String(vDraft.nome_documento || '').trim() || null,
+                    cpf_cnpj_doc_veicular: String(vDraft.cpf_cnpj_doc_veicular || '').trim() || null,
+                    rastreador: vDraft.rastreador || 'Nao',
+                    seguro_app: vDraft.seguro_app || 'Nao',
+                    data_vistoria: vDraft.data_vistoria || null,
+                    prazo_proxima_vistoria_dias: parseInt(vDraft.prazo_proxima_vistoria_dias, 10) || null,
+                    data_proxima_vistoria: vDraft.data_proxima_vistoria || null
+                };
+
+                let veiculoId = vDraft.id || null;
+                if (veiculoId) {
+                    const { error: vUpErr } = await supabaseClient
+                        .from('com_prestador_veiculos')
+                        .update(vPayload)
+                        .eq('id', veiculoId);
+                    if (vUpErr) throw vUpErr;
+                } else {
+                    // Se já existir veículo com a mesma placa normalizada, reutiliza e vincula
+                    let existingByPlate = null;
+                    if (placaNorm) {
+                        const { data: exList } = await supabaseClient
+                            .from('com_prestador_veiculos')
+                            .select('id')
+                            .eq('placa_norm', placaNorm)
+                            .limit(1);
+                        if (exList && exList[0]) existingByPlate = exList[0];
+                    }
+                    if (existingByPlate) {
+                        veiculoId = existingByPlate.id;
+                        await supabaseClient.from('com_prestador_veiculos').update(vPayload).eq('id', veiculoId);
+                    } else {
+                        const { data: newV, error: vInsErr } = await supabaseClient
+                            .from('com_prestador_veiculos')
+                            .insert([{ ...vPayload, prestador_titular_id: savedPrestadorId }])
+                            .select('id')
+                            .single();
+                        if (vInsErr) throw vInsErr;
+                        veiculoId = newV?.id;
+                    }
+                }
+
+                if (!veiculoId) continue;
+
+                const sharedIds = [...new Set((vDraft.sharedPrestadorIds || []).filter(sid => sid && sid !== savedPrestadorId))];
+                const myPapel = sharedIds.length > 0 ? (vDraft.papel === 'COMPARTILHADO' ? 'COMPARTILHADO' : 'TITULAR') : 'TITULAR';
+
+                await supabaseClient
+                    .from('com_prestador_veiculo_vinculos')
+                    .upsert([{
+                        prestador_id: savedPrestadorId,
+                        veiculo_id: veiculoId,
+                        is_principal: !!vDraft.is_principal,
+                        papel: myPapel
+                    }], { onConflict: 'prestador_id,veiculo_id' });
+
+                // Sincroniza outros prestadores compartilhados neste veículo
+                const { data: curLinks } = await supabaseClient
+                    .from('com_prestador_veiculo_vinculos')
+                    .select('prestador_id, is_principal')
+                    .eq('veiculo_id', veiculoId);
+
+                const prevOtherIds = (curLinks || []).map(l => l.prestador_id).filter(pid => pid !== savedPrestadorId);
+
+                // Remove compartilhamentos desmarcados
+                for (const oldPid of prevOtherIds) {
+                    if (!sharedIds.includes(oldPid)) {
+                        affectedPrestadorIds.add(oldPid);
+                        await supabaseClient
+                            .from('com_prestador_veiculo_vinculos')
+                            .delete()
+                            .eq('prestador_id', oldPid)
+                            .eq('veiculo_id', veiculoId);
+                    }
+                }
+
+                // Adiciona novos compartilhamentos
+                for (const newPid of sharedIds) {
+                    affectedPrestadorIds.add(newPid);
+                    if (!prevOtherIds.includes(newPid)) {
+                        const { data: targetHasPrincipal } = await supabaseClient
+                            .from('com_prestador_veiculo_vinculos')
+                            .select('id')
+                            .eq('prestador_id', newPid)
+                            .eq('is_principal', true)
+                            .limit(1);
+                        const makePrincipal = !targetHasPrincipal || targetHasPrincipal.length === 0;
+                        await supabaseClient
+                            .from('com_prestador_veiculo_vinculos')
+                            .upsert([{
+                                prestador_id: newPid,
+                                veiculo_id: veiculoId,
+                                is_principal: makePrincipal,
+                                papel: 'COMPARTILHADO'
+                            }], { onConflict: 'prestador_id,veiculo_id' });
+                    }
+                }
+            }
+
+            // 3. Atualiza flag veiculo_compartilhado (e espelho se sem principal) nos outros prestadores afetados
+            for (const otherId of affectedPrestadorIds) {
+                const { data: otherLinks } = await supabaseClient
+                    .from('com_prestador_veiculo_vinculos')
+                    .select('veiculo_id, is_principal')
+                    .eq('prestador_id', otherId);
+                const otherVehIds = (otherLinks || []).map(l => l.veiculo_id);
+                let isOtherShared = false;
+                if (otherVehIds.length > 0) {
+                    const { data: allPeerLinks } = await supabaseClient
+                        .from('com_prestador_veiculo_vinculos')
+                        .select('veiculo_id, prestador_id')
+                        .in('veiculo_id', otherVehIds);
+                    isOtherShared = otherVehIds.some(vid => (allPeerLinks || []).filter(l => l.veiculo_id === vid).length > 1);
+                }
+                const otherPatch = { veiculo_compartilhado: isOtherShared ? 'Sim' : 'Nao' };
+                const primLink = (otherLinks || []).find(l => l.is_principal) || (otherLinks || [])[0];
+                if (primLink) {
+                    const { data: pvData } = await supabaseClient
+                        .from('com_prestador_veiculos')
+                        .select('*')
+                        .eq('id', primLink.veiculo_id)
+                        .single();
+                    if (pvData) {
+                        otherPatch.placa = pvData.placa || null;
+                        otherPatch.exercicio = pvData.exercicio || null;
+                        otherPatch.ano_fabricacao = pvData.ano_fabricacao || null;
+                        otherPatch.ano_modelo = pvData.ano_modelo || null;
+                        otherPatch.marca = pvData.marca || null;
+                        otherPatch.modelo = pvData.modelo || null;
+                        otherPatch.cor = pvData.cor || null;
+                        otherPatch.nome_documento = pvData.nome_documento || null;
+                        otherPatch.cpf_cnpj_doc_veicular = pvData.cpf_cnpj_doc_veicular || null;
+                        otherPatch.rastreador = pvData.rastreador || 'Nao';
+                        otherPatch.seguro_app = pvData.seguro_app || 'Nao';
+                        otherPatch.data_vistoria = pvData.data_vistoria || null;
+                        otherPatch.prazo_proxima_vistoria_dias = pvData.prazo_proxima_vistoria_dias || null;
+                        otherPatch.data_proxima_vistoria = pvData.data_proxima_vistoria || null;
+                    }
+                }
+                await supabaseClient.from('com_prestadores').update(otherPatch).eq('id', otherId);
+            }
+        }
 
         closePrestadorModal();
         await loadPrestadores();
@@ -5516,5 +6413,14 @@ window.deletePrestador = async (id) => {
         console.error('Erro ao excluir prestador:', err);
         alert('Falha ao excluir prestador: ' + err.message);
     }
+};
+
+// Expõe helpers puros para testes unitários
+window._comercialPrestadorHelpers = {
+    normalizePrestadorPlaca,
+    calcProximaVistoriaIso,
+    buildPrestadorVehiclesView,
+    getUrgentVistoriaInfo,
+    buildLegacyMirrorPayload
 };
 

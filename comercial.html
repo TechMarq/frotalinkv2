@@ -2042,6 +2042,302 @@
         html[data-theme="green_pastel"] .content-card h3 {
             color: #1a2e25 !important;
         }
+        /* ==================== MÚLTIPLOS VEÍCULOS E COMPARTILHAMENTO (PRESTADORES) ==================== */
+        .pv-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+            margin-bottom: 1rem;
+        }
+        .pv-btn-action {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.38rem;
+            padding: 0.48rem 0.9rem;
+            border-radius: 9px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+            border: 1px solid var(--border-color);
+            background: rgba(99, 102, 241, 0.14);
+            color: var(--primary);
+            transition: all 0.18s;
+        }
+        .pv-btn-action:hover {
+            background: rgba(99, 102, 241, 0.24);
+        }
+        .pv-btn-action.primary {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: #ffffff;
+        }
+        .pv-btn-action.primary:hover {
+            opacity: 0.92;
+        }
+        .pv-schema-banner {
+            display: none;
+            align-items: center;
+            gap: 0.6rem;
+            padding: 0.7rem 0.9rem;
+            border-radius: 10px;
+            background: rgba(245, 158, 11, 0.14);
+            border: 1px solid rgba(245, 158, 11, 0.38);
+            color: #f59e0b;
+            font-size: 0.78rem;
+            font-weight: 600;
+            margin-bottom: 0.9rem;
+        }
+        .pv-link-existing-box {
+            display: none;
+            background: rgba(15, 23, 42, 0.5);
+            border: 1px dashed rgba(99, 102, 241, 0.45);
+            border-radius: 12px;
+            padding: 0.85rem 1rem;
+            margin-bottom: 1rem;
+        }
+        .pv-link-existing-results {
+            max-height: 210px;
+            overflow-y: auto;
+            margin-top: 0.6rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+        }
+        .pv-link-existing-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.6rem;
+            padding: 0.5rem 0.7rem;
+            border-radius: 9px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-color);
+            font-size: 0.78rem;
+        }
+        .pv-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            margin-bottom: 0.9rem;
+            overflow: visible;
+        }
+        .pv-card.is-principal {
+            border-color: rgba(99, 102, 241, 0.5);
+        }
+        .pv-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.6rem;
+            flex-wrap: wrap;
+            padding: 0.7rem 0.95rem;
+            background: rgba(99, 102, 241, 0.08);
+            border-bottom: 1px solid var(--border-color);
+            border-radius: 11px 11px 0 0;
+            cursor: pointer;
+        }
+        .pv-card-title {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+            font-size: 0.82rem;
+            font-weight: 800;
+            color: var(--text-main);
+        }
+        .pv-badge-principal {
+            font-size: 0.62rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(99, 102, 241, 0.22);
+            color: #a5b4fc;
+            border: 1px solid rgba(99, 102, 241, 0.42);
+        }
+        .pv-badge-shared {
+            font-size: 0.62rem;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(16, 185, 129, 0.16);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.38);
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+        }
+        .pv-badge-extra {
+            font-size: 0.62rem;
+            font-weight: 800;
+            padding: 1px 6px;
+            border-radius: 999px;
+            background: rgba(59, 130, 246, 0.16);
+            color: #60a5fa;
+            border: 1px solid rgba(59, 130, 246, 0.35);
+            margin-left: 4px;
+        }
+        .pv-card-body {
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.9rem;
+        }
+        .pv-share-panel {
+            border-top: 1px dashed var(--border-color);
+            padding-top: 0.85rem;
+        }
+        .pv-share-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            margin-top: 0.5rem;
+        }
+        .pv-share-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 3px 9px;
+            border-radius: 999px;
+            background: rgba(16, 185, 129, 0.14);
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            color: #34d399;
+            font-size: 0.72rem;
+            font-weight: 700;
+        }
+        .pv-share-chip button {
+            background: none;
+            border: none;
+            color: inherit;
+            cursor: pointer;
+            font-size: 0.9rem;
+            line-height: 1;
+            padding: 0;
+        }
+        .pv-share-search-wrap {
+            position: relative;
+            width: 100%;
+            max-width: 340px;
+            min-width: 240px;
+        }
+        .pv-share-search-wrap .pv-share-search-icon {
+            position: absolute;
+            left: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 14px;
+            height: 14px;
+            color: var(--text-muted);
+            pointer-events: none;
+        }
+        .pv-share-search-input {
+            width: 100% !important;
+            height: 38px !important;
+            padding: 0 0.8rem 0 2.1rem !important;
+            font-size: 0.78rem !important;
+            line-height: 38px !important;
+        }
+        .pv-share-dropdown {
+            position: absolute;
+            top: calc(100% + 4px);
+            left: 0;
+            right: 0;
+            max-height: 220px;
+            overflow-y: auto;
+            background: #0f172a;
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            border-radius: 10px;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+            z-index: 200;
+            padding: 0.3rem;
+        }
+        .pv-share-dropdown-item {
+            padding: 0.5rem 0.65rem;
+            border-radius: 7px;
+            cursor: pointer;
+            font-size: 0.76rem;
+            color: #f8fafc;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .pv-share-dropdown-item:hover,
+        .pv-share-dropdown-item.active {
+            background: rgba(99, 102, 241, 0.22);
+        }
+        .pv-share-dropdown-item .pv-dd-sub {
+            font-size: 0.67rem;
+            color: #94a3b8;
+        }
+        [data-theme="green_pastel"] .pv-share-dropdown {
+            background: #ffffff;
+            border-color: rgba(45, 158, 107, 0.28);
+            box-shadow: 0 10px 26px rgba(45, 158, 107, 0.16);
+        }
+        [data-theme="green_pastel"] .pv-share-dropdown-item {
+            color: #1a2e25;
+        }
+        [data-theme="green_pastel"] .pv-share-dropdown-item:hover,
+        [data-theme="green_pastel"] .pv-share-dropdown-item.active {
+            background: rgba(45, 158, 107, 0.12);
+        }
+        [data-theme="green_pastel"] .pv-share-dropdown-item .pv-dd-sub {
+            color: #5a7a6a;
+        }
+        .pv-card-mini-btn {
+            border: 1px solid var(--border-color);
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-muted);
+            border-radius: 7px;
+            padding: 0.28rem 0.55rem;
+            font-size: 0.68rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+        }
+        .pv-card-mini-btn.danger {
+            color: #f87171;
+            border-color: rgba(239, 68, 68, 0.35);
+            background: rgba(239, 68, 68, 0.1);
+        }
+        [data-theme="green_pastel"] .pv-card {
+            background: #f6fbf8;
+            border-color: rgba(45, 158, 107, 0.22);
+        }
+        [data-theme="green_pastel"] .pv-card-header {
+            background: rgba(45, 158, 107, 0.09);
+            border-bottom-color: rgba(45, 158, 107, 0.18);
+        }
+        [data-theme="green_pastel"] .pv-link-existing-box {
+            background: #f0f7f4;
+            border-color: rgba(45, 158, 107, 0.35);
+        }
+        [data-theme="green_pastel"] .pv-badge-principal {
+            color: #15803d;
+            background: rgba(45, 158, 107, 0.14);
+            border-color: rgba(45, 158, 107, 0.32);
+        }
+        [data-theme="green_pastel"] .pv-badge-shared,
+        [data-theme="green_pastel"] .pv-share-chip {
+            color: #047857;
+            background: rgba(16, 185, 129, 0.12);
+            border-color: rgba(16, 185, 129, 0.32);
+        }
+        [data-theme="green_pastel"] .pv-schema-banner {
+            color: #92400e;
+        }
+        @media (max-width: 760px) {
+            .pv-fields-grid {
+                grid-template-columns: repeat(2, 1fr) !important;
+            }
+            .pv-fields-grid .pv-span-2 {
+                grid-column: span 2 !important;
+            }
+        }
     </style>
     <script src="config.js"></script>
 </head>
@@ -3271,110 +3567,42 @@
                     </div>
                 </div>
 
-                <!-- SEÇÃO 3: DADOS VEICULARES & VISTORIA -->
+                <!-- SEÇÃO 3: VEÍCULOS DO PRESTADOR E COMPARTILHAMENTO -->
                 <div style="border-top: 1px solid var(--border-color); padding-top: 1.5rem;">
-                    <h3
-                        style="font-size: 0.85rem; font-weight: 800; text-transform: uppercase; color: var(--primary); letter-spacing: 0.5px; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
-                        <i data-lucide="truck" style="width: 16px;"></i> 3. Dados do Veículo e Vistoria
-                    </h3>
-
-                    <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2rem;">
-                        <!-- 14. Placa -->
-                        <div class="com-group">
-                            <label>Placa *</label>
-                            <input type="text" id="p_placa" class="com-input" placeholder="ABC1D23"
-                                style="text-transform: uppercase;" required>
-                        </div>
-
-                        <!-- 15. Exercicio -->
-                        <div class="com-group">
-                            <label>Exercício</label>
-                            <input type="text" id="p_exercicio" class="com-input" placeholder="2026">
-                        </div>
-
-                        <!-- 16. Ano Fabricação -->
-                        <div class="com-group">
-                            <label>Ano Fabricação</label>
-                            <input type="number" id="p_ano_fabricacao" class="com-input" placeholder="2022">
-                        </div>
-
-                        <!-- 17. Ano Modelo -->
-                        <div class="com-group">
-                            <label>Ano Modelo</label>
-                            <input type="number" id="p_ano_modelo" class="com-input" placeholder="2023">
-                        </div>
-
-                        <!-- 18. Marca -->
-                        <div class="com-group">
-                            <label>Marca</label>
-                            <input type="text" id="p_marca" class="com-input" placeholder="Ex: VW, Volvo, Scania">
-                        </div>
-
-                        <!-- 19. Modelo -->
-                        <div class="com-group">
-                            <label>Modelo</label>
-                            <input type="text" id="p_modelo" class="com-input" placeholder="Ex: Constellation 24.280">
-                        </div>
-
-                        <!-- 20. Cor -->
-                        <div class="com-group">
-                            <label>Cor</label>
-                            <input type="text" id="p_cor" class="com-input" placeholder="Branco">
-                        </div>
-
-                        <!-- 21. Nome Documento -->
-                        <div class="com-group">
-                            <label>Nome no Documento</label>
-                            <input type="text" id="p_nome_documento" class="com-input"
-                                placeholder="Nome proprietário do veículo">
-                        </div>
-
-                        <!-- 22. CPF / CNPJ Documento Veicular -->
-                        <div class="com-group" style="grid-column: span 2;">
-                            <label>CPF / CNPJ Documento Veicular</label>
-                            <input type="text" id="p_cpf_cnpj_doc_veicular" class="com-input"
-                                placeholder="CPF/CNPJ registrado no CRLV">
-                        </div>
-
-                        <!-- 23. Rastreador -->
-                        <div class="com-group">
-                            <label>Rastreador?</label>
-                            <select id="p_rastreador" class="com-input">
-                                <option value="Sim">Sim</option>
-                                <option value="Nao" selected>Não</option>
-                            </select>
-                        </div>
-
-                        <!-- 24. Seguro APP -->
-                        <div class="com-group">
-                            <label>Seguro APP?</label>
-                            <select id="p_seguro_app" class="com-input">
-                                <option value="Sim">Sim</option>
-                                <option value="Nao" selected>Não</option>
-                            </select>
-                        </div>
-
-                        <!-- 25. Data Vistoria -->
-                        <div class="com-group">
-                            <label>Data Vistoria</label>
-                            <input type="date" id="p_data_vistoria" class="com-input"
-                                onchange="calcularProximaVistoria()">
-                        </div>
-
-                        <!-- 26. Prazo proxima vistoria (em dias) -->
-                        <div class="com-group">
-                            <label>Prazo Vistoria (Dias)</label>
-                            <input type="number" id="p_prazo_proxima_vistoria_dias" class="com-input"
-                                placeholder="Ex: 90, 180" oninput="calcularProximaVistoria()">
-                        </div>
-
-                        <!-- 27. Data Proxima Vistoria (cálculo automático) -->
-                        <div class="com-group" style="grid-column: span 2;">
-                            <label>Data Próxima Vistoria (Automático)</label>
-                            <input type="date" id="p_data_proxima_vistoria" class="com-input" readonly
-                                style="background: rgba(15, 23, 42, 0.4); opacity: 0.85;">
+                    <div class="pv-toolbar">
+                        <h3
+                            style="font-size: 0.85rem; font-weight: 800; text-transform: uppercase; color: var(--primary); letter-spacing: 0.5px; margin: 0; display: flex; align-items: center; gap: 0.5rem;">
+                            <i data-lucide="truck" style="width: 16px;"></i> 3. Veículos do Prestador e Compartilhamento
+                            <span id="prestadorVeiculosCountBadge" class="pv-badge-principal">0</span>
+                        </h3>
+                        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                            <button type="button" class="pv-btn-action" onclick="toggleLinkExistingVehicleBox()"
+                                title="Vincular um veículo já cadastrado em outro prestador (compartilhamento)">
+                                <i data-lucide="link" style="width: 14px;"></i> Vincular Veículo Existente
+                            </button>
+                            <button type="button" class="pv-btn-action primary" onclick="addPrestadorVehicleDraft()">
+                                <i data-lucide="plus" style="width: 14px;"></i> Novo Veículo
+                            </button>
                         </div>
                     </div>
+
+                    <div id="prestadorVeiculosSchemaBanner" class="pv-schema-banner">
+                        <i data-lucide="alert-triangle" style="width: 16px; flex-shrink: 0;"></i>
+                        <span>Execute o script <strong>sql/63_comercial_prestadores_veiculos.sql</strong> no SQL Editor do Supabase para habilitar múltiplos veículos e compartilhamento. Até lá, apenas o veículo principal é salvo.</span>
+                    </div>
+
+                    <div id="prestadorLinkExistingBox" class="pv-link-existing-box">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.45rem;">
+                            <strong style="font-size: 0.78rem; color: var(--text-main);">Vincular veículo já cadastrado em outro prestador</strong>
+                            <button type="button" class="pv-card-mini-btn" onclick="toggleLinkExistingVehicleBox(false)">Fechar</button>
+                        </div>
+                        <input type="text" id="prestadorLinkExistingSearch" class="com-input"
+                            placeholder="Buscar por placa, marca, modelo ou nome do prestador titular..."
+                            oninput="renderLinkExistingVehicleResults(this.value)">
+                        <div id="prestadorLinkExistingResults" class="pv-link-existing-results"></div>
+                    </div>
+
+                    <div id="prestadorVeiculosList"></div>
                 </div>
 
                 <!-- Rodapé / Botões -->
@@ -3396,7 +3624,7 @@
     </div>
 
     <script src="orb_menu.js"></script>
-    <script src="comercial.js?v=20261207_atalho_f4_novo_item"></script>
+    <script src="comercial.js?v=20261223_prestadores_busca_compart"></script>
 </body>
 
 </html>

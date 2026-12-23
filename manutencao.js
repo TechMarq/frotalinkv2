@@ -3263,6 +3263,7 @@ const MAINT_TAB_PERM_MAP = {
     maint: 'manutencao_os',
     os: 'manutencao_emissao_os',
     planos: 'manutencao_planos',
+    pneus: 'manutencao_pneus',
     setup: 'manutencao_cadastros'
 };
 
@@ -3276,7 +3277,7 @@ window.switchMainTab = (tab) => {
     // Remove active da aba e esconde todas as seções principais
     document.querySelectorAll('.tab-item').forEach(btn => btn.classList.remove('active'));
     
-    const sections = ['maintSection', 'planosSection', 'osSection', 'dashboardSection', 'setupSection'];
+    const sections = ['maintSection', 'planosSection', 'osSection', 'pneusSection', 'dashboardSection', 'setupSection'];
     sections.forEach(id => {
         const el = document.getElementById(id);
         if (el) el.classList.remove('active');
@@ -3296,6 +3297,10 @@ window.switchMainTab = (tab) => {
         document.getElementById('osSection')?.classList.add('active');
         document.getElementById('statsRow').style.display = 'none';
         if (typeof window.renderOSView === 'function') window.renderOSView();
+    } else if (tab === 'pneus') {
+        document.getElementById('pneusSection')?.classList.add('active');
+        document.getElementById('statsRow').style.display = 'none';
+        if (typeof window.renderPneusView === 'function') window.renderPneusView();
     } else if (tab === 'dashboard') {
         document.getElementById('dashboardSection').classList.add('active');
         document.getElementById('statsRow').style.display = 'flex';
@@ -3309,7 +3314,7 @@ window.switchMainTab = (tab) => {
 
 window.addEventListener('auth:ready', () => {
     if (!hasMaintPerm('manutencao_os', 'view')) {
-        const firstAllowed = ['os', 'planos', 'setup'].find(t => hasMaintPerm(MAINT_TAB_PERM_MAP[t], 'view'));
+        const firstAllowed = ['os', 'planos', 'pneus', 'setup'].find(t => hasMaintPerm(MAINT_TAB_PERM_MAP[t], 'view'));
         if (firstAllowed) {
             window.switchMainTab(firstAllowed);
         }

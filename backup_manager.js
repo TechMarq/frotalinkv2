@@ -52,6 +52,8 @@
         com_tabelas_preco: { pk: 'id' },
         com_contratos: { pk: 'id' },
         com_prestadores: { pk: 'id' },
+        com_prestador_veiculos: { pk: 'id' },
+        com_prestador_veiculo_vinculos: { pk: 'id' },
         com_proposta_historico: { pk: 'id' },
         com_proposta_itens: { pk: 'id' },
 
@@ -96,6 +98,8 @@
         manutencao_itens: { pk: 'id' },
         manutencao_ordens_servico: { pk: 'id', deferredFk: ['compra_id'] },
         manutencao_os_itens: { pk: 'id' },
+        pneus: { pk: 'id' },
+        pneus_movimentacoes: { pk: 'id' },
 
         // Fechamento
         fechamento_custos_adicionais: { pk: 'id' },
@@ -158,6 +162,7 @@
             tables: [
                 'com_status', 'com_tipos_atendimento', 'com_tipos_demanda', 'com_tipos_veiculo',
                 'com_tabelas_preco', 'com_contratos', 'com_prestadores',
+                'com_prestador_veiculos', 'com_prestador_veiculo_vinculos',
                 'com_proposta_historico', 'com_proposta_itens'
             ]
         },
@@ -178,7 +183,8 @@
             tables: [
                 'manutencao_acoes', 'manutencao_tipos', 'manutencao_servicos',
                 'manutencao_planos', 'manutencao_plano_itens', 'manutencoes',
-                'manutencao_itens', 'manutencao_ordens_servico', 'manutencao_os_itens'
+                'manutencao_itens', 'manutencao_ordens_servico', 'manutencao_os_itens',
+                'pneus', 'pneus_movimentacoes'
             ]
         },
         {
@@ -267,6 +273,8 @@
         'com_tabelas_preco',
         'com_contratos',
         'com_prestadores',
+        'com_prestador_veiculos',
+        'com_prestador_veiculo_vinculos',
         'condutor_lancamentos_pendentes',
         'com_proposta_historico',
         'com_proposta_itens',
@@ -293,6 +301,8 @@
         'manutencao_itens',
         'manutencao_ordens_servico',
         'manutencao_os_itens',
+        'pneus',
+        'pneus_movimentacoes',
         'compra_itens',
         'compra_adicionais',
         'compra_parcelas',

@@ -1186,7 +1186,8 @@ async function handleSaveGeneric(e) {
                     }
                     if (idInput) idInput.value = saved.id;
                     if (typeof window.checkSimilarRecentItem === 'function') {
-                        window.checkSimilarRecentItem(row);
+                        window.autoDetectRowPneu(row);
+        window.checkSimilarRecentItem(row);
                     }
                     window._pendingServicoRow = null;
                 }
@@ -2957,7 +2958,7 @@ function addItemRow(data = {}, shouldFocus = true, itemIndex = null) {
                 <!-- Peça View -->
                 <div class="autocomplete-wrapper peca-input-group" style="flex:1; display:${data.tipo === 'servico' ? 'none' : 'block'}">
                     <i data-lucide="search" class="search-icon-inside"></i>
-                    <input type="text" class="item-produto-search compra-input" placeholder="Buscar peça no estoque..." value="${prodDisplay}" oninput="handleProductSearch(this); window.checkSimilarRecentItem(this.closest('.item-row'))" onfocus="handleProductSearch(this)" onkeydown="handleAutocompleteKeydown(event, this)" autocomplete="off">
+                    <input type="text" class="item-produto-search compra-input" placeholder="Buscar peça no estoque..." value="${prodDisplay}" oninput="handleProductSearch(this); window.autoDetectRowPneu(this.closest('.item-row')); window.checkSimilarRecentItem(this.closest('.item-row'))" onfocus="handleProductSearch(this)" onkeydown="handleAutocompleteKeydown(event, this)" autocomplete="off">
                     <input type="hidden" class="item-produto" value="${data.produtoId || ''}">
                     <div class="autocomplete-results"></div>
                 </div>
@@ -2989,6 +2990,13 @@ function addItemRow(data = {}, shouldFocus = true, itemIndex = null) {
                 <div class="switch-wrap">
                     <div class="stock-toggle ${data.estoque ? 'active' : ''}" tabindex="0" onclick="toggleRowStock(this)" onkeydown="if(event.key === ' ' || event.key === 'Enter') { event.preventDefault(); toggleRowStock(this); }"></div>
                     <span style="font-size:0.6rem; font-weight:700; color:var(--text-muted);">${data.estoque ? 'SIM' : 'NÃO'}</span>
+                </div>
+            </div>
+            <div class="input-group pneu-toggle-wrapper" style="flex-direction:row; align-items:center; gap:0.6rem; display:${data.tipo === 'servico' ? 'none' : 'flex'}" title="Ao salvar a nota, gera um ID sequencial (PN-XXXX) para cada unidade comprada no Controle de Pneus">
+                <label style="font-size:0.7rem; color:#0d9488; font-weight:700; white-space:nowrap;">Gerar Pneus?</label>
+                <div class="switch-wrap">
+                    <div class="stock-toggle pneu-generate-toggle ${data.gerarPneus ? 'active' : ''}" ${data.gerarPneus ? 'data-manual-pneu="1"' : ''} tabindex="0" onclick="toggleRowPneu(this)" onkeydown="if(event.key === ' ' || event.key === 'Enter') { event.preventDefault(); toggleRowPneu(this); }"></div>
+                    <span style="font-size:0.6rem; font-weight:700; color:var(--text-muted);">${data.gerarPneus ? 'SIM' : 'NÃO'}</span>
                 </div>
             </div>
             <div class="item-venda-section" style="display:${data.estoque ? 'flex' : 'none'}; flex-direction:row; align-items:center; gap:0.8rem; flex:1;">
@@ -3169,6 +3177,145 @@ window.handleItemCcChange = (selectEl) => {
     }
 };
 
+function isLikelyTireText(text) {
+    const norm = String(text || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+    if (!/\bpneus?\b/.test(norm)) return false;
+    const excludeRe = /\b(bicos?|valvulas?|calotas?|camaras?|protetor(?:es)?|cola|remendos?|tampas?|manometro|calibrador|saco)\b/;
+    if (excludeRe.test(norm)) return false;
+    return true;
+}
+
+window.toggleRowPneu = (el, forceState) => {
+    if (!el) return;
+    if (typeof forceState === 'boolean') {
+        el.classList.toggle('active', forceState);
+    } else {
+        el.classList.toggle('active');
+        el.dataset.manualPneu = '1';
+    }
+    const isActive = el.classList.contains('active');
+    if (el.nextElementSibling) el.nextElementSibling.innerText = isActive ? 'SIM' : 'NÃO';
+};
+
+window.autoDetectRowPneu = (row) => {
+    if (!row) return;
+    const pneuToggle = row.querySelector('.pneu-generate-toggle');
+    if (!pneuToggle || pneuToggle.dataset.manualPneu === '1') return;
+    const typeBtn = row.querySelector('.type-btn.active');
+    if (typeBtn && typeBtn.innerText.trim().toUpperCase() === 'SERVIÇO') return;
+
+    const prodId = row.querySelector('.item-produto')?.value || '';
+    const searchVal = row.querySelector('.item-produto-search')?.value || '';
+    const prodObj = prodId
+        ? ((inventoryProducts || []).find(p => String(p.id) === String(prodId)) ||
+           (config.produtos || []).find(p => String(p.id) === String(prodId)))
+        : null;
+    const probe = `${searchVal} ${prodObj?.nome || ''} ${prodObj?.categoria || ''}`;
+    window.toggleRowPneu(pneuToggle, isLikelyTireText(probe));
+};
+
+function parseTireMetadataFromCompraItem(item, prodObj) {
+    const rawName = String(prodObj?.nome || item?.produto || item?.descricaoServico || '').trim();
+    const medidaMatch = rawName.match(/\b(\d{3}\/\d{2}\s*R\s*\d{2}[A-Z]?)\b/i);
+    const medida = medidaMatch ? medidaMatch[1].toUpperCase().replace(/\s+/g, '') : '';
+    const marca = String(prodObj?.marca || '').trim() ||
+        rawName.replace(/^pneus?\s+/i, '').split(/[\s\-()]+/).filter(t => t && !/^\d/.test(t))[0] ||
+        '';
+    const modelo = rawName.slice(0, 120);
+    return { marca: marca.toUpperCase(), modelo, medida };
+}
+
+async function generatePneusFromCompra(client, compraId, compraData, fornNome, targetItens) {
+    const tireItems = (targetItens || []).filter(it => it && it.gerarPneus && it.tipo !== 'servico');
+    if (!client || tireItems.length === 0) return { createdCount: 0 };
+
+    const activeEmail = window.currentUser?.email || localStorage.getItem('user_email') || 'compras@sistema';
+    const isUuid = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || ''));
+    const safeCompraId = compraId ? String(compraId).trim() : null;
+    const safeFornecedorId = isUuid(compraData?.fornecedorId) ? compraData.fornecedorId : null;
+    const dataCompra = compraData?.dataEmissao || new Date().toISOString().slice(0, 10);
+
+    let createdCount = 0;
+    for (const it of tireItems) {
+        const qty = Math.min(200, Math.floor(Number(it.quantidade) || 0));
+        if (qty <= 0) continue;
+
+        const prodObj = it.produtoId
+            ? ((inventoryProducts || []).find(p => String(p.id) === String(it.produtoId)) ||
+               (config.produtos || []).find(p => String(p.id) === String(it.produtoId)))
+            : null;
+        const meta = parseTireMetadataFromCompraItem(it, prodObj);
+        const estoqueItemId = (it.estoque && isUuid(it.produtoId)) ? it.produtoId : null;
+        const valorUnit = parseFloat(it.valorUnitario) || 0;
+
+        const rows = Array.from({ length: qty }, () => ({
+            codigo: '',
+            marca: meta.marca,
+            modelo: meta.modelo,
+            medida: meta.medida,
+            status: 'EM_ESTOQUE_NOVO',
+            valor_compra: valorUnit,
+            custo_consertos: 0,
+            km_acumulado: 0,
+            km_instalacao: 0,
+            meta_km: 50000,
+            sulco_minimo_mm: 3.0,
+            data_compra: dataCompra,
+            fornecedor_id: safeFornecedorId,
+            fornecedor_nome: fornNome || '',
+            numero_nota: compraData?.numeroNota || '',
+            compra_id: safeCompraId,
+            estoque_item_id: estoqueItemId,
+            estoque_baixado: false,
+            observacoes: `Gerado automaticamente pela Compra NF #${compraData?.numeroNota || '-'}`
+        }));
+
+        try {
+            const { data: inserted, error: insErr } = await client
+                .from('pneus')
+                .insert(rows)
+                .select('id, codigo');
+
+            if (insErr) {
+                const msg = String(insErr.message || '').toLowerCase();
+                if (insErr.code === '42P01' || insErr.code === 'PGRST205' || msg.includes('does not exist') || msg.includes('schema cache')) {
+                    console.warn('⚠️ Tabela public.pneus ainda não criada (execute sql/62_controle_pneus.sql). Pneus não gerados.');
+                    return { createdCount: 0, schemaMissing: true };
+                }
+                console.error('❌ Erro ao gerar pneus pela compra:', insErr);
+                continue;
+            }
+
+            if (Array.isArray(inserted) && inserted.length > 0) {
+                createdCount += inserted.length;
+                const movRows = inserted.map(p => ({
+                    pneu_id: p.id,
+                    tipo_evento: 'ENTRADA_COMPRA',
+                    data_evento: dataCompra,
+                    custo_evento: valorUnit,
+                    fornecedor_nome: fornNome || '',
+                    observacao: `Entrada pela Compra NF #${compraData?.numeroNota || '-'} (${it.produto || meta.modelo})`,
+                    usuario_email: activeEmail
+                }));
+                const { error: movErr } = await client.from('pneus_movimentacoes').insert(movRows);
+                if (movErr) {
+                    console.warn('⚠️ Aviso ao registrar movimentação inicial dos pneus:', movErr);
+                }
+            }
+        } catch (err) {
+            console.error('❌ Erro inesperado ao gerar pneus da compra:', err);
+        }
+    }
+
+    if (createdCount > 0) {
+        console.log(`🛞 ${createdCount} pneu(s) individual(is) gerado(s) automaticamente pela NF #${compraData?.numeroNota || '-'}`);
+    }
+    return { createdCount };
+}
+
 window.setItemType = (btn, type) => {
     const row = btn.closest('.item-row');
     const pecaGroup = row.querySelector('.peca-input-group');
@@ -3176,6 +3323,7 @@ window.setItemType = (btn, type) => {
     const prodActions = row.querySelector('.product-actions-group');
     const servActions = row.querySelector('.servico-actions-group');
     const estWrapper = row.querySelector('.estoque-toggle-wrapper');
+    const pneuWrapper = row.querySelector('.pneu-toggle-wrapper');
     const vdaWrapper = row.querySelector('.item-venda-section');
     const stockToggle = row.querySelector('.stock-toggle');
     const vinculoSection = row.querySelector('.item-vinculo-section');
@@ -3197,6 +3345,7 @@ window.setItemType = (btn, type) => {
         prodActions.style.display = 'flex';
         if (servActions) servActions.style.display = 'none';
         estWrapper.style.display = 'flex';
+        if (pneuWrapper) pneuWrapper.style.display = 'flex';
         
         // Restore stock toggle state logic
         if (stockToggle.classList.contains('active')) {
@@ -3221,6 +3370,14 @@ window.setItemType = (btn, type) => {
         prodActions.style.display = 'none';
         if (servActions) servActions.style.display = 'flex';
         estWrapper.style.display = 'none';
+        if (pneuWrapper) {
+            pneuWrapper.style.display = 'none';
+            const pt = pneuWrapper.querySelector('.pneu-generate-toggle');
+            if (pt) {
+                pt.classList.remove('active');
+                if (pt.nextElementSibling) pt.nextElementSibling.innerText = 'NÃO';
+            }
+        }
         vdaWrapper.style.display = 'none';
         vinculoSection.style.display = 'flex'; // Services always need a link
         row.querySelector('.maint-toggle-wrapper').style.display = 'flex';
@@ -3232,6 +3389,7 @@ window.setItemType = (btn, type) => {
     }
     calculateTotal();
     if (row && typeof window.checkSimilarRecentItem === 'function') {
+        window.autoDetectRowPneu(row);
         window.checkSimilarRecentItem(row);
     }
 };
@@ -3294,6 +3452,7 @@ window.setLinkType = (btn, type) => {
     
     window.updateVinculoDisplay(row);
     if (row && typeof window.checkSimilarRecentItem === 'function') {
+        window.autoDetectRowPneu(row);
         window.checkSimilarRecentItem(row);
     }
 };
@@ -3635,6 +3794,7 @@ window.selectServico = (id, descricao, itemEl) => {
 
     const row = itemEl.closest('.item-row');
     if (row && typeof window.checkSimilarRecentItem === 'function') {
+        window.autoDetectRowPneu(row);
         window.checkSimilarRecentItem(row);
     }
 };
@@ -3772,6 +3932,7 @@ window.selectProduct = (id, nome, marca, itemEl) => {
             }
         }
 
+        window.autoDetectRowPneu(row);
         window.checkSimilarRecentItem(row);
     }
 };
@@ -4390,6 +4551,7 @@ async function handleSaveCompra(e, saveOptions = {}) {
                     valorUnitario: unit,
                     valorVenda: resolvedVendaVal,
                     estoque: isEstoqueCalculated,
+                    gerarPneus: isServico ? false : (r.querySelector('.pneu-generate-toggle')?.classList.contains('active') || false),
                     pessoa: r.querySelector('.item-pessoa')?.value || '',
                     veiculoId: r.querySelector('.item-veiculo')?.value || '',
                     centroCustoId, // New: item-level CC
@@ -5044,6 +5206,14 @@ async function handleSaveCompra(e, saveOptions = {}) {
                         } catch (err) { console.error("❌ Erro Supabase Item:", err); }
                     }
                 }
+            }
+
+            // --- INTEGRATION: GENERATE INDIVIDUAL TIRES (PNEUS) FROM COMPRA ---
+            const targetPneuItems = editId
+                ? compraData.itens.slice(oldExistingItems.length)
+                : compraData.itens;
+            if (targetPneuItems.some(it => it.gerarPneus && it.tipo !== 'servico')) {
+                await generatePneusFromCompra(client, compraData.id, compraData, fornNome, targetPneuItems);
             }
 
             // --- INTEGRATION: CREATE MAINTENANCE RECORDS ---
