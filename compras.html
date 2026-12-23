@@ -1343,6 +1343,29 @@
                 left: 15px;
             }
         }
+        .item-type-toggle .type-btn {
+            transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+        }
+        .item-type-toggle .type-btn:focus,
+        .item-type-toggle .type-btn:focus-visible {
+            outline: 2px solid #10b981;
+            outline-offset: 2px;
+            box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.25);
+        }
+        .os-item-linked-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            font-size: 0.62rem;
+            font-weight: 800;
+            color: #047857;
+            background: rgba(16, 185, 129, 0.14);
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            padding: 2px 7px;
+            border-radius: 999px;
+            margin-left: 6px;
+            vertical-align: middle;
+        }
     </style>
     <script src="config.js"></script>
 </head>
@@ -2745,7 +2768,7 @@
     </div>
 
     <!-- SCRIPTS -->
-    <script src="compras.js?v=20261223_controle_pneus"></script>
+    <script src="compras.js?v=20261223_os_parcial_concluir"></script>
     <script src="orb_menu.js?v=20260901_06"></script>
     <script>
         if (typeof lucide !== 'undefined') lucide.createIcons();

@@ -24,7 +24,9 @@ const state = {
     currentPage: 1,
     pageSize: 100,
     selectedMaintOsIds: [],
-    selectedMaintOsVehicleId: null
+    selectedMaintOsVehicleId: null,
+    selectedManualOsId: null,
+    openOsForManual: []
 };
 
 window.maintState = state;
@@ -2852,7 +2854,15 @@ window.openMaintModal = async (id = null) => {
                 inputNota.dataset.compraRef = '';
             }
 
+            state.selectedManualOsId = null;
+            await loadOpenOsForManualModal('');
             addMaintItem();
+        }
+
+        const manualOsPanel = document.getElementById('maintManualOsPanel');
+        if (manualOsPanel && id) {
+            manualOsPanel.style.display = 'none';
+            state.selectedManualOsId = null;
         }
 
         renderMaintItems();
@@ -2925,6 +2935,7 @@ function renderMaintItems() {
             <button type="button" onclick="removeMaintItem('${item.id}')" style="position: absolute; top: 0.5rem; right: 0.5rem; background: rgba(239, 68, 68, 0.1); color: #ef4444; border: none; border-radius: 50%; width: 24px; height: 24px; cursor: pointer; display: flex; align-items: center; justify-content: center;">
                 <i data-lucide="x" style="width: 14px;"></i>
             </button>
+            ${item.os_item_id ? `<div style="margin-bottom:0.45rem;"><span style="display:inline-flex; align-items:center; gap:4px; font-size:0.65rem; font-weight:800; color:#047857; background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.32); padding:2px 8px; border-radius:999px;">Vinculado à ${item.os_numero || 'O.S.'}</span></div>` : ''}
 
             <div class="form-grid" style="grid-template-columns: 2fr 100px 1.2fr 1.2fr; gap: 0.6rem;">
                 <div class="form-group">
@@ -3617,6 +3628,7 @@ function setupFormListeners() {
                         window.registrarLog('manutencao', 'ALTERAÇÃO', `DETALHE: Editou OS [ID: ${state.editingId}] [${placaStr}] - KM: ${currentKm.toLocaleString('pt-BR')} - Data: ${currentDate} - Itens: ${itensStr || 'Nenhum'}`);
                     }
                 } else {
+                    const linkedOsManualUpdates = [];
                     for (const item of state.currentMaintItems) {
                         const hPayload = {
                             ...header,
@@ -3626,6 +3638,13 @@ function setupFormListeners() {
                         const { data: newH, error: hErr } = await supabaseClient.from('manutencoes').insert([hPayload]).select().single();
                         if (hErr) throw hErr;
                         newlyCreatedHeaderIds.push(newH.id);
+                        if (item.os_item_id && state.selectedManualOsId) {
+                            linkedOsManualUpdates.push({
+                                osItemId: item.os_item_id,
+                                manutencaoId: newH.id,
+                                origemId: item.manutencao_origem_id || null
+                            });
+                        }
 
                         let proxima_troca_km = null;
                         let proxima_troca_data = null;
@@ -3715,6 +3734,74 @@ function setupFormListeners() {
                             window.registrarLog('manutencao', 'INCLUSÃO', `DETALHE: Registrou OS [ID: ${newId}] [${placaStr}] - KM: ${currentKm.toLocaleString('pt-BR')} - Data: ${currentDate} - Itens: ${itensStr || 'Nenhum'}`);
                         });
                     }
+
+                    // Baixa parcial / total na O.S. vinculada ao registro manual
+                    if (state.selectedManualOsId && linkedOsManualUpdates.length > 0) {
+                        try {
+                            const nowIsoOs = new Date().toISOString();
+                            const userOs = (window.currentUserDisplayName || window.currentUserEmail || window.currentUserName || 'Sistema');
+                            const osRef = (state.openOsForManual || []).find(o => String(o.id) === String(state.selectedManualOsId));
+                            let partialFallback = false;
+
+                            for (const upd of linkedOsManualUpdates) {
+                                const { error: itUpdErr } = await supabaseClient
+                                    .from('manutencao_os_itens')
+                                    .update({
+                                        status: 'CONCLUIDO',
+                                        manutencao_id: upd.manutencaoId,
+                                        concluido_em: nowIsoOs,
+                                        concluido_por: userOs
+                                    })
+                                    .eq('id', upd.osItemId);
+                                if (itUpdErr) {
+                                    const em = String(itUpdErr.message || '').toLowerCase();
+                                    if (String(itUpdErr.code || '') === '42703' || em.includes('column')) {
+                                        partialFallback = true;
+                                        break;
+                                    }
+                                    console.warn('[Manutenção -> O.S.] Aviso ao concluir item da O.S.:', itUpdErr);
+                                }
+                            }
+
+                            const origemIds = Array.from(new Set(linkedOsManualUpdates.map(u => u.origemId).filter(Boolean).map(String)));
+                            if (origemIds.length > 0) {
+                                await supabaseClient.from('manutencoes')
+                                    .update({
+                                        status: 'CONCLUIDO',
+                                        autorizacao_motivo: `Concluído pelo registro manual vinculado à ${osRef?.numero_os || 'O.S.'}`,
+                                        autorizado_em: nowIsoOs
+                                    })
+                                    .in('id', origemIds)
+                                    .eq('status', 'AGENDADO');
+                            }
+
+                            if (partialFallback) {
+                                await supabaseClient.from('manutencao_ordens_servico')
+                                    .update({ status: 'CONCLUIDA', updated_at: nowIsoOs })
+                                    .eq('id', state.selectedManualOsId);
+                            } else {
+                                const { data: osHead } = await supabaseClient.from('manutencao_ordens_servico')
+                                    .select('status').eq('id', state.selectedManualOsId).maybeSingle();
+                                const { data: remItems } = await supabaseClient.from('manutencao_os_itens')
+                                    .select('status').eq('os_id', state.selectedManualOsId);
+                                const nextSt = computeMaintOsStatusFromItems(remItems || [], osHead?.status || 'ABERTA');
+                                const headUpd = { status: nextSt, updated_at: nowIsoOs };
+                                if (nextSt === 'CONCLUIDA') {
+                                    headUpd.concluida_em = nowIsoOs;
+                                    headUpd.concluida_por = userOs;
+                                }
+                                await supabaseClient.from('manutencao_ordens_servico')
+                                    .update(headUpd)
+                                    .eq('id', state.selectedManualOsId);
+                            }
+
+                            if (typeof window.registrarLog === 'function') {
+                                window.registrarLog('manutencao', 'ALTERAÇÃO', `DETALHE: Baixou ${linkedOsManualUpdates.length} item(ns) da ${osRef?.numero_os || 'O.S.'} via registro manual de manutenção.`);
+                            }
+                        } catch (osManErr) {
+                            console.warn('[Manutenção -> O.S.] Aviso ao sincronizar O.S. manual:', osManErr);
+                        }
+                    }
                 }
 
                 // Baixa / Conclusao automatica de servicos anteriores compativeis para o mesmo veiculo
@@ -3742,8 +3829,12 @@ function setupFormListeners() {
                     ...(state.editingId ? [state.editingId] : [])
                 ];
 
+                state.selectedManualOsId = null;
                 closeMaintModal(true);
                 await loadInitialData();
+                if (typeof window.loadPlanosAndOSData === 'function') {
+                    await window.loadPlanosAndOSData();
+                }
 
                 const isAnySavedVisible = targetIds.length === 0 || targetIds.some(tid => {
                     return !!document.querySelector(`#maintList button[onclick*="openMaintModal('${tid}')"]`);
@@ -4162,6 +4253,205 @@ window.selectMaintVehicle = (id, label) => {
         kmInput.value = veh.km_atual;
         if (typeof renderMaintItems === 'function') renderMaintItems();
     }
+
+    if (!state.editingId) {
+        if (state.selectedManualOsId) {
+            const curOs = (state.openOsForManual || []).find(o => String(o.id) === String(state.selectedManualOsId));
+            if (curOs && String(curOs.veiculo_id) !== String(id)) {
+                state.selectedManualOsId = null;
+            }
+        }
+        renderManualOsSelect(id);
+    }
+};
+
+// --- Integração O.S. Aberta/Parcial -> Registro Manual de Manutenção ---
+function isMaintOsItemPending(it) {
+    return !it?.status || String(it.status).toUpperCase() === 'PENDENTE';
+}
+
+function getPendingMaintOsItems(osObj) {
+    const list = osObj?.manutencao_os_itens || osObj?.itens || [];
+    return [...list].filter(isMaintOsItemPending).sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+}
+
+function computeMaintOsStatusFromItems(items, currentStatus = 'ABERTA') {
+    if (!Array.isArray(items) || items.length === 0) return currentStatus || 'ABERTA';
+    const cur = String(currentStatus || 'ABERTA').toUpperCase();
+    if (cur === 'CANCELADA') return 'CANCELADA';
+    let pending = 0, faturado = 0, concluido = 0;
+    items.forEach(it => {
+        const st = String(it?.status || 'PENDENTE').toUpperCase();
+        if (st === 'FATURADO') faturado++;
+        else if (st === 'CONCLUIDO') concluido++;
+        else pending++;
+    });
+    if (pending === items.length) return (cur === 'EM_EXECUCAO' || cur === 'AGENDADA') ? cur : 'ABERTA';
+    if (pending > 0) return 'PARCIAL';
+    if (faturado > 0) return 'FATURADA';
+    if (concluido > 0) return 'CONCLUIDA';
+    return cur || 'ABERTA';
+}
+
+async function loadOpenOsForManualModal(veiculoIdFilter = '') {
+    state.openOsForManual = [];
+    if (!supabaseClient) {
+        renderManualOsSelect(veiculoIdFilter);
+        return;
+    }
+    try {
+        const { data, error } = await supabaseClient
+            .from('manutencao_ordens_servico')
+            .select('*, manutencao_os_itens(*)')
+            .in('status', ['ABERTA', 'AGENDADA', 'EM_EXECUCAO', 'PARCIAL'])
+            .order('numero_seq', { ascending: false });
+        if (!error && Array.isArray(data)) {
+            state.openOsForManual = data.filter(o => getPendingMaintOsItems(o).length > 0);
+        }
+    } catch (err) {
+        console.warn('[Manutenção Manual <- O.S.] Aviso ao listar O.S. em aberto:', err);
+    }
+    renderManualOsSelect(veiculoIdFilter);
+}
+
+function renderManualOsSelect(veiculoIdFilter = '') {
+    const panel = document.getElementById('maintManualOsPanel');
+    const sel = document.getElementById('maint_os_select');
+    const countBadge = document.getElementById('maintManualOsCountBadge');
+    const btnClear = document.getElementById('btnClearMaintManualOs');
+    const infoEl = document.getElementById('maintManualOsInfo');
+    if (!panel || !sel) return;
+
+    if (state.editingId) {
+        panel.style.display = 'none';
+        return;
+    }
+
+    const vId = veiculoIdFilter || document.getElementById('maint_veiculo')?.value || '';
+    const allOpen = state.openOsForManual || [];
+    const list = vId ? allOpen.filter(o => String(o.veiculo_id) === String(vId)) : allOpen;
+
+    if (allOpen.length === 0) {
+        panel.style.display = 'none';
+        return;
+    }
+
+    panel.style.display = 'block';
+    if (countBadge) {
+        countBadge.textContent = vId
+            ? `${list.length} ${list.length === 1 ? 'deste veículo' : 'deste veículo'}`
+            : `${allOpen.length} ${allOpen.length === 1 ? 'aberta' : 'abertas'}`;
+    }
+
+    sel.innerHTML = `<option value="">Sem vínculo de O.S. (registro manual livre)</option>` + list.map(o => {
+        const veh = (state.vehicles || []).find(v => String(v.id) === String(o.veiculo_id));
+        const placa = veh ? veh.placa : 'N/I';
+        const forn = (state.oficinas || []).find(f => String(f.id) === String(o.oficina_id));
+        const fornNome = forn ? (forn.nome_fantasia || forn.nome) : 'Oficina N/I';
+        const totalIt = (o.manutencao_os_itens || []).length;
+        const pendIt = getPendingMaintOsItems(o).length;
+        const stTag = o.status === 'PARCIAL' ? ' [PARCIAL]' : (o.status === 'AGENDADA' ? ' [AGENDADA]' : (o.status === 'EM_EXECUCAO' ? ' [EM EXEC.]' : ''));
+        const itTxt = pendIt < totalIt ? `${pendIt}/${totalIt} pend.` : `${totalIt} item(ns)`;
+        return `<option value="${o.id}">${o.numero_os || 'O.S.'}${stTag} — ${placa} • ${fornNome} • ${itTxt}</option>`;
+    }).join('');
+
+    const activeId = state.selectedManualOsId && list.some(o => String(o.id) === String(state.selectedManualOsId))
+        ? String(state.selectedManualOsId)
+        : '';
+    sel.value = activeId;
+    if (btnClear) btnClear.style.display = activeId ? 'inline-block' : 'none';
+
+    if (infoEl) {
+        if (activeId) {
+            const osObj = list.find(o => String(o.id) === activeId);
+            const totalIt = (osObj?.manutencao_os_itens || []).length;
+            const pendIt = getPendingMaintOsItems(osObj).length;
+            infoEl.style.display = 'block';
+            infoEl.innerHTML = `Baixados <strong>${pendIt} item(ns) pendente(s)</strong>${pendIt < totalIt ? ` de ${totalIt}` : ''}. Se apenas parte dos serviços foi realizada, remova os demais itens abaixo — a O.S. ficará automaticamente como <strong>PARCIAL</strong>.`;
+        } else if (vId && list.length === 0) {
+            infoEl.style.display = 'block';
+            infoEl.innerHTML = `Nenhuma O.S. aberta/parcial para este veículo.`;
+        } else {
+            infoEl.style.display = 'none';
+        }
+    }
+    if (window.lucide) lucide.createIcons();
+}
+
+window.handleMaintManualOsSelect = (osId) => {
+    if (!osId) {
+        clearMaintManualOs();
+        return;
+    }
+    const osObj = (state.openOsForManual || []).find(o => String(o.id) === String(osId));
+    if (!osObj) return;
+
+    const pendingItems = getPendingMaintOsItems(osObj);
+    if (pendingItems.length === 0) {
+        showToast('Todos os itens desta O.S. já foram concluídos/faturados.', 'info');
+        return;
+    }
+
+    state.selectedManualOsId = osObj.id;
+
+    // Preenche veículo
+    const veh = (state.vehicles || []).find(v => String(v.id) === String(osObj.veiculo_id));
+    if (veh) {
+        document.getElementById('maint_veiculo').value = veh.id;
+        document.getElementById('maint_veiculo_search').value = getMaintVehicleLabel(veh);
+    }
+
+    // Preenche oficina
+    const forn = (state.oficinas || []).find(f => String(f.id) === String(osObj.oficina_id));
+    if (forn) {
+        document.getElementById('maint_oficina').value = forn.id;
+        document.getElementById('maint_oficina_search').value = forn.nome;
+    }
+
+    // Preenche KM se vazio ou se OS tiver km_atual
+    const kmEl = document.getElementById('maint_km');
+    if (kmEl && (!kmEl.value || parseFloat(kmEl.value) === 0)) {
+        kmEl.value = osObj.km_atual || veh?.km_atual || '';
+    }
+
+    // Carrega somente itens PENDENTE da O.S.
+    state.currentMaintItems = pendingItems.map((it, idx) => ({
+        id: `os_${it.id}_${Date.now()}_${idx}`,
+        os_item_id: it.id,
+        os_numero: osObj.numero_os || 'O.S.',
+        manutencao_origem_id: it.manutencao_origem_id || null,
+        servico_id: it.servico_id || null,
+        descricao: it.descricao || '',
+        quantidade: 1,
+        tipo_id: it.tipo_id || '',
+        acao_id: it.acao_id || '',
+        valor_pecas: 0,
+        valor_servicos: 0,
+        controle_proxima_troca: it.controle_proxima_troca || 'NENHUMA',
+        intervalo_km: it.intervalo_km || null,
+        intervalo_meses: it.intervalo_meses || null,
+        possui_garantia: false,
+        meses_garantia: null,
+        origem_garantia: '',
+        origem_garantia_fornecedor_id: null
+    }));
+
+    renderMaintItems();
+    renderManualOsSelect(osObj.veiculo_id);
+    showToast(`${pendingItems.length} item(ns) pendente(s) carregado(s) da ${osObj.numero_os || 'O.S.'}!`, 'success');
+};
+
+window.clearMaintManualOs = () => {
+    state.selectedManualOsId = null;
+    state.currentMaintItems = state.currentMaintItems.map(it => {
+        const copy = { ...it };
+        delete copy.os_item_id;
+        delete copy.os_numero;
+        delete copy.manutencao_origem_id;
+        return copy;
+    });
+    renderMaintItems();
+    renderManualOsSelect(document.getElementById('maint_veiculo')?.value || '');
 };
 
 window.calculateNextMaint = function() {

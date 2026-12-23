@@ -18,7 +18,17 @@
         origemMaintIds: [],
         selectedOsIdsForCard: [],
         selectedOsVehicleIdForCard: null,
-        currentDriverCardData: null
+        currentDriverCardData: null,
+        concludingOsId: null,
+        osAlertDays: (() => {
+            try {
+                const v = parseInt(localStorage.getItem('frotalink_os_alert_days'), 10);
+                return Number.isFinite(v) && v >= 0 && v <= 3650 ? v : 7;
+            } catch (_) {
+                return 7;
+            }
+        })(),
+        osOnlyOverdueFilter: false
     };
 
     const PLANO_COLORS = [
@@ -33,10 +43,248 @@
 
     const OS_STATUS_META = {
         ABERTA: { label: 'ABERTA', bg: 'rgba(59, 130, 246, 0.14)', color: '#2563eb', border: 'rgba(59, 130, 246, 0.35)' },
+        AGENDADA: { label: 'AGENDADA', bg: 'rgba(99, 102, 241, 0.14)', color: '#4f46e5', border: 'rgba(99, 102, 241, 0.35)' },
         EM_EXECUCAO: { label: 'EM EXECUÇÃO', bg: 'rgba(245, 158, 11, 0.15)', color: '#d97706', border: 'rgba(245, 158, 11, 0.38)' },
+        PARCIAL: { label: 'PARCIAL', bg: 'rgba(124, 58, 237, 0.14)', color: '#7c3aed', border: 'rgba(124, 58, 237, 0.36)' },
         FATURADA: { label: 'FATURADA', bg: 'rgba(16, 185, 129, 0.15)', color: '#059669', border: 'rgba(16, 185, 129, 0.38)' },
+        CONCLUIDA: { label: 'CONCLUÍDA', bg: 'rgba(13, 148, 136, 0.15)', color: '#0d9488', border: 'rgba(13, 148, 136, 0.38)' },
         CANCELADA: { label: 'CANCELADA', bg: 'rgba(239, 68, 68, 0.14)', color: '#dc2626', border: 'rgba(239, 68, 68, 0.35)' }
     };
+
+    function isOsItemPending(it) {
+        return !it?.status || String(it.status).toUpperCase() === 'PENDENTE';
+    }
+
+    function getOsItemsProgress(os) {
+        const itens = os?.itens || os?.manutencao_os_itens || [];
+        let pending = 0, faturado = 0, concluido = 0;
+        itens.forEach(it => {
+            const st = String(it?.status || 'PENDENTE').toUpperCase();
+            if (st === 'FATURADO') faturado++;
+            else if (st === 'CONCLUIDO') concluido++;
+            else pending++;
+        });
+        return { total: itens.length, pending, faturado, concluido, done: faturado + concluido };
+    }
+
+    function getOSDaysOpen(dataEmissao, refDate = new Date()) {
+        if (!dataEmissao) return null;
+        const raw = String(dataEmissao).slice(0, 10);
+        const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (!m) return null;
+        const emissaoMid = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+        if (isNaN(emissaoMid.getTime())) return null;
+        const todayMid = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate());
+        const diff = Math.floor((todayMid - emissaoMid) / 86400000);
+        return diff < 0 ? 0 : diff;
+    }
+
+    function isOSStatusOpenForAlert(status) {
+        return ['ABERTA', 'AGENDADA', 'EM_EXECUCAO', 'PARCIAL'].includes(String(status || '').toUpperCase());
+    }
+
+    function isOSOverdueAlert(os, limitDays, refDate = new Date()) {
+        const limit = parseInt(limitDays, 10);
+        if (!Number.isFinite(limit) || limit <= 0) return false;
+        if (!isOSStatusOpenForAlert(os?.status)) return false;
+        const days = getOSDaysOpen(os?.data_emissao, refDate);
+        return days !== null && days > limit;
+    }
+
+    window._osAlertHelpers = {
+        getOSDaysOpen,
+        isOSStatusOpenForAlert,
+        isOSOverdueAlert
+    };
+
+    function getOSAlertScopeKey() {
+        return window.currentEmpresaId ? String(window.currentEmpresaId) : 'global';
+    }
+
+    async function loadOSAlertConfig() {
+        const sb = getSb();
+        if (!sb) return;
+        try {
+            const scope = getOSAlertScopeKey();
+            const scopes = scope === 'global' ? ['global'] : [scope, 'global'];
+            const { data, error } = await sb
+                .from('manutencao_os_config')
+                .select('empresa_scope, alerta_dias_aberta')
+                .in('empresa_scope', scopes);
+            if (error) {
+                const code = String(error.code || '').toUpperCase();
+                if (code === '42P01' || code === 'PGRST205') return;
+                console.warn('[Alerta O.S.] Aviso ao carregar configuração:', error);
+                return;
+            }
+            if (Array.isArray(data) && data.length > 0) {
+                const row = data.find(r => r.empresa_scope === scope) || data.find(r => r.empresa_scope === 'global') || data[0];
+                const val = parseInt(row?.alerta_dias_aberta, 10);
+                if (Number.isFinite(val) && val >= 0 && val <= 3650) {
+                    posState.osAlertDays = val;
+                    try { localStorage.setItem('frotalink_os_alert_days', String(val)); } catch (_) {}
+                }
+            }
+        } catch (err) {
+            console.warn('[Alerta O.S.] Aviso ao carregar configuração:', err);
+        }
+    }
+
+    window.toggleOSAlertConfigEdit = function (forceShow) {
+        if (!hasPerm('manutencao_emissao_os', 'edit')) {
+            return notify('Você não tem permissão para alterar o alerta de O.S.', 'error');
+        }
+        const inline = document.getElementById('osAlertConfigInline');
+        const btn = document.getElementById('osAlertConfigBtn');
+        const inp = document.getElementById('osAlertDaysInput');
+        if (!inline) return;
+        const shouldShow = typeof forceShow === 'boolean' ? forceShow : (inline.style.display === 'none' || !inline.style.display);
+        inline.style.display = shouldShow ? 'flex' : 'none';
+        if (btn) btn.style.display = shouldShow ? 'none' : 'inline-flex';
+        if (shouldShow && inp) {
+            inp.value = String(posState.osAlertDays ?? 7);
+            setTimeout(() => { inp.focus(); inp.select(); }, 30);
+        }
+    };
+
+    window.saveOSAlertDays = async function () {
+        if (!hasPerm('manutencao_emissao_os', 'edit')) {
+            return notify('Você não tem permissão para alterar o alerta de O.S.', 'error');
+        }
+        const inp = document.getElementById('osAlertDaysInput');
+        const raw = inp ? String(inp.value).trim() : '';
+        const val = parseInt(raw, 10);
+        if (!/^\d+$/.test(raw) || !Number.isFinite(val) || val < 0 || val > 3650) {
+            return notify('Informe um número inteiro de dias entre 0 e 3650 (0 desativa o alerta).', 'error');
+        }
+
+        const scope = getOSAlertScopeKey();
+        const userNome = window.currentUserDisplayName || window.currentUserEmail || window.currentUserName || 'Sistema';
+        let savedRemote = false;
+        let schemaMissingCfg = false;
+
+        const sb = getSb();
+        if (sb) {
+            try {
+                const { error } = await sb
+                    .from('manutencao_os_config')
+                    .upsert({
+                        empresa_scope: scope,
+                        alerta_dias_aberta: val,
+                        updated_by: userNome,
+                        updated_at: new Date().toISOString()
+                    }, { onConflict: 'empresa_scope' });
+                if (error) {
+                    const code = String(error.code || '').toUpperCase();
+                    if (code === '42P01' || code === 'PGRST205') {
+                        schemaMissingCfg = true;
+                    } else {
+                        throw error;
+                    }
+                } else {
+                    savedRemote = true;
+                }
+            } catch (err) {
+                alert('Erro ao salvar limite de alerta no servidor: ' + err.message);
+                return;
+            }
+        }
+
+        posState.osAlertDays = val;
+        try { localStorage.setItem('frotalink_os_alert_days', String(val)); } catch (_) {}
+        if (val === 0) posState.osOnlyOverdueFilter = false;
+        toggleOSAlertConfigEdit(false);
+        renderOSView();
+
+        if (savedRemote && typeof window.registrarLog === 'function') {
+            window.registrarLog('manutencao', 'ALTERAÇÃO', val === 0 ? 'Desativou o alerta de O.S. em aberto.' : `Definiu o alerta de O.S. em aberto para mais de ${val} dia(s).`);
+        }
+
+        if (schemaMissingCfg) {
+            notify('Salvo localmente! Execute sql/67_os_alerta_dias.sql no Supabase para sincronizar com toda a equipe.', 'info');
+        } else if (val === 0) {
+            notify('Alerta de O.S. em aberto desativado.');
+        } else {
+            notify(`Alerta atualizado: O.S. abertas há mais de ${val} ${val === 1 ? 'dia' : 'dias'}.`);
+        }
+    };
+
+    window.toggleOSOverdueFilter = function () {
+        if (!posState.osAlertDays || posState.osAlertDays <= 0) {
+            return notify('O alerta de O.S. em aberto está desativado (0 dias). Defina um limite de dias para usar este filtro.', 'info');
+        }
+        posState.osOnlyOverdueFilter = !posState.osOnlyOverdueFilter;
+        if (posState.osOnlyOverdueFilter && ['FATURADA', 'CONCLUIDA', 'CANCELADA'].includes(posState.osStatusFilter)) {
+            posState.osStatusFilter = 'TODOS';
+            document.querySelectorAll('.os-filter-pill').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.status === 'TODOS');
+            });
+        }
+        renderOSView();
+    };
+
+    function updateOSAlertIndicator() {
+        const limit = posState.osAlertDays;
+        const active = Number.isFinite(limit) && limit > 0;
+        const overdueCount = active
+            ? (posState.ordensServico || []).filter(o => isOSOverdueAlert(o, limit)).length
+            : 0;
+
+        const tabBadge = document.getElementById('osTabAlertBadge');
+        if (tabBadge) {
+            if (active && overdueCount > 0) {
+                tabBadge.textContent = String(overdueCount);
+                tabBadge.title = `${overdueCount} O.S. aberta(s) há mais de ${limit} ${limit === 1 ? 'dia' : 'dias'}`;
+                tabBadge.style.display = 'inline-flex';
+            } else {
+                tabBadge.style.display = 'none';
+            }
+        }
+
+        const topBar = document.getElementById('osAlertTopBar');
+        const filterBtn = document.getElementById('osAlertFilterBtn');
+        const textEl = document.getElementById('osAlertIndicatorText');
+        const tagEl = document.getElementById('osAlertFilterTag');
+        const cfgBtn = document.getElementById('osAlertConfigBtn');
+        const cfgBtnTxt = document.getElementById('osAlertConfigBtnText');
+        const cfgInline = document.getElementById('osAlertConfigInline');
+
+        if (topBar) topBar.classList.toggle('has-overdue', active && overdueCount > 0);
+        if (filterBtn) filterBtn.classList.toggle('active', active && posState.osOnlyOverdueFilter);
+
+        if (textEl) {
+            if (!active) {
+                textEl.textContent = 'Alerta de O.S. em aberto desativado';
+            } else if (overdueCount === 0) {
+                textEl.textContent = `Nenhuma O.S. aberta há mais de ${limit} ${limit === 1 ? 'dia' : 'dias'}`;
+            } else {
+                textEl.textContent = `${overdueCount} O.S. aberta${overdueCount === 1 ? '' : 's'} há mais de ${limit} ${limit === 1 ? 'dia' : 'dias'}`;
+            }
+        }
+
+        if (tagEl) {
+            if (!active) {
+                tagEl.style.display = 'none';
+            } else if (posState.osOnlyOverdueFilter) {
+                tagEl.textContent = 'Filtro ativo · Limpar';
+                tagEl.style.display = 'inline-block';
+            } else if (overdueCount > 0) {
+                tagEl.textContent = 'Filtrar';
+                tagEl.style.display = 'inline-block';
+            } else {
+                tagEl.style.display = 'none';
+            }
+        }
+
+        if (cfgBtn) {
+            const canCfg = hasPerm('manutencao_emissao_os', 'edit');
+            const isEditingCfg = cfgInline && cfgInline.style.display === 'flex';
+            cfgBtn.style.display = (canCfg && !isEditingCfg) ? 'inline-flex' : 'none';
+        }
+        if (cfgBtnTxt) {
+            cfgBtnTxt.textContent = active ? `Alerta: > ${limit}d` : 'Alerta: Desativado';
+        }
+    }
 
     function getSb() {
         return (typeof window.getMaintSupabase === 'function' ? window.getMaintSupabase() : null) || window.supabaseClient || null;
@@ -237,6 +485,9 @@
                         for (const os of openOsList) {
                             const comp = comprasByOsId[String(os.id)];
                             if (!comp) continue;
+                            // Se a O.S. já possui rastreio parcial/individual por item, não sobrescreve cegamente para FATURADA
+                            const hasItemTracking = (os.itens || []).some(it => it.status && String(it.status).toUpperCase() !== 'PENDENTE');
+                            if (hasItemTracking) continue;
                             const fatPayload = {
                                 status: 'FATURADA',
                                 compra_id: comp.id,
@@ -275,6 +526,7 @@
             console.warn('[Planos/O.S.] Aviso ao carregar:', err);
         }
 
+        await loadOSAlertConfig();
         renderPlanosView();
         renderOSView();
         if (typeof window.renderMaintTable === 'function') {
@@ -937,6 +1189,9 @@
     // --------------------------------------------------------------------------
     window.setOSStatusFilter = function (status) {
         posState.osStatusFilter = status || 'TODOS';
+        if (['FATURADA', 'CONCLUIDA', 'CANCELADA'].includes(posState.osStatusFilter)) {
+            posState.osOnlyOverdueFilter = false;
+        }
         document.querySelectorAll('.os-filter-pill').forEach(btn => {
             btn.classList.toggle('active', btn.dataset.status === posState.osStatusFilter);
         });
@@ -955,17 +1210,20 @@
         if (posState.schemaMissing) {
             tbody.innerHTML = `<tr><td colspan="8">${getSchemaWarningHtml()}</td></tr>`;
             updateOSKPIs();
+            updateOSAlertIndicator();
             updateOSCardSelectionBar();
             if (window.lucide) lucide.createIcons();
             return;
         }
 
         updateOSKPIs();
+        updateOSAlertIndicator();
 
         const ms = getMState();
         const q = norm(posState.osSearchQuery);
         const filtered = posState.ordensServico.filter(os => {
             if (posState.osStatusFilter !== 'TODOS' && os.status !== posState.osStatusFilter) return false;
+            if (posState.osOnlyOverdueFilter && !isOSOverdueAlert(os, posState.osAlertDays)) return false;
             if (!q) return true;
             const veh = (ms.vehicles || []).find(v => String(v.id) === String(os.veiculo_id));
             const forn = (ms.oficinas || []).find(f => String(f.id) === String(os.oficina_id));
@@ -1017,27 +1275,40 @@
                    </span>`
                 : `<span style="font-size: 0.72rem; color: var(--text-muted);">Aguardando NF</span>`;
 
-            const isFaturada = os.status === 'FATURADA';
-            const canSelectForCard = (os.status === 'ABERTA' || os.status === 'EM_EXECUCAO') && !!os.veiculo_id;
+            const isClosed = os.status === 'FATURADA' || os.status === 'CONCLUIDA' || os.status === 'CANCELADA';
+            const canSelectForCard = ['ABERTA', 'AGENDADA', 'EM_EXECUCAO', 'PARCIAL'].includes(os.status) && !!os.veiculo_id;
             const isSelectedForCard = canSelectForCard && (posState.selectedOsIdsForCard || []).includes(String(os.id));
+            const prog = getOsItemsProgress(os);
+            const progBadge = (prog.total > 0 && (os.status === 'PARCIAL' || prog.done > 0))
+                ? `<span style="display:inline-block; margin-left:6px; font-size:0.66rem; font-weight:800; padding:1px 6px; border-radius:999px; background:${prog.pending > 0 ? 'rgba(124,58,237,0.12)' : 'rgba(13,148,136,0.12)'}; color:${prog.pending > 0 ? '#7c3aed' : '#0d9488'}; border:1px solid ${prog.pending > 0 ? 'rgba(124,58,237,0.3)' : 'rgba(13,148,136,0.3)'};">${prog.done}/${prog.total} baixado(s)</span>`
+                : '';
+            const manualSub = os.concluida_manualmente
+                ? `<div style="margin-top:3px; font-size:0.68rem; color:#0d9488; font-weight:700;">Manual</div>`
+                : '';
             const agendBadge = os.data_agendamento
                 ? `<div><span class="os-agend-pill" title="Data Agendada para Execução"><i data-lucide="calendar-clock" style="width: 11px; height: 11px;"></i> Agend.: ${formatDateBR(os.data_agendamento)}</span></div>`
                 : '';
+            const daysOpen = getOSDaysOpen(os.data_emissao);
+            const isOverdue = isOSOverdueAlert(os, posState.osAlertDays);
+            const overdueBadge = isOverdue
+                ? `<div><span class="os-overdue-pill" title="O.S. aberta há ${daysOpen} ${daysOpen === 1 ? 'dia' : 'dias'} (limite: > ${posState.osAlertDays} ${posState.osAlertDays === 1 ? 'dia' : 'dias'})"><i data-lucide="alert-triangle" style="width: 11px; height: 11px;"></i> Aberta há ${daysOpen} ${daysOpen === 1 ? 'dia' : 'dias'}</span></div>`
+                : '';
 
             return `
-                <tr onclick="openOSDetailModal('${os.id}')" style="cursor: pointer;" title="Clique para ver detalhes da ${esc(os.numero_os || 'O.S.')}">
+                <tr class="${isOverdue ? 'os-row-overdue' : ''}" onclick="openOSDetailModal('${os.id}')" style="cursor: pointer;" title="Clique para ver detalhes da ${esc(os.numero_os || 'O.S.')}">
                     <td style="text-align: center; vertical-align: middle;" onclick="event.stopPropagation()">
                         ${canSelectForCard ? `
                             <input type="checkbox" class="maint-os-chk os-card-chk" data-os-id="${os.id}" ${isSelectedForCard ? 'checked' : ''}
                                    onchange="toggleSelectOSForCard('${os.id}', this.checked, this)"
                                    title="Selecionar O.S. para Gerar Card do Condutor">
-                        ` : `<span style="color: #cbd5e1; font-size: 0.72rem;" title="Disponível apenas para O.S. Aberta ou Em Execução">—</span>`}
+                        ` : `<span style="color: #cbd5e1; font-size: 0.72rem;" title="Disponível apenas para O.S. Aberta, Agendada, Em Execução ou Parcial">—</span>`}
                     </td>
                     <td style="font-family: 'JetBrains Mono', monospace; font-weight: 800; color: #1a7a50; white-space: nowrap;">
                         ${esc(os.numero_os || 'OS')}
                     </td>
                     <td style="white-space: nowrap;">
                         <div>${formatDateBR(os.data_emissao)}</div>
+                        ${overdueBadge}
                         ${agendBadge}
                     </td>
                     <td>
@@ -1047,12 +1318,13 @@
                     <td>${fornCellHtml(forn, 'Oficina N/I', { primaryStyle: 'font-weight: 700; color: var(--text-main); line-height: 1.25;', secondaryStyle: 'font-size: 0.72rem; color: var(--text-muted); font-weight: 500; margin-top: 2px; line-height: 1.2;' })}</td>
                     <td>
                         ${planBadges ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:4px;">${planBadges}</div>` : ''}
-                        <div style="font-size: 0.76rem; color: var(--text-muted); line-height: 1.35;">${itens.length} item(ns): ${itemsSummary || '-'}</div>
+                        <div style="font-size: 0.76rem; color: var(--text-muted); line-height: 1.35;">${itens.length} item(ns)${progBadge}: ${itemsSummary || '-'}</div>
                     </td>
                     <td>
                         <span style="display:inline-block; font-size: 0.7rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: ${meta.bg}; color: ${meta.color}; border: 1px solid ${meta.border};">
                             ${meta.label}
                         </span>
+                        ${manualSub}
                         <div style="margin-top: 4px;">${notaCell}</div>
                     </td>
                     <td style="text-align: center; white-space: nowrap;" onclick="event.stopPropagation()">
@@ -1063,12 +1335,17 @@
                             <button type="button" class="btn-action" data-perm="manutencao_emissao_os:view" onclick="printMaintOS('${os.id}')" title="Imprimir / PDF da O.S." style="color: #0284c7; border-color: rgba(2,132,199,0.3);">
                                 <i data-lucide="printer" style="width: 14px;"></i>
                             </button>
-                            ${!isFaturada && hasPerm('manutencao_emissao_os', 'edit') ? `
+                            ${!isClosed && hasPerm('manutencao_emissao_os', 'edit') ? `
                                 <button type="button" class="btn-action edit" data-perm="manutencao_emissao_os:edit" onclick="openOSModal('${os.id}')" title="Editar O.S.">
                                     <i data-lucide="edit-2" style="width: 14px;"></i>
                                 </button>
-                                <button type="button" class="btn-action" data-perm="manutencao_emissao_os:edit" onclick="toggleOSExecutionStatus('${os.id}')" title="${os.status === 'EM_EXECUCAO' ? 'Voltar para Aberta' : 'Marcar Em Execução'}" style="color: #d97706;">
-                                    <i data-lucide="${os.status === 'EM_EXECUCAO' ? 'rotate-ccw' : 'play'}" style="width: 14px;"></i>
+                                ${os.status !== 'PARCIAL' ? `
+                                    <button type="button" class="btn-action" data-perm="manutencao_emissao_os:edit" onclick="toggleOSExecutionStatus('${os.id}')" title="${os.status === 'EM_EXECUCAO' ? 'Voltar para Aberta' : 'Marcar Em Execução'}" style="color: #d97706;">
+                                        <i data-lucide="${os.status === 'EM_EXECUCAO' ? 'rotate-ccw' : 'play'}" style="width: 14px;"></i>
+                                    </button>
+                                ` : ''}
+                                <button type="button" class="btn-action" data-perm="manutencao_emissao_os:edit" onclick="openConcluirOSModal('${os.id}')" title="Concluir O.S. manualmente" style="color: #0d9488; border-color: rgba(13,148,136,0.35);">
+                                    <i data-lucide="check-check" style="width: 14px;"></i>
                                 </button>
                             ` : ''}
                             ${hasPerm('manutencao_emissao_os', 'delete') ? `
@@ -1087,9 +1364,9 @@
     };
 
     function updateOSKPIs() {
-        const abertas = posState.ordensServico.filter(o => o.status === 'ABERTA').length;
+        const abertas = posState.ordensServico.filter(o => o.status === 'ABERTA' || o.status === 'AGENDADA' || o.status === 'PARCIAL').length;
         const exec = posState.ordensServico.filter(o => o.status === 'EM_EXECUCAO').length;
-        const faturadas = posState.ordensServico.filter(o => o.status === 'FATURADA').length;
+        const faturadas = posState.ordensServico.filter(o => o.status === 'FATURADA' || o.status === 'CONCLUIDA').length;
         const total = posState.ordensServico.length;
 
         const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
@@ -1772,7 +2049,7 @@
             return notify('Você não tem permissão para alterar o status da O.S.', 'error');
         }
         const os = posState.ordensServico.find(o => o.id === osId);
-        if (!os || os.status === 'FATURADA') return;
+        if (!os || ['FATURADA', 'CONCLUIDA', 'CANCELADA', 'PARCIAL'].includes(os.status)) return;
         const nextStatus = os.status === 'EM_EXECUCAO' ? 'ABERTA' : 'EM_EXECUCAO';
         const sb = getSb();
         if (!sb) return;
@@ -2736,6 +3013,15 @@
         const itensHtml = itens.length > 0 ? itens.map((it, idx) => {
             const acao = findLookupName(ms.acoes, it.acao_id, '');
             const tipo = findLookupName(ms.tipos, it.tipo_id, '');
+            const itStatus = String(it.status || 'PENDENTE').toUpperCase();
+            let itStatusBadge = '';
+            if (itStatus === 'FATURADO') {
+                itStatusBadge = `<span style="font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: rgba(16,185,129,0.14); color: #059669; border: 1px solid rgba(16,185,129,0.34);">Faturado${it.numero_nota ? ` · NF #${esc(it.numero_nota)}` : ''}</span>`;
+            } else if (itStatus === 'CONCLUIDO') {
+                itStatusBadge = `<span style="font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: rgba(13,148,136,0.14); color: #0d9488; border: 1px solid rgba(13,148,136,0.34);">Concluído${it.concluido_em ? ` · ${esc(new Date(it.concluido_em).toLocaleDateString('pt-BR'))}` : ''}</span>`;
+            } else {
+                itStatusBadge = `<span style="font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: rgba(245,158,11,0.14); color: #b45309; border: 1px solid rgba(245,158,11,0.34);">Pendente</span>`;
+            }
             let controleTxt = 'Sem controle futuro';
             if (it.controle_proxima_troca === 'KM' && it.intervalo_km) {
                 controleTxt = `A cada ${parseFloat(it.intervalo_km).toLocaleString('pt-BR')} km`;
@@ -2743,12 +3029,13 @@
                 controleTxt = `A cada ${it.intervalo_meses} mês(es)`;
             }
             return `
-                <div style="background: rgba(15, 23, 42, 0.025); border: 1px solid var(--border-card); border-radius: 10px; padding: 0.75rem 0.9rem;">
+                <div style="background: rgba(15, 23, 42, 0.025); border: 1px solid ${itStatus === 'PENDENTE' ? 'var(--border-card)' : (itStatus === 'FATURADO' ? 'rgba(16,185,129,0.3)' : 'rgba(13,148,136,0.3)')}; border-radius: 10px; padding: 0.75rem 0.9rem;">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.6rem; flex-wrap: wrap;">
                         <div style="font-weight: 800; font-size: 0.88rem; color: var(--text-main);">
                             <span style="color: #1a7a50; margin-right: 4px;">${idx + 1}.</span> ${esc(it.descricao || 'Serviço sem descrição')}
                         </div>
                         <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                            ${itStatusBadge}
                             ${acao ? `<span style="font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: rgba(59,130,246,0.12); color: #1d4ed8; border: 1px solid rgba(59,130,246,0.28);">${esc(acao)}</span>` : ''}
                             ${tipo ? `<span style="font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: rgba(16,185,129,0.12); color: #047857; border: 1px solid rgba(16,185,129,0.28);">${esc(tipo)}</span>` : ''}
                             ${it.plano_nome ? `<span style="font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: rgba(139,92,246,0.12); color: #6d28d9; border: 1px solid rgba(139,92,246,0.28);">${esc(it.plano_nome)}</span>` : ''}
@@ -2757,10 +3044,23 @@
                     <div style="margin-top: 0.4rem; display: flex; flex-wrap: wrap; gap: 0.85rem; font-size: 0.74rem; color: var(--text-muted);">
                         <span>Próx. Controle: <strong style="color: var(--text-main);">${esc(controleTxt)}</strong></span>
                         ${it.observacao ? `<span>Obs.: <strong style="color: var(--text-main);">${esc(it.observacao)}</strong></span>` : ''}
+                        ${it.concluido_por ? `<span>Baixado por: <strong style="color: var(--text-main);">${esc(it.concluido_por)}</strong></span>` : ''}
                     </div>
                 </div>
             `;
         }).join('') : `<div style="text-align: center; padding: 1.25rem; color: var(--text-muted); font-size: 0.82rem; border: 1px dashed var(--border-card); border-radius: 10px;">Nenhum item cadastrado nesta O.S.</div>`;
+
+        const detailProg = getOsItemsProgress(os);
+        const manualBannerHtml = os.concluida_manualmente ? `
+            <div style="grid-column: 1 / -1; background: rgba(13, 148, 136, 0.08); border: 1px solid rgba(13, 148, 136, 0.3); border-radius: 10px; padding: 0.75rem 0.95rem;">
+                <div style="font-size: 0.68rem; font-weight: 800; text-transform: uppercase; color: #0f766e;">O.S. Concluída Manualmente</div>
+                <div style="font-size: 0.82rem; font-weight: 600; color: var(--text-main); margin-top: 2px;">
+                    ${os.concluida_por ? `Por <strong>${esc(os.concluida_por)}</strong>` : ''}
+                    ${os.concluida_em ? ` em <strong>${esc(new Date(os.concluida_em).toLocaleString('pt-BR'))}</strong>` : ''}
+                    ${os.motivo_conclusao ? `<div style="margin-top:4px; color:#0f766e;">Motivo: ${esc(os.motivo_conclusao)}</div>` : ''}
+                </div>
+            </div>
+        ` : '';
 
         bodyEl.innerHTML = `
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 0.75rem; background: rgba(15, 23, 42, 0.025); border: 1px solid var(--border-card); border-radius: 12px; padding: 0.95rem;">
@@ -2776,6 +3076,11 @@
                 <div>
                     <div style="font-size: 0.65rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted);">Data de Emissão</div>
                     <div style="font-weight: 700; font-size: 0.86rem; color: var(--text-main); margin-top: 2px;">${esc(formatDateBR(os.data_emissao))}</div>
+                    ${(() => {
+                        const dOpen = getOSDaysOpen(os.data_emissao);
+                        if (!isOSOverdueAlert(os, posState.osAlertDays)) return '';
+                        return `<span class="os-overdue-pill" title="Limite configurado: > ${posState.osAlertDays} ${posState.osAlertDays === 1 ? 'dia' : 'dias'}"><i data-lucide="alert-triangle" style="width: 11px; height: 11px;"></i> Aberta há ${dOpen} ${dOpen === 1 ? 'dia' : 'dias'}</span>`;
+                    })()}
                 </div>
                 <div>
                     <div style="font-size: 0.65rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted);">Agendamento</div>
@@ -2796,12 +3101,13 @@
                     </div>
                 ` : ''}
                 ${notaCardHtml}
+                ${manualBannerHtml}
             </div>
 
             <div style="margin-top: 1.05rem;">
                 <div style="font-size: 0.78rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.55rem; display: flex; align-items: center; gap: 6px;">
                     <i data-lucide="wrench" style="width: 14px; height: 14px; color: #1a7a50;"></i>
-                    Serviços / Itens da O.S. (${itens.length})
+                    Serviços / Itens da O.S. (${itens.length}${detailProg.done > 0 ? ` • ${detailProg.done} baixado(s), ${detailProg.pending} pendente(s)` : ''})
                 </div>
                 <div style="display: flex; flex-direction: column; gap: 0.5rem;">
                     ${itensHtml}
@@ -2816,7 +3122,7 @@
             ` : ''}
         `;
 
-        const canEdit = os.status !== 'FATURADA' && os.status !== 'CANCELADA' && hasPerm('manutencao_emissao_os', 'edit');
+        const canEdit = !['FATURADA', 'CONCLUIDA', 'CANCELADA'].includes(os.status) && hasPerm('manutencao_emissao_os', 'edit');
         footerEl.innerHTML = `
             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                 <button type="button" class="btn btn-secondary" data-perm="manutencao_emissao_os:view" onclick="printMaintOS('${os.id}')" style="display: inline-flex; align-items: center; gap: 5px;">
@@ -2825,6 +3131,9 @@
                 ${canEdit ? `
                     <button type="button" class="btn btn-secondary" data-perm="manutencao_emissao_os:edit" onclick="closeOSDetailModal(); openOSModal('${os.id}');" style="display: inline-flex; align-items: center; gap: 5px; color: #1a7a50;">
                         <i data-lucide="edit-2" style="width: 14px;"></i> Editar O.S.
+                    </button>
+                    <button type="button" class="btn btn-secondary" data-perm="manutencao_emissao_os:edit" onclick="closeOSDetailModal(); openConcluirOSModal('${os.id}');" style="display: inline-flex; align-items: center; gap: 5px; color: #0d9488; border-color: rgba(13,148,136,0.35);">
+                        <i data-lucide="check-check" style="width: 14px;"></i> Concluir O.S.
                     </button>
                 ` : ''}
                 ${notaRef ? `
@@ -2841,11 +3150,152 @@
         if (window.lucide) lucide.createIcons();
     };
 
-    // Fecha modais de Planos / O.S. / Detalhes / Card do Condutor com ESC (respeitando modais sobrepostos)
+    // --------------------------------------------------------------------------
+    //  CONCLUSÃO MANUAL DE O.S.
+    // --------------------------------------------------------------------------
+    window.openConcluirOSModal = function (osId) {
+        if (!hasPerm('manutencao_emissao_os', 'edit')) {
+            return notify('Você não tem permissão para concluir Ordens de Serviço.', 'error');
+        }
+        const os = (posState.ordensServico || []).find(o => String(o.id) === String(osId));
+        if (!os) return;
+        if (['FATURADA', 'CONCLUIDA', 'CANCELADA'].includes(os.status)) {
+            return notify(`Esta O.S. já está com status ${os.status}.`, 'info');
+        }
+        posState.concludingOsId = os.id;
+        const modal = document.getElementById('modalConcluirOS');
+        if (!modal) return;
+
+        const ms = getMState();
+        const veh = (ms.vehicles || []).find(v => String(v.id) === String(os.veiculo_id));
+        const forn = (ms.oficinas || []).find(f => String(f.id) === String(os.oficina_id));
+        const prog = getOsItemsProgress(os);
+        const pendingItens = (os.itens || []).filter(isOsItemPending);
+
+        const sub = document.getElementById('concluirOsSubTitle');
+        if (sub) sub.textContent = `${os.numero_os || 'O.S.'} • ${veh?.placa || 'N/I'}${veh?.modelo ? ` (${veh.modelo})` : ''}`;
+
+        const sumBox = document.getElementById('concluirOsSummaryBox');
+        if (sumBox) {
+            sumBox.innerHTML = `
+                <div><strong>Oficina:</strong> ${esc(forn?.nome_fantasia || forn?.nome || 'N/I')}</div>
+                <div style="margin-top:3px;"><strong>Progresso atual:</strong> ${prog.done} de ${prog.total} item(ns) baixado(s) • <strong>${prog.pending} pendente(s)</strong></div>
+            `;
+        }
+
+        const pendBox = document.getElementById('concluirOsPendingBox');
+        const pendList = document.getElementById('concluirOsPendingList');
+        const markChk = document.getElementById('concluirOsMarkPending');
+        if (pendBox && pendList) {
+            if (pendingItens.length > 0) {
+                pendBox.style.display = 'block';
+                pendList.innerHTML = pendingItens.map((it, idx) => `
+                    <div style="padding:0.4rem 0.65rem; border-radius:8px; background:rgba(245,158,11,0.09); border:1px solid rgba(245,158,11,0.28); font-size:0.78rem; font-weight:700; color:#92400e;">
+                        ${idx + 1}. ${esc(it.descricao || 'Serviço')}
+                    </div>
+                `).join('');
+                if (markChk) markChk.checked = true;
+            } else {
+                pendBox.style.display = 'none';
+            }
+        }
+
+        const motivoEl = document.getElementById('concluirOsMotivo');
+        if (motivoEl) motivoEl.value = '';
+
+        modal.classList.add('active');
+        if (window.lucide) lucide.createIcons();
+        setTimeout(() => { if (motivoEl) motivoEl.focus(); }, 100);
+    };
+
+    window.closeConcluirOSModal = function () {
+        posState.concludingOsId = null;
+        const modal = document.getElementById('modalConcluirOS');
+        if (modal) modal.classList.remove('active');
+    };
+
+    window.confirmConcluirOS = async function () {
+        const osId = posState.concludingOsId;
+        if (!osId) return;
+        const os = (posState.ordensServico || []).find(o => String(o.id) === String(osId));
+        if (!os) return;
+        const sb = getSb();
+        if (!sb) return;
+
+        const btn = document.getElementById('btnConfirmConcluirOS');
+        if (btn) btn.disabled = true;
+
+        try {
+            const motivo = String(document.getElementById('concluirOsMotivo')?.value || '').trim();
+            const markPending = document.getElementById('concluirOsMarkPending')?.checked !== false;
+            const nowIso = new Date().toISOString();
+            const userNome = window.currentUserDisplayName || window.currentUserEmail || window.currentUserName || 'Sistema';
+
+            const fullPayload = {
+                status: 'CONCLUIDA',
+                concluida_manualmente: true,
+                motivo_conclusao: motivo || null,
+                concluida_em: nowIso,
+                concluida_por: userNome,
+                updated_at: nowIso
+            };
+
+            let { error: osErr } = await sb.from('manutencao_ordens_servico').update(fullPayload).eq('id', osId);
+            if (osErr && (String(osErr.code || '') === '42703' || String(osErr.message || '').toLowerCase().includes('column'))) {
+                const retry = await sb.from('manutencao_ordens_servico').update({
+                    status: 'CONCLUIDA',
+                    updated_at: nowIso
+                }).eq('id', osId);
+                osErr = retry.error;
+            }
+            if (osErr) throw osErr;
+
+            const pendingItens = (os.itens || []).filter(isOsItemPending);
+            if (markPending && pendingItens.length > 0) {
+                const { error: itErr } = await sb.from('manutencao_os_itens').update({
+                    status: 'CONCLUIDO',
+                    concluido_em: nowIso,
+                    concluido_por: userNome
+                }).in('id', pendingItens.map(it => it.id));
+                if (itErr && String(itErr.code || '') !== '42703') {
+                    console.warn('[Concluir O.S.] Aviso ao marcar itens pendentes como concluídos:', itErr);
+                }
+            }
+
+            const origemIds = collectOsOrigemMaintIds(os);
+            if (origemIds.length > 0) {
+                await sb.from('manutencoes').update({
+                    status: 'CONCLUIDO',
+                    autorizacao_motivo: `Concluído manualmente pela ${os.numero_os || 'O.S.'}${motivo ? ` — ${motivo}` : ''}`,
+                    autorizado_em: nowIso
+                }).in('id', origemIds).eq('status', 'AGENDADO');
+            }
+
+            if (typeof window.registrarLog === 'function') {
+                window.registrarLog('manutencao', 'ALTERAÇÃO', `Concluiu manualmente a ${os.numero_os || osId}${motivo ? ` — Motivo: ${motivo}` : ''}.`);
+            }
+
+            closeConcluirOSModal();
+            notify(`${os.numero_os || 'O.S.'} concluída manualmente com sucesso!`);
+            await loadPlanosAndOSData();
+        } catch (err) {
+            alert('Erro ao concluir O.S.: ' + err.message);
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    };
+
+    // Fecha modais de Planos / O.S. / Detalhes / Card do Condutor / Concluir com ESC (respeitando modais sobrepostos)
     document.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape') return;
         const viewCompraModal = document.getElementById('viewCompraModal');
         if (viewCompraModal && viewCompraModal.classList.contains('active')) {
+            return;
+        }
+        const concluirModal = document.getElementById('modalConcluirOS');
+        if (concluirModal && concluirModal.classList.contains('active')) {
+            e.preventDefault();
+            closeConcluirOSModal();
             return;
         }
         const driverCardModal = document.getElementById('modalDriverCard');

@@ -3169,6 +3169,139 @@
             font-weight: 700;
             color: #334155;
         }
+
+        /* Alerta de O.S. em aberto há mais de X dias */
+        tr.os-row-overdue {
+            background: rgba(239, 68, 68, 0.08) !important;
+        }
+        tr.os-row-overdue:hover {
+            background: rgba(239, 68, 68, 0.14) !important;
+        }
+        tr.os-row-overdue td:first-child {
+            box-shadow: inset 3px 0 0 #ef4444;
+        }
+        .os-overdue-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            margin-top: 4px;
+            padding: 2px 7px;
+            border-radius: 6px;
+            font-size: 0.68rem;
+            font-weight: 800;
+            background: rgba(239, 68, 68, 0.12);
+            color: #dc2626;
+            border: 1px solid rgba(239, 68, 68, 0.32);
+            white-space: nowrap;
+        }
+        .os-tab-alert-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 20px;
+            height: 20px;
+            padding: 0 6px;
+            border-radius: 999px;
+            background: #ef4444;
+            color: #ffffff;
+            font-size: 0.68rem;
+            font-weight: 800;
+            margin-left: 6px;
+            line-height: 1;
+        }
+        .os-alert-top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+            margin: 0.65rem 0 0.85rem;
+            padding: 0.65rem 0.95rem;
+            border-radius: 12px;
+            border: 1px solid var(--border-card);
+            background: var(--bg-card);
+            transition: background 0.2s ease, border-color 0.2s ease;
+        }
+        .os-alert-top-bar.has-overdue {
+            background: rgba(239, 68, 68, 0.07);
+            border-color: rgba(239, 68, 68, 0.3);
+        }
+        .os-alert-indicator-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.42rem 0.8rem;
+            border-radius: 9px;
+            border: 1px solid transparent;
+            background: transparent;
+            color: var(--text-main);
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .os-alert-top-bar.has-overdue .os-alert-indicator-btn {
+            color: #dc2626;
+        }
+        .os-alert-indicator-btn:hover {
+            background: rgba(239, 68, 68, 0.1);
+        }
+        .os-alert-indicator-btn.active {
+            background: #ef4444;
+            color: #ffffff !important;
+            border-color: #dc2626;
+            box-shadow: 0 2px 8px rgba(239, 68, 68, 0.25);
+        }
+        .os-alert-filter-tag {
+            font-size: 0.66rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(239, 68, 68, 0.12);
+            color: #dc2626;
+            border: 1px solid rgba(239, 68, 68, 0.28);
+        }
+        .os-alert-indicator-btn.active .os-alert-filter-tag {
+            background: rgba(255, 255, 255, 0.22);
+            color: #ffffff;
+            border-color: rgba(255, 255, 255, 0.38);
+        }
+        .os-alert-config-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.4rem 0.8rem;
+            border-radius: 9px;
+            border: 1px solid var(--border-card);
+            background: var(--bg-main);
+            color: var(--text-main);
+            font-size: 0.76rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .os-alert-config-btn:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+        }
+        .os-alert-config-inline {
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+            flex-wrap: wrap;
+        }
+        .os-alert-config-inline input[type="number"] {
+            width: 78px;
+            padding: 0.36rem 0.55rem;
+            border-radius: 8px;
+            border: 1px solid var(--border-card);
+            background: var(--bg-main);
+            color: var(--text-main);
+            font-size: 0.8rem;
+            font-weight: 700;
+            text-align: center;
+        }
     </style>
     <script src="config.js"></script>
 </head>
@@ -3204,6 +3337,7 @@
             <div class="tab-item" onclick="switchMainTab('os')" data-perm="manutencao_emissao_os:view">
                 <i data-lucide="file-check-2" style="width: 18px;"></i>
                 Emissão de O.S.
+                <span id="osTabAlertBadge" class="os-tab-alert-badge" style="display: none;" title="O.S. abertas acima do prazo de alerta">0</span>
             </div>
             <div class="tab-item" onclick="switchMainTab('planos')" data-perm="manutencao_planos:view">
                 <i data-lucide="clipboard-list" style="width: 18px;"></i>
@@ -3562,8 +3696,34 @@
                 <button type="button" class="os-filter-pill active" data-status="TODOS" onclick="setOSStatusFilter('TODOS')">Todas</button>
                 <button type="button" class="os-filter-pill" data-status="ABERTA" onclick="setOSStatusFilter('ABERTA')">Abertas</button>
                 <button type="button" class="os-filter-pill" data-status="EM_EXECUCAO" onclick="setOSStatusFilter('EM_EXECUCAO')">Em Execução</button>
+                <button type="button" class="os-filter-pill" data-status="PARCIAL" onclick="setOSStatusFilter('PARCIAL')">Parciais</button>
                 <button type="button" class="os-filter-pill" data-status="FATURADA" onclick="setOSStatusFilter('FATURADA')">Faturadas</button>
+                <button type="button" class="os-filter-pill" data-status="CONCLUIDA" onclick="setOSStatusFilter('CONCLUIDA')">Concluídas</button>
                 <button type="button" class="os-filter-pill" data-status="CANCELADA" onclick="setOSStatusFilter('CANCELADA')">Canceladas</button>
+            </div>
+
+            <!-- Indicador e Configuração de Alerta de O.S. em Aberto há mais de X dias -->
+            <div id="osAlertTopBar" class="os-alert-top-bar">
+                <button type="button" id="osAlertFilterBtn" class="os-alert-indicator-btn" onclick="toggleOSOverdueFilter()" title="Clique para filtrar somente as O.S. acima do prazo">
+                    <i data-lucide="alert-triangle" style="width: 16px; height: 16px;"></i>
+                    <span id="osAlertIndicatorText">Nenhuma O.S. acima do prazo de 7 dias</span>
+                    <span id="osAlertFilterTag" class="os-alert-filter-tag" style="display: none;">Filtrar</span>
+                </button>
+                <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                    <button type="button" id="osAlertConfigBtn" class="os-alert-config-btn" data-perm="manutencao_emissao_os:edit" onclick="toggleOSAlertConfigEdit()" title="Configurar limite de dias em aberto para alerta visual">
+                        <i data-lucide="sliders-horizontal" style="width: 14px; height: 14px;"></i>
+                        <span id="osAlertConfigBtnText">Alerta: &gt; 7d</span>
+                    </button>
+                    <div id="osAlertConfigInline" class="os-alert-config-inline" style="display: none;">
+                        <span style="font-size: 0.74rem; font-weight: 700; color: var(--text-muted);">Alertar após</span>
+                        <input type="number" id="osAlertDaysInput" min="0" max="3650" step="1" value="7"
+                               onkeydown="if(event.key==='Enter'){event.preventDefault();saveOSAlertDays();}else if(event.key==='Escape'){event.preventDefault();toggleOSAlertConfigEdit(false);}">
+                        <span style="font-size: 0.74rem; font-weight: 700; color: var(--text-muted);">dias</span>
+                        <button type="button" onclick="saveOSAlertDays()" style="padding: 0.36rem 0.75rem; border-radius: 8px; border: none; background: #10b981; color: #fff; font-size: 0.74rem; font-weight: 800; cursor: pointer;">Salvar</button>
+                        <button type="button" onclick="toggleOSAlertConfigEdit(false)" style="padding: 0.36rem 0.65rem; border-radius: 8px; border: 1px solid var(--border-card); background: var(--bg-main); color: var(--text-muted); font-size: 0.74rem; font-weight: 700; cursor: pointer;">Cancelar</button>
+                        <span style="font-size: 0.68rem; color: var(--text-muted);">0 = desativar</span>
+                    </div>
+                </div>
             </div>
 
             <!-- Barra Contextual de Seleção de O.S. para Gerar Card do Condutor -->
@@ -3819,6 +3979,23 @@
                 </div>
             </div>
             <form id="maintForm">
+                <!-- Vincular O.S. em aberto / parcial (apenas novo lançamento) -->
+                <div id="maintManualOsPanel" style="display:none; margin-bottom: 1rem; padding: 0.85rem 1rem; border-radius: 12px; background: rgba(16, 185, 129, 0.07); border: 1px solid rgba(16, 185, 129, 0.28);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.5rem;">
+                        <label style="margin:0; font-size:0.78rem; font-weight:800; color:#047857; display:flex; align-items:center; gap:0.4rem;">
+                            <i data-lucide="file-check-2" style="width:15px; height:15px;"></i>
+                            Vincular Ordem de Serviço (O.S. Aberta / Parcial)
+                            <span id="maintManualOsCountBadge" style="font-size:0.65rem; font-weight:800; padding:2px 7px; border-radius:999px; background:rgba(16,185,129,0.16); color:#047857; border:1px solid rgba(16,185,129,0.32);">0</span>
+                        </label>
+                        <button type="button" id="btnClearMaintManualOs" onclick="clearMaintManualOs()" style="display:none; font-size:0.72rem; font-weight:700; color:#dc2626; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); border-radius:7px; padding:3px 9px; cursor:pointer;">
+                            Desvincular O.S.
+                        </button>
+                    </div>
+                    <select id="maint_os_select" onchange="handleMaintManualOsSelect(this.value)" style="width:100%; padding:0.55rem 0.75rem; border-radius:9px; border:1px solid rgba(16,185,129,0.35); background:var(--bg-card); color:var(--text-main); font-size:0.82rem; font-weight:600;">
+                        <option value="">Sem vínculo de O.S. (registro manual livre)</option>
+                    </select>
+                    <div id="maintManualOsInfo" style="display:none; margin-top:0.45rem; font-size:0.74rem; color:#065f46; line-height:1.35;"></div>
+                </div>
                 <div class="form-grid">
                     <!-- Seção: Identificação -->
                     <div class="form-group full" style="margin-bottom: 0.5rem;">
@@ -4736,8 +4913,47 @@
         </div>
     </div>
 
-    <script src="manutencao.js?v=20261223_controle_pneus"></script>
-    <script src="manutencao_planos_os.js?v=20261221_fantasia_fornecedor"></script>
+    <!-- Modal: Concluir O.S. Manualmente -->
+    <div id="modalConcluirOS" class="modal" style="z-index: 10040;" onclick="if(event.target===this) closeConcluirOSModal()">
+        <div class="modal-content" style="max-width: 560px; width: 94vw;">
+            <div class="modal-header">
+                <div style="display:flex; align-items:center; gap:0.55rem;">
+                    <div style="width:36px; height:36px; border-radius:10px; background:rgba(13,148,136,0.14); color:#0d9488; display:flex; align-items:center; justify-content:center;">
+                        <i data-lucide="check-check" style="width:18px; height:18px;"></i>
+                    </div>
+                    <div>
+                        <h2 style="margin:0; font-size:1.15rem;">Concluir O.S. Manualmente</h2>
+                        <div id="concluirOsSubTitle" style="font-size:0.78rem; color:var(--text-muted); font-weight:600;">—</div>
+                    </div>
+                </div>
+                <button type="button" class="close-btn" onclick="closeConcluirOSModal()"><i data-lucide="x"></i></button>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:0.9rem; margin-top:0.5rem;">
+                <div id="concluirOsSummaryBox" style="padding:0.75rem 0.9rem; border-radius:10px; background:rgba(15,23,42,0.03); border:1px solid var(--border-card); font-size:0.82rem;"></div>
+                <div id="concluirOsPendingBox" style="display:none;">
+                    <div style="font-size:0.72rem; font-weight:800; text-transform:uppercase; color:var(--text-muted); margin-bottom:0.35rem;">Itens ainda pendentes nesta O.S.</div>
+                    <div id="concluirOsPendingList" style="display:flex; flex-direction:column; gap:0.35rem; max-height:160px; overflow-y:auto;"></div>
+                    <label style="display:flex; align-items:center; gap:0.5rem; margin-top:0.6rem; font-size:0.8rem; font-weight:600; color:var(--text-main); cursor:pointer;">
+                        <input type="checkbox" id="concluirOsMarkPending" checked style="width:16px; height:16px; accent-color:#0d9488;">
+                        Marcar todos os itens pendentes como concluídos
+                    </label>
+                </div>
+                <div class="form-group" style="margin:0;">
+                    <label style="font-size:0.75rem; font-weight:700;">Motivo / Observação da Conclusão (opcional)</label>
+                    <textarea id="concluirOsMotivo" rows="3" placeholder="Ex: Serviço realizado internamente, cancelado em acordo com a oficina, lançado por fora..." style="width:100%; padding:0.65rem 0.8rem; border-radius:10px; border:1px solid var(--border-card); background:var(--bg-card); color:var(--text-main); font-size:0.84rem; resize:vertical;"></textarea>
+                </div>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:0.6rem; margin-top:1.15rem;">
+                <button type="button" class="btn-secondary" onclick="closeConcluirOSModal()" style="border-radius:10px; padding:0.55rem 1.05rem; font-weight:700;">Cancelar (Esc)</button>
+                <button type="button" id="btnConfirmConcluirOS" onclick="confirmConcluirOS()" style="background:#0d9488; color:#fff; border:none; border-radius:10px; padding:0.55rem 1.2rem; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:0.4rem;">
+                    <i data-lucide="check-check" style="width:15px; height:15px;"></i> Confirmar Conclusão
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="manutencao.js?v=20261223_os_parcial_concluir"></script>
+    <script src="manutencao_planos_os.js?v=20261223_os_alerta_dias"></script>
     <script src="manutencao_pneus.js?v=20261223_controle_pneus"></script>
     <script src="orb_menu.js"></script>
     <script>
