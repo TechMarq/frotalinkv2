@@ -855,6 +855,94 @@
         }
         .hist-result-count strong { color: var(--text-main); }
         .hist-export-btns { display: flex; gap: 0.5rem; }
+        /* ==================== FOTO DE PERFIL (DP FUNCIONÁRIOS) ==================== */
+        .dp-photo-bar {
+            display: flex;
+            align-items: center;
+            gap: 0.9rem;
+            padding: 0.75rem 0.9rem;
+            border-radius: 12px;
+            background: rgba(45, 158, 107, 0.08);
+            border: 1px dashed rgba(45, 158, 107, 0.38);
+            margin-bottom: 1rem;
+            flex-wrap: wrap;
+        }
+        .dp-photo-bar.drag-active {
+            border-color: #10b981;
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+        }
+        .dp-photo-preview {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, var(--primary), #10b981);
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 1.15rem;
+            cursor: pointer;
+            flex-shrink: 0;
+            border: 2px solid rgba(45, 158, 107, 0.35);
+        }
+        .dp-photo-preview img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .dp-table-avatar {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            object-fit: cover;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.66rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, var(--primary), #10b981);
+            color: #ffffff;
+            flex-shrink: 0;
+            border: 1px solid rgba(45, 158, 107, 0.3);
+        }
+        .dp-ficha-avatar-btn {
+            position: relative;
+            width: 68px;
+            height: 68px;
+            border-radius: 50%;
+            overflow: hidden;
+            cursor: pointer;
+            flex-shrink: 0;
+            border: 2px solid rgba(45, 158, 107, 0.4);
+            background: linear-gradient(135deg, var(--primary), #10b981);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: #ffffff;
+            box-shadow: 0 4px 15px rgba(16, 185, 129, 0.25);
+        }
+        .dp-ficha-avatar-btn img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .dp-ficha-avatar-btn .dp-ficha-av-tip {
+            position: absolute;
+            inset: auto 0 0 0;
+            background: rgba(15, 23, 42, 0.72);
+            color: #fff;
+            font-size: 0.56rem;
+            font-weight: 700;
+            text-align: center;
+            padding: 2px 0;
+            opacity: 0;
+            transition: opacity 0.16s;
+        }
+        .dp-ficha-avatar-btn:hover .dp-ficha-av-tip { opacity: 1; }
     </style>
 </head>
 
@@ -1719,6 +1807,23 @@
         </div>
         <div class="modal-body">
             <form id="form-funcionario" onsubmit="return false;">
+                <div class="dp-photo-bar"
+                     ondragover="event.preventDefault(); this.classList.add('drag-active');"
+                     ondragleave="this.classList.remove('drag-active');"
+                     ondrop="event.preventDefault(); this.classList.remove('drag-active'); if(event.dataTransfer.files[0]) handleDpFuncPhotoSelected({ target: { files: event.dataTransfer.files } });">
+                    <div class="dp-photo-preview" id="dpFuncPhotoPreview"
+                         onclick="document.getElementById('dpFuncPhotoInput').click()"
+                         title="Clique para escolher a foto do funcionário">FN</div>
+                    <div style="flex:1; min-width:190px;">
+                        <div style="font-size:0.82rem; font-weight:800; color:var(--text-main);">Foto do Funcionário</div>
+                        <div style="font-size:0.7rem; color:var(--text-muted); margin-top:2px;">Clique, arraste ou cole (Ctrl+V) uma imagem JPG/PNG/WEBP (máx. 5 MB).</div>
+                    </div>
+                    <input type="file" id="dpFuncPhotoInput" accept="image/*" style="display:none;" onchange="handleDpFuncPhotoSelected(event)">
+                    <div style="display:flex; gap:0.45rem;">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('dpFuncPhotoInput').click()">Escolher Foto</button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="btnRemoveDpFuncPhoto" onclick="removeDpFuncPhoto()" style="display:none; color:#ef4444;">Remover</button>
+                    </div>
+                </div>
                 <div class="form-grid">
                     <div class="form-section-title">📋 Dados Pessoais</div>
                     <div class="form-group span-2">
@@ -2956,6 +3061,7 @@
      MODAL: FICHA DO FUNCIONÁRIO (VIEW)
 ════════════════════════════════════════════ -->
 <div id="modal-ficha" class="dp-modal-overlay">
+<input type="file" id="dpFichaPhotoInput" accept="image/*" style="display:none;" onchange="handleDpFichaPhotoSelected(event)">
     <div class="dp-modal wide">
         <div class="modal-header">
             <div class="modal-title"><i data-lucide="user"></i> Ficha do Funcionário</div>
@@ -3110,7 +3216,7 @@
 
 <div id="dp-toast"><i data-lucide="info" style="width:16px;flex-shrink:0;"></i><span id="dp-toast-msg"></span></div>
 
-<script src="dp.js"></script>
+<script src="dp.js?v=20261223_foto_funcionarios"></script>
 <script src="orb_menu.js"></script>
 </body>
 </html>

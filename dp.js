@@ -803,8 +803,9 @@ function renderFuncionarios() {
         <tr>
             <td data-label="Matrícula">${f.matricula || '<span style="color:var(--text-muted)">—</span>'}</td>
             <td data-label="Nome" style="font-weight:600;">
-                <a href="javascript:void(0)" onclick="verFicha('${f.id}')" style="color:var(--text-main); text-decoration:none; transition:color 0.15s;" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='var(--text-main)'" title="Clique para abrir a ficha de ${f.nome_completo}">
-                    ${f.nome_completo}
+                <a href="javascript:void(0)" onclick="verFicha('${f.id}')" style="color:var(--text-main); text-decoration:none; transition:color 0.15s; display:inline-flex; align-items:center; gap:0.5rem;" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='var(--text-main)'" title="Clique para abrir a ficha de ${f.nome_completo}">
+                    ${f.foto_url ? `<img src="${String(f.foto_url).replace(/"/g, '&quot;')}" class="dp-table-avatar" alt="">` : `<span class="dp-table-avatar">${getDpInitials(f.nome_completo)}</span>`}
+                    <span>${f.nome_completo}</span>
                 </a>
             </td>
             <td data-label="Cargo">${f.cargo_nome || '<span style="color:var(--text-muted)">—</span>'}</td>
@@ -1515,10 +1516,168 @@ function abrirModalBeneficioCatalogo() {
     lucide.createIcons();
 }
 
+let pendingDpFuncPhotoFile = null;
+let pendingDpFuncRemovePhoto = false;
+
+function getDpInitials(nome) {
+    const parts = String(nome || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'FN';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function isMissingDpPhotoColErr(err) {
+    const msg = String(err?.message || '').toLowerCase();
+    return err?.code === '42703' || err?.code === 'PGRST204' || msg.includes('foto_url') || msg.includes('foto_path');
+}
+
+function renderDpFuncPhotoPreview(func = null, localPreviewUrl = null) {
+    const el = document.getElementById('dpFuncPhotoPreview');
+    const remBtn = document.getElementById('btnRemoveDpFuncPhoto');
+    if (!el) return;
+    if (localPreviewUrl) {
+        el.innerHTML = `<img src="${localPreviewUrl}" alt="Foto">`;
+        if (remBtn) remBtn.style.display = 'inline-flex';
+    } else if (!pendingDpFuncRemovePhoto && func?.foto_url) {
+        el.innerHTML = `<img src="${String(func.foto_url).replace(/"/g, '&quot;')}" alt="Foto">`;
+        if (remBtn) remBtn.style.display = 'inline-flex';
+    } else {
+        const nomeVal = document.getElementById('func-nome')?.value || func?.nome_completo || '';
+        el.textContent = getDpInitials(nomeVal);
+        if (remBtn) remBtn.style.display = 'none';
+    }
+}
+
+window.handleDpFuncPhotoSelected = (event) => {
+    const file = event?.target?.files?.[0];
+    if (!file) return;
+    if (!file.type || !file.type.startsWith('image/')) {
+        toast('Selecione apenas imagens JPG, PNG ou WEBP.', 'error');
+        return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+        toast('A foto deve ter no máximo 5 MB.', 'error');
+        return;
+    }
+    pendingDpFuncPhotoFile = file;
+    pendingDpFuncRemovePhoto = false;
+    const reader = new FileReader();
+    reader.onload = (ev) => renderDpFuncPhotoPreview(null, ev.target.result);
+    reader.readAsDataURL(file);
+};
+
+window.removeDpFuncPhoto = () => {
+    pendingDpFuncPhotoFile = null;
+    pendingDpFuncRemovePhoto = true;
+    const inp = document.getElementById('dpFuncPhotoInput');
+    if (inp) inp.value = '';
+    renderDpFuncPhotoPreview(null, null);
+};
+
+async function uploadDpFuncPhoto(funcId, file) {
+    if (!funcId || !file) return null;
+    if (!file.type || !file.type.startsWith('image/')) throw new Error('Envie apenas imagens JPG, PNG ou WEBP.');
+    if (file.size > 5 * 1024 * 1024) throw new Error('A foto deve ter no máximo 5 MB.');
+
+    const cleanName = String(file.name || 'foto.jpg').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const storagePath = `dp_funcionarios/${funcId}/${Date.now()}_${cleanName}`;
+    const { error: upErr } = await sb.storage.from('veiculo-historico').upload(storagePath, file, { cacheControl: '3600', upsert: false });
+    if (upErr) throw upErr;
+
+    const { data: pubData } = sb.storage.from('veiculo-historico').getPublicUrl(storagePath);
+    const foto_url = pubData?.publicUrl || '';
+    const oldFunc = dpFuncionarios.find(x => x.id === funcId);
+    const oldPath = oldFunc?.foto_path || null;
+
+    const { error: dbErr } = await sb.from('dp_funcionarios').update({ foto_url, foto_path: storagePath }).eq('id', funcId);
+    if (dbErr) {
+        if (isMissingDpPhotoColErr(dbErr)) {
+            throw new Error('Execute sql/65_fotos_dp_e_comercial_prestadores.sql no Supabase para salvar fotos de funcionários.');
+        }
+        throw dbErr;
+    }
+    if (oldPath && oldPath !== storagePath) {
+        try { await sb.storage.from('veiculo-historico').remove([oldPath]); } catch {}
+    }
+    if (oldFunc) {
+        oldFunc.foto_url = foto_url;
+        oldFunc.foto_path = storagePath;
+    }
+    return { foto_url, foto_path: storagePath };
+}
+
+async function removeDpFuncPhotoFromDb(funcId) {
+    const f = dpFuncionarios.find(x => x.id === funcId);
+    if (!f) return;
+    const oldPath = f.foto_path;
+    const { error } = await sb.from('dp_funcionarios').update({ foto_url: null, foto_path: null }).eq('id', funcId);
+    if (error && !isMissingDpPhotoColErr(error)) throw error;
+    if (oldPath) {
+        try { await sb.storage.from('veiculo-historico').remove([oldPath]); } catch {}
+    }
+    f.foto_url = null;
+    f.foto_path = null;
+}
+
+window.handleDpFichaPhotoSelected = async (event) => {
+    const file = event?.target?.files?.[0];
+    if (!file || !fichaFuncId) return;
+    try {
+        await uploadDpFuncPhoto(fichaFuncId, file);
+        if (event.target) event.target.value = '';
+        await loadFuncionarios();
+        renderFuncionarios();
+        verFicha(fichaFuncId);
+        toast('Foto atualizada!', 'success');
+    } catch (err) {
+        toast('Erro ao enviar foto: ' + (err.message || err), 'error');
+    }
+};
+
+if (!window._dpPhotoPasteListener) {
+    window._dpPhotoPasteListener = true;
+    document.addEventListener('paste', async (e) => {
+        const modalFuncOpen = document.getElementById('modal-funcionario')?.classList.contains('open');
+        const modalFichaOpen = document.getElementById('modal-ficha')?.classList.contains('open');
+        if (!modalFuncOpen && !modalFichaOpen) return;
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        for (const it of items) {
+            if (it.type && it.type.startsWith('image/')) {
+                const file = it.getAsFile();
+                if (!file) continue;
+                if (modalFichaOpen && !modalFuncOpen && fichaFuncId) {
+                    try {
+                        await uploadDpFuncPhoto(fichaFuncId, file);
+                        await loadFuncionarios();
+                        renderFuncionarios();
+                        verFicha(fichaFuncId);
+                        toast('Foto atualizada!', 'success');
+                    } catch (err) {
+                        toast('Erro ao colar foto: ' + (err.message || err), 'error');
+                    }
+                } else if (modalFuncOpen) {
+                    pendingDpFuncPhotoFile = file;
+                    pendingDpFuncRemovePhoto = false;
+                    const reader = new FileReader();
+                    reader.onload = (ev) => renderDpFuncPhotoPreview(null, ev.target.result);
+                    reader.readAsDataURL(file);
+                }
+                break;
+            }
+        }
+    });
+}
+
 function abrirModalFuncionario() {
     editIds.funcionario = null;
+    pendingDpFuncPhotoFile = null;
+    pendingDpFuncRemovePhoto = false;
+    const phInp = document.getElementById('dpFuncPhotoInput');
+    if (phInp) phInp.value = '';
     document.getElementById('modal-func-title').textContent = 'Novo Funcionário';
     document.getElementById('form-funcionario').reset();
+    renderDpFuncPhotoPreview(null, null);
     document.querySelectorAll('#modal-funcionario .input-error').forEach(el => el.classList.remove('input-error'));
     document.getElementById('func-motivo-deslig-wrap').style.display = 'none';
     document.getElementById('func-data-demissao-wrap').style.display = 'none';
@@ -1707,6 +1866,11 @@ function editarFuncionario(id) {
     const isDesligado = f.status === 'DESLIGADO';
     document.getElementById('func-motivo-deslig-wrap').style.display = isDesligado ? 'flex' : 'none';
     document.getElementById('func-data-demissao-wrap').style.display = isDesligado ? 'flex' : 'none';
+    pendingDpFuncPhotoFile = null;
+    pendingDpFuncRemovePhoto = false;
+    const phInp = document.getElementById('dpFuncPhotoInput');
+    if (phInp) phInp.value = '';
+    renderDpFuncPhotoPreview(f, null);
     abrirModalPadrao('modal-funcionario');
     lucide.createIcons();
 }
@@ -1982,8 +2146,14 @@ function verFicha(id) {
             <!-- BLOCÃO ESQUERDA: NOME, CARGO E STATUS -->
             <div style="display:flex; flex-direction:column; justify-content:center; gap:1rem; padding:1.25rem; background:rgba(45,158,107,0.06); border:1px solid rgba(45,158,107,0.18); border-radius:16px;">
                 <div style="display:flex; align-items:center; gap:1.25rem;">
-                    <div style="width:68px; height:68px; border-radius:50%; background:linear-gradient(135deg,var(--primary),#10b981); display:flex; align-items:center; justify-content:center; font-size:1.6rem; font-weight:800; color:#fff; flex-shrink:0; box-shadow:0 4px 15px rgba(16,185,129,0.25);">
-                        ${f.nome_completo.split(' ').slice(0,2).map(n=>n[0]).join('')}
+                    <div class="dp-ficha-avatar-btn"
+                         onclick="document.getElementById('dpFichaPhotoInput').click()"
+                         ondragover="event.preventDefault(); this.style.borderColor='#10b981';"
+                         ondragleave="this.style.borderColor='';"
+                         ondrop="event.preventDefault(); this.style.borderColor=''; if(event.dataTransfer.files[0]) handleDpFichaPhotoSelected({ target: { files: event.dataTransfer.files } });"
+                         title="Clique, arraste ou cole (Ctrl+V) para alterar a foto">
+                        ${f.foto_url ? `<img src="${String(f.foto_url).replace(/"/g, '&quot;')}" alt="">` : getDpInitials(f.nome_completo)}
+                        <span class="dp-ficha-av-tip">${f.foto_url ? 'Trocar' : 'Foto'}</span>
                     </div>
                     <div>
                         <div style="font-size:1.35rem; font-weight:800; color:var(--text-main);">${f.nome_completo}</div>
@@ -2390,10 +2560,28 @@ async function salvarFuncionario() {
 
             ({ error: err } = await sb.from('dp_funcionarios').update(payload).eq('id', editIds.funcionario));
             if (!err) registrarLog('dp', 'ALTERAÇÃO', descLog);
+            if (!err) {
+                if (pendingDpFuncPhotoFile) {
+                    try { await uploadDpFuncPhoto(editIds.funcionario, pendingDpFuncPhotoFile); }
+                    catch (pErr) { toast('Aviso na foto: ' + (pErr.message || pErr), 'error'); }
+                } else if (pendingDpFuncRemovePhoto) {
+                    try { await removeDpFuncPhotoFromDb(editIds.funcionario); }
+                    catch (rErr) { console.warn('Aviso ao remover foto DP:', rErr); }
+                }
+            }
         } else {
-            ({ error: err } = await sb.from('dp_funcionarios').insert(payload));
-            if (!err) registrarLog('dp', 'INCLUSÃO', `DETALHE: Cadastrou novo funcionário: ${nome}`);
+            const insRes = await sb.from('dp_funcionarios').insert(payload).select('id').single();
+            err = insRes.error;
+            if (!err) {
+                registrarLog('dp', 'INCLUSÃO', `DETALHE: Cadastrou novo funcionário: ${nome}`);
+                if (pendingDpFuncPhotoFile && insRes.data?.id) {
+                    try { await uploadDpFuncPhoto(insRes.data.id, pendingDpFuncPhotoFile); }
+                    catch (pErr) { toast('Aviso na foto: ' + (pErr.message || pErr), 'error'); }
+                }
+            }
         }
+        pendingDpFuncPhotoFile = null;
+        pendingDpFuncRemovePhoto = false;
         if (err) throw err;
         fecharModal('modal-funcionario');
         await loadFuncionarios();

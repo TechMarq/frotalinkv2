@@ -16,6 +16,130 @@ let prestadorVeiculoVinculos = [];
 let prestadorVeiculosSchemaMissing = false;
 let prestadorVeiculosDraft = [];
 let prestadorRemovedVehicleIds = [];
+let pendingPrestPhotoFile = null;
+let pendingPrestRemovePhoto = false;
+
+function getPrestInitials(nome) {
+    const parts = String(nome || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'PR';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function isMissingPrestPhotoColErr(err) {
+    const msg = String(err?.message || '').toLowerCase();
+    return err?.code === '42703' || err?.code === 'PGRST204' || msg.includes('foto_url') || msg.includes('foto_path');
+}
+
+function renderPrestPhotoPreview(p = null, localPreviewUrl = null) {
+    const el = document.getElementById('prestPhotoPreview');
+    const remBtn = document.getElementById('btnRemovePrestPhoto');
+    if (!el) return;
+    if (localPreviewUrl) {
+        el.innerHTML = `<img src="${localPreviewUrl}" alt="Foto">`;
+        if (remBtn) remBtn.style.display = 'inline-flex';
+    } else if (!pendingPrestRemovePhoto && p?.foto_url) {
+        el.innerHTML = `<img src="${escPv(p.foto_url)}" alt="Foto">`;
+        if (remBtn) remBtn.style.display = 'inline-flex';
+    } else {
+        const nomeVal = document.getElementById('p_nome_prestador')?.value || p?.nome_prestador || '';
+        el.textContent = getPrestInitials(nomeVal);
+        if (remBtn) remBtn.style.display = 'none';
+    }
+}
+
+window.handlePrestPhotoSelected = (event) => {
+    const file = event?.target?.files?.[0];
+    if (!file) return;
+    if (!file.type || !file.type.startsWith('image/')) {
+        alert('Selecione apenas imagens JPG, PNG ou WEBP.');
+        return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+        alert('A foto deve ter no máximo 5 MB.');
+        return;
+    }
+    pendingPrestPhotoFile = file;
+    pendingPrestRemovePhoto = false;
+    const reader = new FileReader();
+    reader.onload = (ev) => renderPrestPhotoPreview(null, ev.target.result);
+    reader.readAsDataURL(file);
+};
+
+window.removePrestPhoto = () => {
+    pendingPrestPhotoFile = null;
+    pendingPrestRemovePhoto = true;
+    const inp = document.getElementById('prestPhotoInput');
+    if (inp) inp.value = '';
+    renderPrestPhotoPreview(null, null);
+};
+
+async function uploadPrestPhoto(prestId, file) {
+    if (!prestId || !file || !supabaseClient) return null;
+    if (!file.type || !file.type.startsWith('image/')) throw new Error('Envie apenas imagens JPG, PNG ou WEBP.');
+    if (file.size > 5 * 1024 * 1024) throw new Error('A foto deve ter no máximo 5 MB.');
+
+    const cleanName = String(file.name || 'foto.jpg').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const storagePath = `com_prestadores/${prestId}/${Date.now()}_${cleanName}`;
+    const { error: upErr } = await supabaseClient.storage.from('veiculo-historico').upload(storagePath, file, { cacheControl: '3600', upsert: false });
+    if (upErr) throw upErr;
+
+    const { data: pubData } = supabaseClient.storage.from('veiculo-historico').getPublicUrl(storagePath);
+    const foto_url = pubData?.publicUrl || '';
+    const oldP = prestadores.find(x => x.id === prestId);
+    const oldPath = oldP?.foto_path || null;
+
+    const { error: dbErr } = await supabaseClient.from('com_prestadores').update({ foto_url, foto_path: storagePath }).eq('id', prestId);
+    if (dbErr) {
+        if (isMissingPrestPhotoColErr(dbErr)) {
+            throw new Error('Execute sql/65_fotos_dp_e_comercial_prestadores.sql no Supabase para salvar fotos de prestadores.');
+        }
+        throw dbErr;
+    }
+    if (oldPath && oldPath !== storagePath) {
+        try { await supabaseClient.storage.from('veiculo-historico').remove([oldPath]); } catch {}
+    }
+    if (oldP) {
+        oldP.foto_url = foto_url;
+        oldP.foto_path = storagePath;
+    }
+    return { foto_url, foto_path: storagePath };
+}
+
+async function removePrestPhotoFromDb(prestId) {
+    const p = prestadores.find(x => x.id === prestId);
+    if (!p || !supabaseClient) return;
+    const oldPath = p.foto_path;
+    const { error } = await supabaseClient.from('com_prestadores').update({ foto_url: null, foto_path: null }).eq('id', prestId);
+    if (error && !isMissingPrestPhotoColErr(error)) throw error;
+    if (oldPath) {
+        try { await supabaseClient.storage.from('veiculo-historico').remove([oldPath]); } catch {}
+    }
+    p.foto_url = null;
+    p.foto_path = null;
+}
+
+if (!window._prestPhotoPasteListener) {
+    window._prestPhotoPasteListener = true;
+    document.addEventListener('paste', (e) => {
+        const modalOpen = document.getElementById('prestadorModal')?.classList.contains('active');
+        if (!modalOpen) return;
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        for (const it of items) {
+            if (it.type && it.type.startsWith('image/')) {
+                const file = it.getAsFile();
+                if (!file) continue;
+                pendingPrestPhotoFile = file;
+                pendingPrestRemovePhoto = false;
+                const reader = new FileReader();
+                reader.onload = (ev) => renderPrestPhotoPreview(null, ev.target.result);
+                reader.readAsDataURL(file);
+                break;
+            }
+        }
+    });
+}
 let config = {
     status: [],
     demandas: [],
@@ -5554,9 +5678,12 @@ function renderPrestadores() {
                 <i data-lucide="folder"></i>
                </button>`;
 
+        const prestAvatar = p.foto_url
+            ? `<img src="${escPv(p.foto_url)}" class="prest-table-avatar" alt="">`
+            : `<span class="prest-table-avatar">${escPv(getPrestInitials(p.nome_prestador))}</span>`;
         return `
             <tr>
-                <td style="font-weight: 700; font-size: 0.74rem;">${escPv(p.nome_prestador)}</td>
+                <td style="font-weight: 700; font-size: 0.74rem;"><div style="display:flex; align-items:center; gap:0.5rem;">${prestAvatar}<span>${escPv(p.nome_prestador)}</span></div></td>
                 <td style="text-align: center;"><span style="font-size:0.65rem; font-weight:800; background:rgba(99,102,241,0.12); color:var(--primary); padding:1px 6px; border-radius:4px; display:inline-block;">${escPv(p.tipo_contrato || '-')}</span></td>
                 <td style="font-size:0.72rem; font-family:'JetBrains Mono',monospace;">${escPv(docFormatted)}</td>
                 <td style="text-align: center;"><span class="proposta-status-badge" style="font-size:0.62rem; padding:2px 6px; ${statusStyle}">${escPv(p.status || 'Ativo')}</span></td>
@@ -6072,6 +6199,10 @@ window.openPrestadorModal = (id = null) => {
 
     form.reset();
     prestadorRemovedVehicleIds = [];
+    pendingPrestPhotoFile = null;
+    pendingPrestRemovePhoto = false;
+    const prInp = document.getElementById('prestPhotoInput');
+    if (prInp) prInp.value = '';
     document.getElementById('prestadorEditId').value = id || '';
     document.getElementById('prestadorModalTitle').innerText = id ? 'Editar Prestador Agregado' : 'Novo Prestador Agregado';
 
@@ -6133,6 +6264,7 @@ window.openPrestadorModal = (id = null) => {
     toggleMotivoStatusCampo();
     syncPrestadorSharedFlagSelect();
     renderPrestadorVehiclesDraft();
+    renderPrestPhotoPreview(id ? prestadores.find(x => x.id === id) : null, null);
 
     modal.classList.add('active');
 };
@@ -6142,6 +6274,8 @@ window.closePrestadorModal = () => {
     if (modal) modal.classList.remove('active');
     prestadorVeiculosDraft = [];
     prestadorRemovedVehicleIds = [];
+    pendingPrestPhotoFile = null;
+    pendingPrestRemovePhoto = false;
 };
 
 window.handleSavePrestador = async (e) => {
@@ -6200,6 +6334,16 @@ window.handleSavePrestador = async (e) => {
                 .single();
             if (error) throw error;
             savedPrestadorId = insertedP?.id;
+        }
+
+        if (savedPrestadorId) {
+            if (pendingPrestPhotoFile) {
+                try { await uploadPrestPhoto(savedPrestadorId, pendingPrestPhotoFile); }
+                catch (pErr) { alert('Prestador salvo, mas houve aviso na foto: ' + (pErr.message || pErr)); }
+            } else if (pendingPrestRemovePhoto && editId) {
+                try { await removePrestPhotoFromDb(savedPrestadorId); }
+                catch (rErr) { console.warn('Aviso ao remover foto do prestador:', rErr); }
+            }
         }
 
         if (!prestadorVeiculosSchemaMissing && savedPrestadorId) {

@@ -5180,17 +5180,28 @@ async function fetchDrivers() {
         // Busca direto da tabela motoristas com todos os campos (incluindo inativação e PJ)
         // A view view_motoristas_vinculos é usada para o campo quantidade_vinculo_seguro,
         // mas pode não ter as colunas novas em cache; buscamos tudo da tabela + count manual.
-        const { data: motData, error: motError } = await client
+        const baseMotCols = [
+            'id', 'nome_completo', 'cpf', 'contato_whatsapp',
+            'registro_cnh', 'categoria_cnh', 'vencimento_cnh', 'data_nascimento',
+            'status', 'empresa_id', 'created_at',
+            'inativo_motivo', 'inativo_data', 'inativo_obs',
+            'is_pj', 'pj_razao_social', 'pj_cnpj', 'pj_nome_fantasia',
+            'pj_inscricao_estadual', 'pj_email', 'pj_pix'
+        ];
+        let { data: motData, error: motError } = await client
             .from('motoristas')
-            .select([
-                'id', 'nome_completo', 'cpf', 'contato_whatsapp',
-                'registro_cnh', 'categoria_cnh', 'vencimento_cnh', 'data_nascimento',
-                'status', 'empresa_id', 'created_at',
-                'inativo_motivo', 'inativo_data', 'inativo_obs',
-                'is_pj', 'pj_razao_social', 'pj_cnpj', 'pj_nome_fantasia',
-                'pj_inscricao_estadual', 'pj_email', 'pj_pix'
-            ].join(', '))
+            .select([...baseMotCols, 'foto_url', 'foto_path'].join(', '))
             .order('nome_completo');
+
+        if (motError && isMissingMaintLogColError(motError)) {
+            console.warn('Colunas foto_url/foto_path ainda não disponíveis. Usando consulta base:', motError.message);
+            const fbRes = await client
+                .from('motoristas')
+                .select(baseMotCols.join(', '))
+                .order('nome_completo');
+            motData = fbRes.data;
+            motError = fbRes.error;
+        }
 
         if (motError) throw motError;
 

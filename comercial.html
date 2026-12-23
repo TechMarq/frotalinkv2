@@ -2042,6 +2042,66 @@
         html[data-theme="green_pastel"] .content-card h3 {
             color: #1a2e25 !important;
         }
+        /* ==================== FOTO DE PERFIL (PRESTADORES) ==================== */
+        .prest-photo-bar {
+            display: flex;
+            align-items: center;
+            gap: 0.9rem;
+            padding: 0.75rem 0.9rem;
+            border-radius: 12px;
+            background: rgba(99, 102, 241, 0.08);
+            border: 1px dashed rgba(129, 140, 248, 0.38);
+            flex-wrap: wrap;
+        }
+        .prest-photo-bar.drag-active {
+            border-color: #10b981;
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+        }
+        .prest-photo-preview {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #4f46e5, #06b6d4);
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 1.15rem;
+            cursor: pointer;
+            flex-shrink: 0;
+            border: 2px solid rgba(255, 255, 255, 0.25);
+        }
+        .prest-photo-preview img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .prest-table-avatar {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            object-fit: cover;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.65rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #4f46e5, #06b6d4);
+            color: #ffffff;
+            flex-shrink: 0;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        [data-theme="green_pastel"] .prest-photo-bar {
+            background: rgba(45, 158, 107, 0.07);
+            border-color: rgba(45, 158, 107, 0.32);
+        }
+        [data-theme="green_pastel"] .prest-photo-preview,
+        [data-theme="green_pastel"] .prest-table-avatar {
+            background: linear-gradient(135deg, #16a34a, #0d9488);
+            border-color: rgba(45, 158, 107, 0.3);
+        }
         /* ==================== MÚLTIPLOS VEÍCULOS E COMPARTILHAMENTO (PRESTADORES) ==================== */
         .pv-toolbar {
             display: flex;
@@ -3424,6 +3484,23 @@
             <form id="prestadorForm" onsubmit="handleSavePrestador(event)"
                 style="flex: 1; overflow-y: auto; padding: 2rem; display: flex; flex-direction: column; gap: 1.8rem;">
                 <input type="hidden" id="prestadorEditId">
+                <div class="prest-photo-bar"
+                     ondragover="event.preventDefault(); this.classList.add('drag-active');"
+                     ondragleave="this.classList.remove('drag-active');"
+                     ondrop="event.preventDefault(); this.classList.remove('drag-active'); if(event.dataTransfer.files[0]) handlePrestPhotoSelected({ target: { files: event.dataTransfer.files } });">
+                    <div class="prest-photo-preview" id="prestPhotoPreview"
+                         onclick="document.getElementById('prestPhotoInput').click()"
+                         title="Clique para escolher a foto do prestador">PR</div>
+                    <div style="flex:1; min-width:190px;">
+                        <div style="font-size:0.8rem; font-weight:800; color:var(--text-main);">Foto do Prestador</div>
+                        <div style="font-size:0.7rem; color:var(--text-muted); margin-top:2px;">Clique, arraste ou cole (Ctrl+V) uma imagem JPG/PNG/WEBP (máx. 5 MB).</div>
+                    </div>
+                    <input type="file" id="prestPhotoInput" accept="image/*" style="display:none;" onchange="handlePrestPhotoSelected(event)">
+                    <div style="display:flex; gap:0.45rem;">
+                        <button type="button" class="pv-btn-action" onclick="document.getElementById('prestPhotoInput').click()">Escolher Foto</button>
+                        <button type="button" class="pv-card-mini-btn danger" id="btnRemovePrestPhoto" onclick="removePrestPhoto()" style="display:none; padding:0.45rem 0.7rem;">Remover</button>
+                    </div>
+                </div>
 
                 <!-- SEÇÃO 1: CONTRATO E DADOS PESSOAIS -->
                 <div>
@@ -3624,7 +3701,7 @@
     </div>
 
     <script src="orb_menu.js"></script>
-    <script src="comercial.js?v=20261223_prestadores_busca_compart"></script>
+    <script src="comercial.js?v=20261223_prestadores_foto"></script>
 </body>
 
 </html>
