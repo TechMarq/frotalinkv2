@@ -3093,6 +3093,11 @@
         .v-placa-result-item:hover {
             background: #f0fdf4;
         }
+        .v-placa-result-item.ac-active,
+        #v_cliente_search_results .search-item.ac-active {
+            background: #dcfce7 !important;
+            box-shadow: inset 3px 0 0 #059669;
+        }
         .v-placa-result-badge {
             font-weight: 800;
             font-size: 0.78rem;
@@ -4187,7 +4192,7 @@
                             <div class="form-group" id="group_v_cliente" style="display: none; position: relative;">
                                 <label style="font-size: 0.72rem; font-weight: 700; color: #475569;">Cliente / Prestador Comercial*</label>
                                 <input type="text" id="v_cliente_nome" oninput="searchVendaCliente(this.value)"
-                                    onfocus="searchVendaCliente(this.value)" placeholder="Busque cliente ou prestador (nome, doc, placa)..."
+                                    onfocus="searchVendaCliente(this.value)" onkeydown="handleVendaClienteKeydown(event)" placeholder="Busque cliente ou prestador (nome, doc, placa)..."
                                     style="height: 42px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; color: #0f172a; font-size: 0.85rem; font-weight: 600; padding: 0 0.8rem;"
                                     autocomplete="off">
                                 <div id="v_cliente_search_results" class="search-autocomplete-dropdown"
@@ -4703,7 +4708,7 @@
             </button>
         </nav>
 
-        <script src="estoque.js?v=20261215_saida_simples_custo"></script>
+        <script src="estoque.js?v=20261228_teclado_saida_estoque"></script>
         <script src="orb_menu.js"></script>
         <script>
             document.addEventListener('DOMContentLoaded', () => {

@@ -2767,13 +2767,66 @@
         </div>
     </div>
 
+    <!-- MODAL ALERTA: O.S. EM ABERTO NÃO VINCULADA -->
+    <div id="compraOsUnlinkedAlertModal" class="modal-overlay" style="z-index: 10055;"
+        onclick="if (event.target === this) backToEditFromOsUnlinkedAlert()">
+        <div class="modal" style="max-width: 540px; width: 92vw; padding: 1.5rem; border-radius: 16px;">
+            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; margin-bottom: 1rem;">
+                <div style="display: flex; align-items: center; gap: 0.75rem;">
+                    <div style="width: 44px; height: 44px; border-radius: 12px; background: rgba(245, 158, 11, 0.16); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.35); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                        <i data-lucide="alert-triangle" style="width: 22px; height: 22px;"></i>
+                    </div>
+                    <div>
+                        <h3 style="margin: 0; font-size: 1.08rem; font-weight: 800; color: var(--text-main);">Existe O.S. em Aberto Não Vinculada</h3>
+                        <p style="margin: 2px 0 0; font-size: 0.78rem; color: var(--text-muted);">Verifique antes de salvar a nota sem vínculo de Ordem de Serviço.</p>
+                    </div>
+                </div>
+                <button type="button" onclick="backToEditFromOsUnlinkedAlert()"
+                    style="background: none; border: none; color: var(--text-muted); font-size: 1.5rem; line-height: 1; cursor: pointer; padding: 0 4px;"
+                    title="Voltar para editar (ESC)">&times;</button>
+            </div>
+
+            <div id="osUnlinkedMetaBox"
+                style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 10px; padding: 0.75rem 0.9rem; margin-bottom: 0.85rem; font-size: 0.8rem; color: var(--text-main);">
+            </div>
+
+            <div style="font-size: 0.74rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.4rem;">
+                Serviços pendentes desta O.S.
+            </div>
+            <div id="osUnlinkedItemsList"
+                style="max-height: 170px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.9rem; padding-right: 2px;">
+            </div>
+
+            <div style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.32); border-radius: 10px; padding: 0.7rem 0.85rem; font-size: 0.79rem; line-height: 1.45; color: var(--text-main); margin-bottom: 0.95rem;">
+                • <strong>Voltar para Editar:</strong> fecha este alerta e leva você até o seletor de O.S. para vincular manualmente.<br>
+                • <strong>Salvar Nota Mesmo Assim:</strong> conclui o salvamento desta nota <strong>sem vincular</strong> à O.S. acima.
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 0.65rem; flex-wrap: wrap; border-top: 1px solid rgba(148, 163, 184, 0.22); padding-top: 0.9rem;">
+                <button type="button" onclick="backToEditFromOsUnlinkedAlert()"
+                    style="background: rgba(148, 163, 184, 0.14); color: var(--text-main); border: 1px solid rgba(148, 163, 184, 0.32); border-radius: 9px; padding: 0.62rem 1.15rem; font-size: 0.82rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 0.4rem;">
+                    <i data-lucide="arrow-left" style="width: 15px; height: 15px;"></i>
+                    Voltar para Editar
+                </button>
+                <button type="button" id="btnConfirmSaveWithoutOs" onclick="confirmSaveCompraWithoutOs()"
+                    style="background: #d97706; color: #ffffff; border: none; border-radius: 9px; padding: 0.62rem 1.25rem; font-size: 0.82rem; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 0.4rem; box-shadow: 0 3px 10px rgba(217, 119, 6, 0.28);">
+                    <i data-lucide="check-circle-2" style="width: 15px; height: 15px;"></i>
+                    Salvar Nota Mesmo Assim
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- SCRIPTS -->
-    <script src="compras.js?v=20261223_os_parcial_concluir"></script>
+    <script src="compras.js?v=20261228_modal_alerta_os_unificado"></script>
     <script src="orb_menu.js?v=20260901_06"></script>
     <script>
         if (typeof lucide !== 'undefined') lucide.createIcons();
         window.closeGenericModal = () => {
             document.getElementById('genericModal').classList.remove('active');
+            if (typeof window.restoreFocusAfterGenericModal === 'function') {
+                window.restoreFocusAfterGenericModal();
+            }
         };
     </script>
 </body>

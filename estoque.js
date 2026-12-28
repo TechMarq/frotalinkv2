@@ -3255,10 +3255,52 @@ function clearVendaGeneralVehicle(silent = false) {
 }
 window.clearVendaGeneralVehicle = clearVendaGeneralVehicle;
 
-function selectVendaGeneralVehicle(veiculoId) {
+function computeNextAutocompleteIndex(currentIndex, itemCount, direction) {
+    if (!itemCount || itemCount <= 0) return -1;
+    const step = direction >= 0 ? 1 : -1;
+    if (currentIndex < 0 || currentIndex >= itemCount) {
+        return step > 0 ? 0 : itemCount - 1;
+    }
+    return (currentIndex + step + itemCount) % itemCount;
+}
+
+function navigateDropdownList(resultsDiv, itemSelector, activeClass, direction) {
+    if (!resultsDiv) return null;
+    const items = Array.from(resultsDiv.querySelectorAll(itemSelector));
+    if (items.length === 0) return null;
+    const curIdx = items.findIndex(el => el.classList.contains(activeClass));
+    const nextIdx = computeNextAutocompleteIndex(curIdx, items.length, direction);
+    items.forEach(el => el.classList.remove(activeClass));
+    const target = items[nextIdx];
+    if (target) {
+        target.classList.add(activeClass);
+        target.scrollIntoView({ block: 'nearest' });
+    }
+    return target;
+}
+
+function focusFirstVendaProductInput() {
+    setTimeout(() => {
+        const input =
+            document.querySelector('#v_itens_container .v-item-prod-search:not([readonly])') ||
+            document.querySelector('#v_itens_container .v-item-prod-search');
+        if (input) {
+            input.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            input.focus();
+        }
+    }, 30);
+}
+
+window._estoqueAcKeyHelpers = {
+    computeNextAutocompleteIndex,
+    navigateDropdownList
+};
+
+function selectVendaGeneralVehicle(veiculoId, moveFocus = false) {
     setVendaGeneralVehicleById(veiculoId);
     const resultsDiv = document.getElementById('v_veiculo_search_results');
     if (resultsDiv) resultsDiv.style.display = 'none';
+    if (moveFocus) focusFirstVendaProductInput();
 }
 window.selectVendaGeneralVehicle = selectVendaGeneralVehicle;
 
@@ -3314,32 +3356,154 @@ function searchVendaGeneralVehicle(query) {
     }
 
     resultsDiv.innerHTML = html;
+    if (q !== '' && filtered.length > 0) {
+        const firstVeic = resultsDiv.querySelector('.v-placa-result-item[data-veic-id]');
+        if (firstVeic) firstVeic.classList.add('ac-active');
+    }
     resultsDiv.style.display = 'block';
 }
 window.searchVendaGeneralVehicle = searchVendaGeneralVehicle;
 
 function handleVendaGeneralVehicleKeydown(e) {
     const resultsDiv = document.getElementById('v_veiculo_search_results');
+    const isOpen = resultsDiv && resultsDiv.style.display === 'block';
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!isOpen) {
+            searchVendaGeneralVehicle(e.target.value);
+        }
+        const delta = e.key === 'ArrowDown' ? 1 : -1;
+        navigateDropdownList(resultsDiv, '.v-placa-result-item[onclick]', 'ac-active', delta);
+        return;
+    }
+
     if (e.key === 'Escape') {
-        if (resultsDiv && resultsDiv.style.display === 'block') {
-            resultsDiv.style.display = 'none';
+        if (isOpen) {
+            e.preventDefault();
             e.stopPropagation();
+            resultsDiv.style.display = 'none';
         }
         return;
     }
+
+    if (e.key === 'Tab') {
+        if (resultsDiv) resultsDiv.style.display = 'none';
+        return;
+    }
+
     if (e.key === 'Enter') {
         e.preventDefault();
+        e.stopPropagation();
+        if (isOpen) {
+            const activeItem = resultsDiv.querySelector('.v-placa-result-item.ac-active');
+            if (activeItem) {
+                if (activeItem.dataset.veicId) {
+                    selectVendaGeneralVehicle(activeItem.dataset.veicId, true);
+                } else {
+                    activeItem.click();
+                }
+                return;
+            }
+        }
         const q = (e.target.value || '').trim();
         const matches = getFilteredGeneralVehicles(q);
         const normQ = q.toLowerCase().replace(/[^a-z0-9]/g, '');
         const exact = matches.find(v => (v.placa || '').toLowerCase().replace(/[^a-z0-9]/g, '') === normQ);
-        const target = exact || (matches.length === 1 ? matches[0] : null);
+        const target = exact || (matches.length === 1 ? matches[0] : (q && isOpen && matches.length > 0 ? matches[0] : null));
         if (target) {
-            selectVendaGeneralVehicle(target.id);
+            selectVendaGeneralVehicle(target.id, true);
         }
     }
 }
 window.handleVendaGeneralVehicleKeydown = handleVendaGeneralVehicleKeydown;
+
+window.handleVendaClienteKeydown = function (e) {
+    const resultsDiv = document.getElementById('v_cliente_search_results');
+    const isOpen = resultsDiv && resultsDiv.style.display === 'block';
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!isOpen) {
+            searchVendaCliente(e.target.value);
+        }
+        const delta = e.key === 'ArrowDown' ? 1 : -1;
+        navigateDropdownList(resultsDiv, '.search-item[onclick]', 'ac-active', delta);
+        return;
+    }
+
+    if (e.key === 'Enter') {
+        if (isOpen) {
+            const chosen = resultsDiv.querySelector('.search-item.ac-active') || resultsDiv.querySelector('.search-item[onclick]');
+            if (chosen) {
+                e.preventDefault();
+                e.stopPropagation();
+                chosen.click();
+            }
+        }
+        return;
+    }
+
+    if (e.key === 'Escape') {
+        if (isOpen) {
+            e.preventDefault();
+            e.stopPropagation();
+            resultsDiv.style.display = 'none';
+        }
+        return;
+    }
+
+    if (e.key === 'Tab') {
+        if (resultsDiv) resultsDiv.style.display = 'none';
+    }
+};
+
+window.handleVendaCardAutocompleteKeydown = function (e, inputEl, kind) {
+    if (!e || !inputEl) return;
+    const wrapper = inputEl.closest('.autocomplete-wrapper');
+    const resultsDiv = wrapper ? wrapper.querySelector('.autocomplete-results') : null;
+    if (!resultsDiv) return;
+    const isOpen = resultsDiv.style.display === 'block';
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!isOpen) {
+            if (kind === 'veiculo') handleVendaCardVehicleSearch(inputEl);
+            else handleVendaCardDriverSearch(inputEl);
+        }
+        const delta = e.key === 'ArrowDown' ? 1 : -1;
+        navigateDropdownList(resultsDiv, '.autocomplete-item[onclick]', 'selected', delta);
+        return;
+    }
+
+    if (e.key === 'Enter') {
+        if (isOpen) {
+            const chosen = resultsDiv.querySelector('.autocomplete-item.selected[onclick]') || resultsDiv.querySelector('.autocomplete-item[onclick]');
+            if (chosen) {
+                e.preventDefault();
+                e.stopPropagation();
+                chosen.click();
+            }
+        }
+        return;
+    }
+
+    if (e.key === 'Escape') {
+        if (isOpen) {
+            e.preventDefault();
+            e.stopPropagation();
+            resultsDiv.style.display = 'none';
+        }
+        return;
+    }
+
+    if (e.key === 'Tab') {
+        resultsDiv.style.display = 'none';
+    }
+};
 
 async function openVendaModal() {
     if (typeof canDo === 'function' && !canDo('estoque_vendas', 'add')) {
@@ -3681,14 +3845,14 @@ function addVendaItemRow(data = {}, shouldFocus = true) {
 
                 <!-- Busca Veículo (Placa) -->
                 <div class="v-item-veic-wrapper autocomplete-wrapper" style="flex: 1; position: relative; ${isPessoa ? 'display: none;' : ''}">
-                    <input type="text" class="v-item-veic-search" placeholder="BUSCAR PLACA..." value="${vehDisplay}" oninput="handleVendaCardVehicleSearch(this); syncVendaCardMobileChips(this.closest('.v-item-card'));" onfocus="handleVendaCardVehicleSearch(this)" autocomplete="off" style="width: 100%; height: 34px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.78rem; font-weight: 700; color: #0f172a; padding: 0 0.6rem; text-transform: uppercase;">
+                    <input type="text" class="v-item-veic-search" placeholder="BUSCAR PLACA..." value="${vehDisplay}" oninput="handleVendaCardVehicleSearch(this); syncVendaCardMobileChips(this.closest('.v-item-card'));" onfocus="handleVendaCardVehicleSearch(this)" onkeydown="handleVendaCardAutocompleteKeydown(event, this, 'veiculo')" autocomplete="off" style="width: 100%; height: 34px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.78rem; font-weight: 700; color: #0f172a; padding: 0 0.6rem; text-transform: uppercase;">
                     <input type="hidden" class="v-item-veic-id" value="${data.vinculo_veiculo_id || ''}">
                     <div class="autocomplete-results"></div>
                 </div>
 
                 <!-- Busca Pessoa -->
                 <div class="v-item-pess-wrapper autocomplete-wrapper" style="flex: 1; position: relative; ${isPessoa ? '' : 'display: none;'}">
-                    <input type="text" class="v-item-pess-search" placeholder="NOME DO MOTORISTA / PESSOA..." value="${data.vinculo_pessoa || ''}" oninput="handleVendaCardDriverSearch(this); syncVendaCardMobileChips(this.closest('.v-item-card'));" onfocus="handleVendaCardDriverSearch(this)" autocomplete="off" style="width: 100%; height: 34px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.78rem; font-weight: 600; color: #0f172a; padding: 0 0.6rem;">
+                    <input type="text" class="v-item-pess-search" placeholder="NOME DO MOTORISTA / PESSOA..." value="${data.vinculo_pessoa || ''}" oninput="handleVendaCardDriverSearch(this); syncVendaCardMobileChips(this.closest('.v-item-card'));" onfocus="handleVendaCardDriverSearch(this)" onkeydown="handleVendaCardAutocompleteKeydown(event, this, 'pessoa')" autocomplete="off" style="width: 100%; height: 34px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.78rem; font-weight: 600; color: #0f172a; padding: 0 0.6rem;">
                     <div class="autocomplete-results"></div>
                 </div>
             </div>
@@ -4729,6 +4893,10 @@ function handleVendaCardVehicleSearch(inputEl) {
                 <span style="font-size: 0.72rem; color: #64748b;">${v.marca || ''} ${v.modelo || ''}</span>
             </div>
         `).join('');
+        if (query.length > 0) {
+            const first = resultsDiv.querySelector('.autocomplete-item[onclick]');
+            if (first) first.classList.add('selected');
+        }
     }
     resultsDiv.style.display = 'block';
 }
@@ -4778,6 +4946,10 @@ function handleVendaCardDriverSearch(inputEl) {
                 <span style="font-weight: 700; color: #0f172a;">${d.nome_completo}</span>
             </div>
         `).join('');
+        if (query.length > 0) {
+            const first = resultsDiv.querySelector('.autocomplete-item[onclick]');
+            if (first) first.classList.add('selected');
+        }
     }
     resultsDiv.style.display = 'block';
 }

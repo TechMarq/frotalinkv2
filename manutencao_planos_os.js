@@ -1203,6 +1203,38 @@
         renderOSView();
     };
 
+    function updateOSFilteredVehicleKmBadge() {
+        const badge = document.getElementById('osVehicleKmBadge');
+        if (!badge) return;
+        const ms = getMState();
+        const vehiclesList = ms.vehicles || [];
+        const query = posState.osSearchQuery || '';
+
+        const helpers = window._maintVehicleKmHelpers;
+        let veh = null;
+        let kmStr = 'KM N/I';
+        if (helpers && typeof helpers.resolveFilteredMaintVehicle === 'function') {
+            veh = helpers.resolveFilteredMaintVehicle('', query, vehiclesList);
+            if (veh) kmStr = helpers.formatMaintVehicleKm(veh);
+        } else {
+            const clean = String(query || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+            if (clean.length >= 6) {
+                veh = vehiclesList.find(v => String(v.placa || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase() === clean) || null;
+                if (veh) {
+                    const km = Number(veh.km_atual) || 0;
+                    kmStr = km > 0 ? km.toLocaleString('pt-BR') + ' km' : 'KM N/I';
+                }
+            }
+        }
+
+        if (!veh) {
+            badge.style.display = 'none';
+            return;
+        }
+        badge.innerHTML = `<i data-lucide="gauge" style="width: 15px; height: 15px; flex-shrink: 0;"></i><span class="km-plate">${esc(veh.placa || '')}</span><span style="opacity:0.45;">•</span><span style="font-size:0.7rem; opacity:0.8; font-weight:700;">KM Atual:</span><span class="km-value">${esc(kmStr)}</span>`;
+        badge.style.display = 'inline-flex';
+    }
+
     window.renderOSView = function () {
         const tbody = document.getElementById('osTableBody');
         if (!tbody) return;
@@ -1211,6 +1243,7 @@
             tbody.innerHTML = `<tr><td colspan="8">${getSchemaWarningHtml()}</td></tr>`;
             updateOSKPIs();
             updateOSAlertIndicator();
+            updateOSFilteredVehicleKmBadge();
             updateOSCardSelectionBar();
             if (window.lucide) lucide.createIcons();
             return;
@@ -1218,6 +1251,7 @@
 
         updateOSKPIs();
         updateOSAlertIndicator();
+        updateOSFilteredVehicleKmBadge();
 
         const ms = getMState();
         const q = norm(posState.osSearchQuery);
@@ -1246,6 +1280,7 @@
                 </tr>
             `;
             updateOSCardSelectionBar();
+            if (window.lucide) lucide.createIcons();
             return;
         }
 
@@ -2265,6 +2300,7 @@
             posState.selectedOsVehicleIdForCard = null;
             checkboxes.forEach(cb => { cb.checked = false; });
             updateOSCardSelectionBar();
+            if (window.lucide) lucide.createIcons();
             return;
         }
 

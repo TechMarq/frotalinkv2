@@ -195,6 +195,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // ESC: Sair/Fechar
             if (e.key === 'Escape') {
+                // Se o modal de alerta de O.S. não vinculada estiver aberto, volta para editar
+                if (document.getElementById('compraOsUnlinkedAlertModal')?.classList.contains('active')) {
+                    e.preventDefault();
+                    if (typeof window.backToEditFromOsUnlinkedAlert === 'function') window.backToEditFromOsUnlinkedAlert();
+                    return;
+                }
                 // Se o modal de confirmação de substituição pela O.S. estiver aberto, cancela apenas ele
                 if (document.getElementById('compraOsReplaceConfirmModal')?.classList.contains('active')) {
                     e.preventDefault();
@@ -240,8 +246,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             }
 
-            // CTRL + ENTER: Salvar (ignora se o modal de confirmação PIN ou de substituição de O.S. estiver aberto)
+            // CTRL + ENTER: Salvar (ignora se o modal de confirmação PIN ou de alerta/substituição de O.S. estiver aberto)
             if (e.key === 'Enter' && e.ctrlKey) {
+                if (document.getElementById('compraOsUnlinkedAlertModal')?.classList.contains('active')) {
+                    e.preventDefault();
+                    return;
+                }
                 if (document.getElementById('compraOsReplaceConfirmModal')?.classList.contains('active')) {
                     e.preventDefault();
                     return;
@@ -335,6 +345,10 @@ window.refreshInventoryProducts = async (btn) => {
         if (icon) icon.classList.remove('spin-animation');
         btn.disabled = false;
         alert('Lista de produtos atualizada!');
+        if (isCompraModalOpen()) {
+            const target = btn?.closest('.item-row')?.querySelector('.item-produto-search') || window._compraReturnFocusEl;
+            restoreFocusInsideCompraModal(target);
+        }
     }, 500);
 };
 
@@ -575,6 +589,7 @@ async function loadCompras(startDate, endDate) {
                     pessoa: it.vinculo_pessoa,
                     produtoId: it.produto_id,
                     centroCustoId: it.centro_custo_id,
+                    observacao: it.observacao || '',
                     // Maintenance Fields
                     maintControl: it.maint_control || false,
                     maintTipoId: it.maint_tipo_id || '',
@@ -789,8 +804,43 @@ window.openFornecedorModal = (id = null) => {
     if (window.lucide) lucide.createIcons();
 };
 
+function isCompraModalOpen() {
+    return !!document.getElementById('compraModal')?.classList.contains('active');
+}
+
+function restoreFocusInsideCompraModal(preferredEl = null) {
+    if (!isCompraModalOpen()) return;
+    const modal = document.getElementById('compraModal');
+    const el = preferredEl && modal.contains(preferredEl) && preferredEl.offsetParent !== null
+        ? preferredEl
+        : (window._compraReturnFocusEl && modal.contains(window._compraReturnFocusEl) && window._compraReturnFocusEl.offsetParent !== null
+            ? window._compraReturnFocusEl
+            : null);
+    if (el && typeof el.focus === 'function') {
+        setTimeout(() => {
+            try { el.focus(); } catch (_) {}
+        }, 40);
+    }
+}
+
+window.restoreFocusAfterGenericModal = () => {
+    const preferred = window._pendingServicoRow
+        ? (window._pendingServicoRow.querySelector('.item-servico-desc') || window._pendingServicoRow.querySelector('.item-qtd'))
+        : window._compraReturnFocusEl;
+    restoreFocusInsideCompraModal(preferred);
+};
+
+function isMissingObservacaoColError(err) {
+    const code = String(err?.code || '').toUpperCase();
+    const msg = String(err?.message || err?.details || '').toLowerCase();
+    return (code === '42703' || code === 'PGRST204' || msg.includes('column')) && msg.includes('observacao');
+}
+
 window.closeFornecedorModal = () => {
     document.getElementById('fornecedorModal').classList.remove('active');
+    if (isCompraModalOpen()) {
+        restoreFocusInsideCompraModal(document.getElementById('fornecedorSearch') || window._compraReturnFocusEl);
+    }
 };
 
 // Autocomplete de Plano de Contas no modal do Fornecedor em Compras
@@ -976,7 +1026,13 @@ async function handleSaveFornecedor(e) {
     }
     
     updateDropdowns();
-    closeFornecedorModal();
+    document.getElementById('fornecedorModal').classList.remove('active');
+    if (isCompraModalOpen()) {
+        const nextFocus = (id && isUuid)
+            ? (document.getElementById('fornecedorSearch') || window._compraReturnFocusEl)
+            : (document.getElementById('categoriaSearch') || document.getElementById('fornecedorSearch'));
+        restoreFocusInsideCompraModal(nextFocus);
+    }
     if (currentSubTab === 'fornecedores') renderGenericTab('fornecedores');
 }
 
@@ -1013,6 +1069,10 @@ window.openCustoModal = (id = null) => {
 
 window.closeCustoModal = () => {
     document.getElementById('custoModal').classList.remove('active');
+    if (isCompraModalOpen()) {
+        const target = window._pendingCustoRow?.querySelector('.item-cc') || window._compraReturnFocusEl;
+        restoreFocusInsideCompraModal(target);
+    }
 };
 
 window.handleCustoTypeChange = () => {
@@ -1106,6 +1166,7 @@ async function handleSaveCusto(e) {
             } else {
                 config.centrosCusto.push({ ...saved, cod: saved.codigo, parentId: saved.parent_id });
             }
+            window._lastSavedCustoId = saved?.id || null;
             alert('Centro de Custo salvo com sucesso!');
         } catch (err) {
             console.error("Erro ao salvar no Supabase:", err);
@@ -1116,8 +1177,23 @@ async function handleSaveCusto(e) {
     
     config.centrosCusto.sort((a,b) => (a.cod || '').localeCompare(b.cod || ''));
 
-    closeCustoModal();
+    const pendingCustoRow = window._pendingCustoRow || null;
+    const savedCustoId = window._lastSavedCustoId || null;
+    window._lastSavedCustoId = null;
+    document.getElementById('custoModal').classList.remove('active');
     updateDropdowns(); // Refresh all dropdowns including in item rows
+    if (isCompraModalOpen()) {
+        if (!isEditing && savedCustoId && pendingCustoRow) {
+            const ccSel = pendingCustoRow.querySelector('.item-cc');
+            if (ccSel) {
+                ccSel.value = savedCustoId;
+                restoreFocusInsideCompraModal(ccSel);
+            }
+        } else {
+            restoreFocusInsideCompraModal(pendingCustoRow?.querySelector('.item-cc') || window._compraReturnFocusEl);
+        }
+    }
+    window._pendingCustoRow = null;
     if (currentSubTab === 'custo') renderGenericTab('custo');
 }
 
@@ -1154,6 +1230,8 @@ async function handleSaveGeneric(e) {
         }
     }
 
+    let savedGenericObj = null;
+    const pendingServicoRow = window._pendingServicoRow || null;
     if (supabaseClient && table) {
         try {
             const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
@@ -1164,6 +1242,7 @@ async function handleSaveGeneric(e) {
                 : await supabaseClient.from(table).insert([data]).select().single();
 
             if (error) throw error;
+            savedGenericObj = saved || null;
 
             if (tab === 'servicos') {
                 if (!Array.isArray(window.manutencaoServicos)) window.manutencaoServicos = [];
@@ -1210,6 +1289,25 @@ async function handleSaveGeneric(e) {
 
     updateDropdowns();
     document.getElementById('genericModal').classList.remove('active');
+    if (isCompraModalOpen()) {
+        if (tab === 'especie' && !isEditing && savedGenericObj?.id) {
+            const espEl = document.getElementById('especieId');
+            if (espEl) {
+                espEl.value = savedGenericObj.id;
+                restoreFocusInsideCompraModal(espEl);
+            }
+        } else if (tab === 'pagamento' && !isEditing && savedGenericObj?.id) {
+            const pgEl = document.getElementById('tipoPgtoId');
+            if (pgEl) {
+                pgEl.value = savedGenericObj.id;
+                restoreFocusInsideCompraModal(pgEl);
+            }
+        } else if (tab === 'servicos' && pendingServicoRow) {
+            restoreFocusInsideCompraModal(pendingServicoRow.querySelector('.item-qtd') || pendingServicoRow.querySelector('.item-servico-desc'));
+        } else {
+            restoreFocusInsideCompraModal(window._compraReturnFocusEl);
+        }
+    }
     if (currentSubTab === tab) {
         renderGenericTab(tab);
     }
@@ -1733,6 +1831,95 @@ window.confirmCompraOsReplace = () => {
     replaceItemsWithOsItems(ctx.osObj);
 };
 
+let pendingOsUnlinkedContext = null;
+
+function openCompraOsUnlinkedAlertModal(osObj, saveOptions) {
+    const modal = document.getElementById('compraOsUnlinkedAlertModal');
+    const metaBox = document.getElementById('osUnlinkedMetaBox');
+    const listBox = document.getElementById('osUnlinkedItemsList');
+    if (!modal || !osObj) return;
+
+    if (typeof window.hideLoader === 'function') window.hideLoader();
+    pendingOsUnlinkedContext = {
+        osObj,
+        saveOptions: { ...(saveOptions || {}) }
+    };
+
+    const veh = (vehicles || []).find(v => String(v.id) === String(osObj.veiculo_id));
+    const placa = veh ? veh.placa : 'N/I';
+    const modelo = veh?.modelo ? ` • ${veh.modelo}` : '';
+    const emissao = osObj.data_emissao ? formatDateBR(osObj.data_emissao) : '';
+    const pendingItems = getPendingOsItems(osObj);
+    const stTag = osObj.status === 'PARCIAL' ? ' [PARCIAL]' : (osObj.status === 'AGENDADA' ? ' [AGENDADA]' : (osObj.status === 'EM_EXECUCAO' ? ' [EM EXECUÇÃO]' : ''));
+
+    if (metaBox) {
+        metaBox.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.4rem;">
+                <strong style="color:#059669; font-family:'JetBrains Mono', monospace; font-size:0.88rem;">${escapeCompraOsHtml((osObj.numero_os || 'O.S.') + stTag)}</strong>
+                <span style="font-size:0.74rem; font-weight:700; color:var(--text-muted);">${pendingItems.length} serviço(s) pendente(s)${emissao ? ` • Emissão: ${escapeCompraOsHtml(emissao)}` : ''}</span>
+            </div>
+            <div style="margin-top:4px; font-weight:700; font-size:0.8rem;">Veículo: ${escapeCompraOsHtml(placa)}${escapeCompraOsHtml(modelo)}</div>
+        `;
+    }
+
+    if (listBox) {
+        listBox.innerHTML = pendingItems.length > 0
+            ? pendingItems.map((it, idx) => `
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; border-radius:8px; background:rgba(148,163,184,0.1); border:1px solid rgba(148,163,184,0.22); font-size:0.78rem;">
+                    <span style="font-weight:700; color:var(--text-main);">${idx + 1}. ${escapeCompraOsHtml(it.descricao || 'Serviço')}</span>
+                    <span style="font-size:0.68rem; font-weight:800; color:#b45309; white-space:nowrap;">PENDENTE</span>
+                </div>
+            `).join('')
+            : `<div style="padding:0.55rem 0.7rem; font-size:0.78rem; color:var(--text-muted);">Sem detalhes de itens pendentes.</div>`;
+    }
+
+    modal.classList.add('active');
+    if (window.lucide) lucide.createIcons();
+}
+
+window.backToEditFromOsUnlinkedAlert = () => {
+    const modal = document.getElementById('compraOsUnlinkedAlertModal');
+    if (modal) modal.classList.remove('active');
+    pendingOsUnlinkedContext = null;
+
+    const fornId = document.getElementById('fornecedorId')?.value || '';
+    const panel = document.getElementById('compraOsPanel');
+    const sel = document.getElementById('compraOsSelect');
+    if (fornId && panel && panel.style.display === 'none' && typeof refreshCompraOsPanelForFornecedor === 'function') {
+        refreshCompraOsPanelForFornecedor(fornId);
+    }
+    const targetEl = (panel && panel.style.display !== 'none' ? (sel || panel) : sel) || document.getElementById('compraForm');
+    if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    if (sel && panel && panel.style.display !== 'none') {
+        const prevShadow = sel.style.boxShadow;
+        const prevBorder = sel.style.borderColor;
+        sel.style.borderColor = '#d97706';
+        sel.style.boxShadow = '0 0 0 4px rgba(245, 158, 11, 0.32)';
+        setTimeout(() => sel.focus(), 120);
+        setTimeout(() => {
+            sel.style.borderColor = prevBorder;
+            sel.style.boxShadow = prevShadow;
+        }, 2200);
+    }
+};
+
+window.confirmSaveCompraWithoutOs = () => {
+    const modal = document.getElementById('compraOsUnlinkedAlertModal');
+    if (modal) modal.classList.remove('active');
+
+    const ctx = pendingOsUnlinkedContext;
+    pendingOsUnlinkedContext = null;
+
+    setTimeout(() => {
+        handleSaveCompra(null, {
+            ...(ctx?.saveOptions || {}),
+            skipOsUnlinkedAlert: true
+        });
+    }, 0);
+};
+
 function replaceItemsWithOsItems(osObj) {
     if (!osObj) return;
     const osItens = getPendingOsItems(osObj);
@@ -1827,8 +2014,11 @@ async function loadOpenMaintOS(includeOsId = null) {
 function resetCompraOsUI() {
     currentLinkedOSObj = null;
     pendingOsReplaceContext = null;
+    pendingOsUnlinkedContext = null;
     const replaceModal = document.getElementById('compraOsReplaceConfirmModal');
     if (replaceModal) replaceModal.classList.remove('active');
+    const unlinkedModal = document.getElementById('compraOsUnlinkedAlertModal');
+    if (unlinkedModal) unlinkedModal.classList.remove('active');
     const osIdEl = document.getElementById('compraOsId');
     const osNumEl = document.getElementById('compraOsNumero');
     const panel = document.getElementById('compraOsPanel');
@@ -2082,6 +2272,7 @@ window.openCompraModal = async (id = null) => {
                                 veiculoId: it.vinculo_veiculo_id,
                                 pessoa: it.vinculo_pessoa,
                                 centroCustoId: it.centro_custo_id,
+                                observacao: it.observacao || '',
                                 categoriaId: it.categoria_id,
                                 produtoId: it.produto_id,
                                 maintControl: it.maint_control,
@@ -2250,6 +2441,7 @@ window.openViewModal = async (id) => {
                         pessoa: it.vinculo_pessoa,
                         centroCustoId: it.centro_custo_id,
                         categoriaId: it.categoria_id,
+                        observacao: it.observacao || '',
                         produtoId: it.produto_id,
                         servicoId: it.servico_id,
                         maintControl: it.maint_control,
@@ -2538,6 +2730,11 @@ window.openViewModal = async (id) => {
                                 ${osItemBadge}
                                 ${stockAction}
                             </div>
+                            ${it.observacao ? `
+                                <div style="margin-top: 0.48rem; padding: 0.42rem 0.7rem; border-radius: 8px; background: #fffbeb; border: 1px solid #fde68a; color: #78350f; font-size: 0.76rem; line-height: 1.4; white-space: pre-wrap;">
+                                    <strong style="color:#92400e;">Obs.:</strong> ${escapeViewOsHtml(it.observacao)}
+                                </div>
+                            ` : ''}
                         </div>
                     </div>
                     <div style="text-align: right; flex-shrink: 0;">
@@ -2748,7 +2945,12 @@ window.closeCompraModal = () => {
     applyStockItemLock(false);
 };
 
-window.closeFornecedorModal = () => { document.getElementById('fornecedorModal').classList.remove('active'); };
+window.closeFornecedorModal = () => {
+    document.getElementById('fornecedorModal').classList.remove('active');
+    if (isCompraModalOpen()) {
+        restoreFocusInsideCompraModal(document.getElementById('fornecedorSearch') || window._compraReturnFocusEl);
+    }
+};
 
 function applyStockItemLock(isLocked) {
     window.currentCompraStockLocked = !!isLocked;
@@ -3066,10 +3268,13 @@ function addItemRow(data = {}, shouldFocus = true, itemIndex = null) {
             </div>
             <input type="number" class="item-qtd compra-input" placeholder="QTD" value="${data.quantidade || ''}" oninput="updateRowTotal(this)" style="text-align:center">
             <input type="number" class="item-unit compra-input" placeholder="VALOR UNIT." step="0.01" value="${data.valorUnitario || ''}" oninput="updateRowTotal(this)">
-            <input type="text" class="item-total-row compra-input" placeholder="TOTAL" readonly style="background:rgba(255,255,255,0.05); font-weight:bold; color:#818cf8; text-align:right;">
-            <button type="button" class="btn-remove" onclick="document.getElementById('${rowId}').remove(); calculateTotal();" title="Excluir Item">
+            <input type="text" class="item-total-row compra-input" placeholder="TOTAL" readonly tabindex="-1" style="background:rgba(255,255,255,0.05); font-weight:bold; color:#818cf8; text-align:right;">
+            <button type="button" class="btn-remove" tabindex="-1" onclick="document.getElementById('${rowId}').remove(); calculateTotal();" title="Excluir Item">
                 <i data-lucide="trash-2" style="width:16px;"></i>
             </button>
+        </div>
+        <div class="item-obs-row" style="margin:0.5rem 0 0.65rem 0;">
+            <input type="text" class="item-observacao compra-input" placeholder="Observação do item (opcional — ex: Nº O.S., protocolo, detalhe do serviço/peça...)" value="${escapeCompraOsHtml(data.observacao || '')}" style="width:100%; height:34px; font-size:0.75rem; background:rgba(15,23,42,0.03);">
         </div>
         <div class="item-line-2">
             <div class="input-group estoque-toggle-wrapper" style="flex-direction:row; align-items:center; gap:1rem; display:${data.tipo === 'servico' ? 'none' : 'flex'}">
@@ -3096,7 +3301,7 @@ function addItemRow(data = {}, shouldFocus = true, itemIndex = null) {
                         <option value="">Centro de Custo...</option>
                         ${config.centrosCusto.filter(cc => !!cc.parentId).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR')).map(cc => `<option value="${cc.id}" ${data.centroCustoId === cc.id ? 'selected' : ''}>${cc.nome}</option>`).join('')}
                     </select>
-                    <button type="button" class="btn-plus" onclick="quickAdd('custo')" style="width:32px; height:32px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); color:var(--text-muted);" title="Adicionar Centro de Custo"><i data-lucide="plus" style="width:14px;"></i></button>
+                    <button type="button" class="btn-plus" onclick="quickAdd('custo', this)" style="width:32px; height:32px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); color:var(--text-muted);" title="Adicionar Centro de Custo"><i data-lucide="plus" style="width:14px;"></i></button>
                 </div>
             </div>
         </div>
@@ -4507,6 +4712,7 @@ window.checkDuplicateNota = async function() {
 async function handleSaveCompra(e, saveOptions = {}) {
     if (e) e.preventDefault();
     const skipParcelasMismatchPin = !!saveOptions.skipParcelasMismatchPin;
+    const skipOsUnlinkedAlert = !!saveOptions.skipOsUnlinkedAlert;
     const formEditId = document.getElementById('compraEditId')?.value || editId || null;
     const isEditing = !!formEditId;
     if (isEditing) {
@@ -4665,6 +4871,7 @@ async function handleSaveCompra(e, saveOptions = {}) {
                     pessoa: r.querySelector('.item-pessoa')?.value || '',
                     veiculoId: r.querySelector('.item-veiculo')?.value || '',
                     centroCustoId, // New: item-level CC
+                    observacao: r.querySelector('.item-observacao')?.value?.trim() || '',
                     produto: isServico ? servDesc : manualProdDesc,
                     // Maintenance Fields
                     maintControl: r.querySelector('.maint-control-toggle')?.classList.contains('active') || false,
@@ -4717,28 +4924,9 @@ async function handleSaveCompra(e, saveOptions = {}) {
                 String(o.oficina_id) === String(fornecedorId) &&
                 items.some(it => it.veiculoId && String(it.veiculoId) === String(o.veiculo_id))
             );
-            if (autoMatchedOs) {
-                const vehOs = (vehicles || []).find(v => String(v.id) === String(autoMatchedOs.veiculo_id));
-                const hasMaintControlActive = items.some(it => it.maintControl);
-                if (!hasMaintControlActive) {
-                    const okReplaceFlow = confirm(
-                        `Existe a Ordem de Serviço ${autoMatchedOs.numero_os || ''} em aberto para esta oficina e o veículo ${vehOs?.placa || ''}.\n\n` +
-                        `Deseja vincular esta O.S. agora?\n` +
-                        `• OK: abrirá a confirmação para substituir os itens pelos serviços da O.S. com Controle de Manutenção ativo.\n` +
-                        `• Cancelar: continua salvando a nota SEM vincular a O.S.`
-                    );
-                    if (okReplaceFlow) {
-                        window.handleCompraOsSelect(autoMatchedOs.id);
-                        return;
-                    }
-                } else {
-                    const okLink = confirm(`Existe a Ordem de Serviço ${autoMatchedOs.numero_os || ''} em aberto para esta oficina e o veículo ${vehOs?.placa || ''}.\n\nDeseja vincular e encerrar (FATURAR) esta O.S. automaticamente com esta Nota Fiscal?`);
-                    if (okLink) {
-                        linkedOsId = autoMatchedOs.id;
-                        linkedOsNumero = autoMatchedOs.numero_os || '';
-                        linkedOsObjForSync = autoMatchedOs;
-                    }
-                }
+            if (autoMatchedOs && !skipOsUnlinkedAlert) {
+                openCompraOsUnlinkedAlertModal(autoMatchedOs, saveOptions);
+                return;
             }
         }
 
@@ -4886,7 +5074,8 @@ async function handleSaveCompra(e, saveOptions = {}) {
                     ...orig,
                     quantidade: fromForm.quantidade ?? orig.quantidade,
                     valorUnitario: fromForm.valorUnitario ?? orig.valorUnitario,
-                    valorVenda: fromForm.valorVenda ?? orig.valorVenda
+                    valorVenda: fromForm.valorVenda ?? orig.valorVenda,
+                    observacao: fromForm.observacao ?? orig.observacao ?? ''
                 };
             });
             if (items.length > oldExistingItems.length) {
@@ -4968,6 +5157,7 @@ async function handleSaveCompra(e, saveOptions = {}) {
                     quantidade: parseFloat(itemData.quantidade) || 1,
                     valor_pecas: isServico ? 0 : itemData.valorUnitario * itemData.quantidade,
                     valor_servicos: isServico ? itemData.valorUnitario * itemData.quantidade : 0,
+                    observacao: itemData.observacao || '',
                     oficina_id: compraData.fornecedorId 
                 });
             }
@@ -5092,10 +5282,17 @@ async function handleSaveCompra(e, saveOptions = {}) {
                     maint_garantia: it.maintGarantia || false,
                     maint_meses_garantia: parseInt(it.maintMesesGarantia) || null,
                     servico_id: isUuid(it.servico_id) ? it.servico_id : null,
+                    observacao: it.observacao || null,
                     empresa_id: window.currentEmpresaId || null
                 }));
                 if (dbItems.length > 0) {
-                    const { error: itemsError } = await client.from('compra_itens').insert(dbItems);
+                    let { error: itemsError } = await client.from('compra_itens').insert(dbItems);
+                    if (itemsError && isMissingObservacaoColError(itemsError)) {
+                        console.warn('[Compras] Coluna compra_itens.observacao ainda não existe. Execute sql/68_observacao_itens_compra_manutencao.sql.');
+                        const fallbackItems = dbItems.map(({ observacao, ...rest }) => rest);
+                        const retryRes = await client.from('compra_itens').insert(fallbackItems);
+                        itemsError = retryRes.error;
+                    }
                     if (itemsError) {
                         console.error("❌ Erro ao salvar itens:", itemsError);
                         alert("Erro ao salvar itens da compra: " + itemsError.message);
@@ -5434,10 +5631,17 @@ async function handleSaveCompra(e, saveOptions = {}) {
                                 intervalo_km: intervalKm || null,
                                 intervalo_meses: intervalMonths || null,
                                 proxima_troca_km: proxima_troca_km,
-                                proxima_troca_data: proxima_troca_data
+                                proxima_troca_data: proxima_troca_data,
+                                observacao: m.observacao || null
                             };
 
-                            const { error: itemError } = await client.from('manutencao_itens').insert([itemPayload]);
+                            let { error: itemError } = await client.from('manutencao_itens').insert([itemPayload]);
+                            if (itemError && isMissingObservacaoColError(itemError)) {
+                                console.warn('[Compras -> Manutenção] Coluna manutencao_itens.observacao ainda não existe. Execute sql/68_observacao_itens_compra_manutencao.sql.');
+                                const { observacao, ...fallbackPayload } = itemPayload;
+                                const retryMaint = await client.from('manutencao_itens').insert([fallbackPayload]);
+                                itemError = retryMaint.error;
+                            }
 
                             if (itemError) {
                                 console.error("❌ Erro ao criar item de manutenção:", itemError);
@@ -6087,7 +6291,7 @@ function renderCompras() {
             fornecedorObj.nome_fantasia, 
             c.numeroNota,
             c.manutencao_os_numero,
-            (c.itens || c.items || []).map(i => i.produto).join(' '),
+            (c.itens || c.items || []).map(i => `${i.produto || ''} ${i.observacao || ''}`).join(' '),
             itemPlacas,
             itemPessoas
         ].map(txt => norm(txt)).join(' ');
@@ -6270,9 +6474,15 @@ function renderCompras() {
                     const isS = it.tipo === 'servico';
                     const label = isS ? 'S' : 'P';
                     const col = isS ? '#f59e0b' : '#10b981';
-                    return `<div style="font-size:0.68rem; color:var(--text-muted); display:flex; align-items:center; gap:3px; line-height:1.2;">
-                        <span style="color:${col}; font-weight:900; font-size:0.58rem; border:1px solid ${col}44; width:12px; height:12px; display:flex; align-items:center; justify-content:center; border-radius:3px;">${label}</span>
-                        <span>${it.quantidade}x ${it.produto}</span>
+                    const obsHtml = it.observacao
+                        ? `<div style="font-size:0.64rem; color:#92400e; font-style:italic; padding-left:15px; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeCompraOsHtml(it.observacao)}">↳ ${escapeCompraOsHtml(it.observacao)}</div>`
+                        : '';
+                    return `<div style="margin-bottom:2px;">
+                        <div style="font-size:0.68rem; color:var(--text-muted); display:flex; align-items:center; gap:3px; line-height:1.2;">
+                            <span style="color:${col}; font-weight:900; font-size:0.58rem; border:1px solid ${col}44; width:12px; height:12px; display:flex; align-items:center; justify-content:center; border-radius:3px;">${label}</span>
+                            <span>${it.quantidade}x ${it.produto}</span>
+                        </div>
+                        ${obsHtml}
                     </div>`;
                 }).join('');
                 return `<td data-label="Itens">
@@ -6367,10 +6577,14 @@ function updateDropdowns() {
     const fn = (id, list, formatFn, placeholder = 'Selecione...') => { 
         const el = document.getElementById(id);
         if(el) {
+            const prevVal = el.value;
             el.innerHTML = `<option value="">${placeholder}</option>` + list.map(x => {
                 const text = formatFn ? formatFn(x) : x.nome;
                 return `<option value="${x.id}">${text}</option>`;
             }).join('');
+            if (prevVal && Array.from(el.options).some(o => String(o.value) === String(prevVal))) {
+                el.value = prevVal;
+            }
         }
     };
     fn('centroCustoId', config.centrosCusto.filter(c => c.parentId), c => (c.cod ? `${c.cod} - ` : '') + '↳ ' + c.nome);
@@ -6972,8 +7186,13 @@ function renderChart(canvasId, chartKey, config) {
 }
 
 window.quickAdd = (type, triggerBtn = null) => {
+    window._compraReturnFocusEl = triggerBtn || document.activeElement;
     if (type === 'fornecedores' || type === 'fornecedor') { openFornecedorModal(); return; }
-    if (type === 'custo') { openCustoModal(); return; }
+    if (type === 'custo') {
+        window._pendingCustoRow = triggerBtn ? triggerBtn.closest('.item-row') : null;
+        openCustoModal();
+        return;
+    }
     
     const normalizedTab = type === 'pgto' ? 'pagamento' : (type === 'servico' ? 'servicos' : type);
     window._pendingServicoRow = (normalizedTab === 'servicos' && triggerBtn) ? triggerBtn.closest('.item-row') : null;
@@ -7690,7 +7909,7 @@ function formatCurrency(value) {
 }
 
 let comprasParaIntegracao = [];
-let integracaoSort = { key: 'data_emissao', dir: 'desc' };
+let integracaoSort = { key: 'data_vencimento', dir: 'asc' };
 
 function getVencimentoCompra(comp) {
     if (!comp) return null;

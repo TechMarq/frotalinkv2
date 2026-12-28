@@ -974,6 +974,49 @@ function getMaintConclusionInfo(m) {
     return null;
 }
 
+function normalizeMaintPlate(str) {
+    return String(str || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+}
+
+function resolveFilteredMaintVehicle(placaFilter, searchQuery, vehiclesList) {
+    const list = Array.isArray(vehiclesList) ? vehiclesList : [];
+    const targetFilter = normalizeMaintPlate(placaFilter);
+    if (targetFilter) {
+        return list.find(v => normalizeMaintPlate(v.placa) === targetFilter) || null;
+    }
+    const cleanSearch = normalizeMaintPlate(searchQuery);
+    if (cleanSearch.length >= 6) {
+        return list.find(v => normalizeMaintPlate(v.placa) === cleanSearch) || null;
+    }
+    return null;
+}
+
+function formatMaintVehicleKm(veh) {
+    const km = Number(veh?.km_atual) || 0;
+    return km > 0 ? km.toLocaleString('pt-BR') + ' km' : 'KM N/I';
+}
+
+window._maintVehicleKmHelpers = {
+    normalizeMaintPlate,
+    resolveFilteredMaintVehicle,
+    formatMaintVehicleKm
+};
+
+function updateMaintFilteredVehicleKmBadge(placaFilter, searchQuery) {
+    const badge = document.getElementById('maintVehicleKmBadge');
+    if (!badge) return;
+    const veh = resolveFilteredMaintVehicle(placaFilter, searchQuery, state.vehicles || []);
+    if (!veh) {
+        badge.style.display = 'none';
+        return;
+    }
+    const safePlaca = String(veh.placa || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const kmStr = formatMaintVehicleKm(veh);
+    badge.innerHTML = `<i data-lucide="gauge" style="width: 15px; height: 15px; flex-shrink: 0;"></i><span class="km-plate">${safePlaca}</span><span style="opacity:0.45;">•</span><span style="font-size:0.7rem; opacity:0.8; font-weight:700;">KM Atual:</span><span class="km-value">${kmStr}</span>`;
+    badge.style.display = 'inline-flex';
+    if (window.lucide) lucide.createIcons();
+}
+
 function renderMaintTable() {
     const tbody = document.getElementById('maintList');
     if (!tbody) return;
@@ -985,6 +1028,8 @@ function renderMaintTable() {
     const placaFilter = document.getElementById('maintFilterPlaca')?.value.toUpperCase() || '';
     const tipoFilter = document.getElementById('maintFilterTipo')?.value || '';
     const oficinaFilter = document.getElementById('maintFilterOficina')?.value.toLowerCase() || '';
+
+    updateMaintFilteredVehicleKmBadge(placaFilter, search);
 
     // 1. Filtrar base pelos campos de busca (sem o filtro de pílula de status ainda)
     const baseFiltered = state.manutencoes.filter(m => {
@@ -1004,6 +1049,7 @@ function renderMaintTable() {
 
         const hasItemMatch = (m.manutencao_itens || []).some(item => 
             (item.descricao || '').toLowerCase().includes(search) ||
+            (item.observacao || '').toLowerCase().includes(search) ||
             (item.manutencao_acoes?.descricao || '').toLowerCase().includes(search)
         );
 
@@ -1250,6 +1296,12 @@ function renderMaintTable() {
                 </span>
             ` : '';
             const rawDesc = i.descricao || 'S/D';
+            const rawObs = String(i.observacao || '').trim();
+            const safeObs = rawObs
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+            const obsSubHtml = rawObs
+                ? `<div style="font-size: 0.68rem; color: #92400e; font-style: italic; margin-top: 2px; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${safeObs}">↳ Obs.: ${safeObs}</div>`
+                : '';
             return `
                 <div style="margin-bottom: 4px; line-height: 1.2;">
                     <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 4px;">
@@ -1257,6 +1309,7 @@ function renderMaintTable() {
                         ${qtdBadge}
                     </div>
                     <span style="font-size: 0.75rem; color: #475569; font-weight: 600;">${rawDesc}</span>
+                    ${obsSubHtml}
                 </div>
             `;
         }).join('');
@@ -2813,6 +2866,7 @@ window.openMaintModal = async (id = null) => {
                         _original_compra_tag: tagMatch ? tagMatch[0] : null,
                         quantidade: i.quantidade !== undefined && i.quantidade !== null ? i.quantidade : (cachedItem?.quantidade || 1),
                         tipo_id: i.tipo_id || m?.tipo_id || null,
+                        observacao: i.observacao || cachedItem?.observacao || '',
                         proxima_troca_km: i.proxima_troca_km != null ? i.proxima_troca_km : (cachedItem?.proxima_troca_km || null),
                         km_ajustado_manualmente: i.km_ajustado_manualmente || cachedItem?.km_ajustado_manualmente || false,
                         motivo_ajuste_km: i.motivo_ajuste_km || cachedItem?.motivo_ajuste_km || '',
@@ -2892,7 +2946,8 @@ window.addMaintItem = () => {
         possui_garantia: false,
         meses_garantia: null,
         origem_garantia: '',
-        origem_garantia_fornecedor_id: null
+        origem_garantia_fornecedor_id: null,
+        observacao: ''
     });
     renderMaintItems();
     
@@ -2967,6 +3022,13 @@ function renderMaintItems() {
                         ${state.acoes.map(a => `<option value="${a.id}" ${item.acao_id === a.id ? 'selected' : ''}>${a.descricao}</option>`).join('')}
                     </select>
                 </div>
+            </div>
+
+            <div class="form-group" style="margin-top: 0.55rem; margin-bottom: 0;">
+                <input type="text" id="maint_obs_${item.id}" value="${String(item.observacao || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}"
+                    oninput="updateItemField('${item.id}', 'observacao', this.value)"
+                    placeholder="Observação do item (opcional — ex: Nº atendimento, O.S., detalhe do serviço...)"
+                    style="height: 34px; font-size: 0.76rem; width: 100%;">
             </div>
 
             <div class="form-grid item-card-inner-grid" style="grid-template-columns: repeat(4, 1fr); margin-top: 0.6rem; gap: 0.6rem; padding: 0.6rem; border-radius: 8px;">
@@ -3421,10 +3483,12 @@ function setupFormListeners() {
             const currentKm = parseFloat(document.getElementById('maint_km').value) || 0;
             const currentDate = document.getElementById('maint_data').value;
 
-            // Sincronizar descrições digitadas dos itens antes da validação
+            // Sincronizar descrições e observações digitadas dos itens antes da validação
             state.currentMaintItems.forEach(item => {
                 const descEl = document.getElementById(`maint_desc_${item.id}`);
                 if (descEl) item.descricao = descEl.value;
+                const obsEl = document.getElementById(`maint_obs_${item.id}`);
+                if (obsEl) item.observacao = obsEl.value;
             });
 
             // Auto-resolver e validar Veículo (impede salvar OS órfã com veiculo_id = null)
@@ -3597,10 +3661,17 @@ function setupFormListeners() {
                             km_ajustado_manualmente: item.controle_proxima_troca === 'KM' ? (item.km_ajustado_manualmente || false) : false,
                             motivo_ajuste_km: item.controle_proxima_troca === 'KM' ? (item.motivo_ajuste_km || null) : null,
                             data_ajuste_km: item.controle_proxima_troca === 'KM' ? (item.data_ajuste_km || null) : null,
-                            usuario_ajuste_km: item.controle_proxima_troca === 'KM' ? (item.usuario_ajuste_km || null) : null
+                            usuario_ajuste_km: item.controle_proxima_troca === 'KM' ? (item.usuario_ajuste_km || null) : null,
+                            observacao: String(item.observacao || '').trim() || null
                         };
 
-                        const { error: iError } = await supabaseClient.from('manutencao_itens').insert([itemPayload]);
+                        let { error: iError } = await supabaseClient.from('manutencao_itens').insert([itemPayload]);
+                        if (iError && (String(iError.code || '').toUpperCase() === '42703' || String(iError.code || '').toUpperCase() === 'PGRST204') && String(iError.message || '').toLowerCase().includes('observacao')) {
+                            console.warn('[Manutenção] Coluna manutencao_itens.observacao ainda não existe. Execute sql/68_observacao_itens_compra_manutencao.sql.');
+                            const { observacao, ...fallbackPayload } = itemPayload;
+                            const retryRes = await supabaseClient.from('manutencao_itens').insert([fallbackPayload]);
+                            iError = retryRes.error;
+                        }
                         if (iError) {
                             console.error('[Manutenção] Erro ao inserir item:', iError, itemPayload);
                             throw iError;
@@ -3702,10 +3773,17 @@ function setupFormListeners() {
                             km_ajustado_manualmente: item.controle_proxima_troca === 'KM' ? (item.km_ajustado_manualmente || false) : false,
                             motivo_ajuste_km: item.controle_proxima_troca === 'KM' ? (item.motivo_ajuste_km || null) : null,
                             data_ajuste_km: item.controle_proxima_troca === 'KM' ? (item.data_ajuste_km || null) : null,
-                            usuario_ajuste_km: item.controle_proxima_troca === 'KM' ? (item.usuario_ajuste_km || null) : null
+                            usuario_ajuste_km: item.controle_proxima_troca === 'KM' ? (item.usuario_ajuste_km || null) : null,
+                            observacao: String(item.observacao || '').trim() || null
                         };
 
-                        const { error: iError } = await supabaseClient.from('manutencao_itens').insert([itemPayload]);
+                        let { error: iError } = await supabaseClient.from('manutencao_itens').insert([itemPayload]);
+                        if (iError && (String(iError.code || '').toUpperCase() === '42703' || String(iError.code || '').toUpperCase() === 'PGRST204') && String(iError.message || '').toLowerCase().includes('observacao')) {
+                            console.warn('[Manutenção] Coluna manutencao_itens.observacao ainda não existe. Execute sql/68_observacao_itens_compra_manutencao.sql.');
+                            const { observacao, ...fallbackPayload } = itemPayload;
+                            const retryRes = await supabaseClient.from('manutencao_itens').insert([fallbackPayload]);
+                            iError = retryRes.error;
+                        }
                         if (iError) {
                             console.error('[Manutenção] Erro ao inserir item:', iError, itemPayload);
                             throw iError;
@@ -4433,7 +4511,8 @@ window.handleMaintManualOsSelect = (osId) => {
         possui_garantia: false,
         meses_garantia: null,
         origem_garantia: '',
-        origem_garantia_fornecedor_id: null
+        origem_garantia_fornecedor_id: null,
+        observacao: it.observacao || ''
     }));
 
     renderMaintItems();
@@ -5136,6 +5215,11 @@ function renderCompraModalInMaint(ctx) {
                                     ${linkInfo}
                                     ${stockAction}
                                 </div>
+                                ${it.observacao ? `
+                                    <div style="margin-top: 0.48rem; padding: 0.42rem 0.7rem; border-radius: 8px; background: #fffbeb; border: 1px solid #fde68a; color: #78350f; font-size: 0.76rem; line-height: 1.4; white-space: pre-wrap;">
+                                        <strong style="color:#92400e;">Obs.:</strong> ${String(it.observacao).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}
+                                    </div>
+                                ` : ''}
                             </div>
                         </div>
                         <div style="text-align: right; flex-shrink: 0;">

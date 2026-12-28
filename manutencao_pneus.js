@@ -16,7 +16,11 @@
         editingPneuId: null,
         activePneuId: null,
         activeVehicleForRodizio: null,
-        rodizioDraft: {} // { pneuId: newPos }
+        rodizioDraft: {}, // { pneuId: newPos }
+        sideSearchQuery: '',
+        sideStatusFilter: 'TODOS',
+        dragPayload: null,
+        activeSwapCtx: null
     };
 
     const STATUS_META = {
@@ -310,10 +314,278 @@
         }).join('');
     }
 
+    function sortPneusStockFirst(list) {
+        const rank = {
+            EM_ESTOQUE_NOVO: 0,
+            EM_ESTOQUE_USADO: 1,
+            EM_USO: 2,
+            EM_CONSERTO: 3,
+            DESCARTADO: 4
+        };
+        return [...(list || [])].sort((a, b) => {
+            const ra = rank[a?.status] ?? 9;
+            const rb = rank[b?.status] ?? 9;
+            if (ra !== rb) return ra - rb;
+            return (Number(a?.numero_seq) || 0) - (Number(b?.numero_seq) || 0);
+        });
+    }
+
+    function resolvePneuDropAction(dragPayload, target) {
+        if (!dragPayload || !target) return { action: 'NOOP' };
+        if (target.kind === 'slot') {
+            if (dragPayload.source === 'stock') {
+                if (target.occupiedPneuId) {
+                    return {
+                        action: 'SWAP',
+                        oldPneuId: target.occupiedPneuId,
+                        newPneuId: dragPayload.pneuId,
+                        vehicleId: target.vehicleId,
+                        posCode: target.posCode
+                    };
+                }
+                return {
+                    action: 'MOUNT',
+                    pneuId: dragPayload.pneuId,
+                    vehicleId: target.vehicleId,
+                    posCode: target.posCode
+                };
+            }
+            if (dragPayload.source === 'slot') {
+                if (!target.posCode || String(dragPayload.fromPos) === String(target.posCode)) {
+                    return { action: 'NOOP' };
+                }
+                return {
+                    action: 'ROTATE',
+                    fromPneuId: dragPayload.pneuId,
+                    fromPos: dragPayload.fromPos,
+                    toPos: target.posCode,
+                    toPneuId: target.occupiedPneuId || null,
+                    vehicleId: target.vehicleId
+                };
+            }
+        }
+        if (target.kind === 'side_panel' && dragPayload.source === 'slot') {
+            return { action: 'REMOVE', pneuId: dragPayload.pneuId };
+        }
+        return { action: 'NOOP' };
+    }
+
+    window._pneusDndHelpers = {
+        sortPneusStockFirst,
+        resolvePneuDropAction
+    };
+
+    function clearPneuDragClasses() {
+        document.querySelectorAll('.is-dragging').forEach(el => el.classList.remove('is-dragging'));
+        document.querySelectorAll('.pneu-drop-over-mount, .pneu-drop-over-swap, .pneu-drop-over-move').forEach(el => {
+            el.classList.remove('pneu-drop-over-mount', 'pneu-drop-over-swap', 'pneu-drop-over-move');
+        });
+        const sidePanel = document.getElementById('pneusSidePanel');
+        if (sidePanel) sidePanel.classList.remove('dragging-mounted', 'pneu-drop-retirar-active');
+    }
+
+    function readDragPayload(e) {
+        if (pState.dragPayload) return pState.dragPayload;
+        try {
+            const raw = e?.dataTransfer?.getData('text/plain');
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && parsed.source && parsed.pneuId) return parsed;
+            }
+        } catch (_) {}
+        return null;
+    }
+
+    window.handlePneuDragStart = function (e, source, pneuId, fromPos = '', vehicleId = '') {
+        if (!hasPerm('edit') && !(source === 'stock' && hasPerm('add'))) {
+            if (e) e.preventDefault();
+            return;
+        }
+        const payload = { source, pneuId, fromPos: fromPos || '', vehicleId: vehicleId || '' };
+        pState.dragPayload = payload;
+        try {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', JSON.stringify(payload));
+        } catch (_) {}
+        if (e.currentTarget && e.currentTarget.classList) {
+            e.currentTarget.classList.add('is-dragging');
+        }
+        if (source === 'slot') {
+            const sidePanel = document.getElementById('pneusSidePanel');
+            if (sidePanel) sidePanel.classList.add('dragging-mounted');
+        }
+    };
+
+    window.handlePneuDragEnd = function () {
+        pState.dragPayload = null;
+        clearPneuDragClasses();
+    };
+
+    window.handlePneuSlotDragOver = function (e, posCode, occupiedPneuId) {
+        const payload = readDragPayload(e);
+        const res = resolvePneuDropAction(payload, { kind: 'slot', posCode, occupiedPneuId: occupiedPneuId || null, vehicleId: pState.selectedVehicleId });
+        if (res.action === 'NOOP') return;
+        e.preventDefault();
+        try { e.dataTransfer.dropEffect = 'move'; } catch (_) {}
+        const el = e.currentTarget;
+        if (!el || !el.classList) return;
+        el.classList.remove('pneu-drop-over-mount', 'pneu-drop-over-swap', 'pneu-drop-over-move');
+        if (res.action === 'MOUNT') el.classList.add('pneu-drop-over-mount');
+        else if (res.action === 'SWAP') el.classList.add('pneu-drop-over-swap');
+        else if (res.action === 'ROTATE') el.classList.add('pneu-drop-over-move');
+    };
+
+    window.handlePneuSlotDragLeave = function (e) {
+        const el = e.currentTarget;
+        if (!el || !el.classList) return;
+        if (e.relatedTarget && el.contains(e.relatedTarget)) return;
+        el.classList.remove('pneu-drop-over-mount', 'pneu-drop-over-swap', 'pneu-drop-over-move');
+    };
+
+    window.handlePneuSlotDrop = function (e, vehicleId, posCode, occupiedPneuId) {
+        e.preventDefault();
+        const payload = readDragPayload(e);
+        pState.dragPayload = null;
+        clearPneuDragClasses();
+        const res = resolvePneuDropAction(payload, { kind: 'slot', posCode, occupiedPneuId: occupiedPneuId || null, vehicleId });
+        if (res.action === 'MOUNT') {
+            window.openPneuMontarModal(res.pneuId, res.vehicleId, res.posCode);
+        } else if (res.action === 'SWAP') {
+            window.openPneuTrocarModal(res.oldPneuId, res.newPneuId, res.vehicleId, res.posCode);
+        } else if (res.action === 'ROTATE') {
+            const preDraft = { [res.fromPneuId]: res.toPos };
+            if (res.toPneuId) preDraft[res.toPneuId] = res.fromPos;
+            window.openPneuRodizioModal(preDraft);
+        }
+    };
+
+    window.handlePneuSideDragOver = function (e) {
+        const payload = readDragPayload(e);
+        const res = resolvePneuDropAction(payload, { kind: 'side_panel' });
+        if (res.action !== 'REMOVE') return;
+        e.preventDefault();
+        try { e.dataTransfer.dropEffect = 'move'; } catch (_) {}
+        const sidePanel = document.getElementById('pneusSidePanel');
+        if (sidePanel) sidePanel.classList.add('pneu-drop-retirar-active');
+    };
+
+    window.handlePneuSideDragLeave = function (e) {
+        const sidePanel = document.getElementById('pneusSidePanel');
+        if (!sidePanel) return;
+        if (e.relatedTarget && sidePanel.contains(e.relatedTarget)) return;
+        sidePanel.classList.remove('pneu-drop-retirar-active');
+    };
+
+    window.handlePneuSideDrop = function (e) {
+        const payload = readDragPayload(e);
+        const res = resolvePneuDropAction(payload, { kind: 'side_panel' });
+        pState.dragPayload = null;
+        clearPneuDragClasses();
+        if (res.action === 'REMOVE') {
+            e.preventDefault();
+            window.openPneuRetirarModal(res.pneuId);
+        }
+    };
+
+    function renderSidePanel() {
+        const listEl = document.getElementById('pneusSideList');
+        const countEl = document.getElementById('pneusSideCount');
+        if (!listEl) return;
+
+        const { vehicleMap, vehicleKmMap } = getVehicleMaps();
+        const filtered = pState.pneus.filter(p => {
+            if (pState.sideStatusFilter === 'ESTOQUE') {
+                if (p.status !== 'EM_ESTOQUE_NOVO' && p.status !== 'EM_ESTOQUE_USADO') return false;
+            } else if (pState.sideStatusFilter === 'ALERTAS') {
+                if (!computePneuMetrics(p, vehicleKmMap).hasAlert) return false;
+            } else if (pState.sideStatusFilter !== 'TODOS' && p.status !== pState.sideStatusFilter) {
+                return false;
+            }
+            if (pState.sideSearchQuery && !matchesPneuSearch(p, pState.sideSearchQuery, vehicleMap)) return false;
+            return true;
+        });
+
+        const sorted = sortPneusStockFirst(filtered);
+        if (countEl) countEl.textContent = `${sorted.length} pneu(s)`;
+
+        if (sorted.length === 0) {
+            listEl.innerHTML = `<div style="text-align:center; padding:1.5rem 0.75rem; color:var(--text-muted); font-size:0.78rem; border:1px dashed var(--border-card); border-radius:10px;">Nenhum pneu encontrado neste filtro.</div>`;
+            return;
+        }
+
+        const canEdit = hasPerm('edit');
+        const canAdd = hasPerm('add');
+
+        listEl.innerHTML = sorted.map(p => {
+            const isStock = p.status === 'EM_ESTOQUE_NOVO' || p.status === 'EM_ESTOQUE_USADO';
+            const canDrag = isStock && (canEdit || canAdd);
+            const m = computePneuMetrics(p, vehicleKmMap);
+            const veh = p.veiculo_id ? vehicleMap[p.veiculo_id] : null;
+            const locTxt = p.status === 'EM_USO' && veh
+                ? `${esc(veh.placa)} · ${esc(p.posicao || '')}`
+                : (p.status === 'EM_CONSERTO' ? 'Em conserto / borracharia' : (p.status === 'DESCARTADO' ? 'Descartado' : 'Disponível para montar'));
+
+            const dragAttrs = canDrag
+                ? `draggable="true" ondragstart="handlePneuDragStart(event, 'stock', '${esc(p.id)}', '', '')" ondragend="handlePneuDragEnd(event)"`
+                : '';
+
+            let actionsHtml = `<button type="button" class="pneu-slot-btn" onclick="openPneuHistoricoModal('${esc(p.id)}')" title="Histórico & Custos"><i data-lucide="history" style="width:12px; height:12px;"></i></button>`;
+            if (isStock && (canEdit || canAdd)) {
+                actionsHtml += `<button type="button" class="pneu-slot-btn pneu-slot-btn-mount" onclick="openPneuMontarModal('${esc(p.id)}', '${esc(pState.selectedVehicleId || '')}')" title="Montar no veículo selecionado"><i data-lucide="plus" style="width:12px; height:12px;"></i> Montar</button>`;
+            } else if (p.status === 'EM_USO') {
+                if (veh && String(veh.id) !== String(pState.selectedVehicleId)) {
+                    actionsHtml += `<button type="button" class="pneu-slot-btn" onclick="selectPneuMapVehicle('${esc(veh.id)}')" title="Mostrar este veículo no mapa">Ver</button>`;
+                }
+                if (canEdit) {
+                    actionsHtml += `<button type="button" class="pneu-slot-btn pneu-slot-btn-remove" onclick="openPneuRetirarModal('${esc(p.id)}')" title="Retirar pneu"><i data-lucide="arrow-down-to-line" style="width:12px; height:12px;"></i> Retirar</button>`;
+                }
+            } else if (p.status === 'EM_CONSERTO' && canEdit) {
+                actionsHtml += `<button type="button" class="pneu-slot-btn" style="color:#059669;" onclick="openPneuConsertoRetornoModal('${esc(p.id)}')" title="Registrar retorno do conserto">Retorno</button>`;
+            }
+
+            return `
+                <div class="pneu-side-card${isStock ? ' is-stock' : ''}" ${dragAttrs}>
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:0.4rem;">
+                        <div style="display:flex; align-items:center; gap:0.35rem; min-width:0;">
+                            ${canDrag ? `<i data-lucide="grip-vertical" style="width:13px; height:13px; color:var(--text-muted); flex-shrink:0;" title="Arraste para o mapa do veículo"></i>` : ''}
+                            <span style="font-family:'JetBrains Mono', monospace; font-weight:800; font-size:0.82rem; color:var(--primary); cursor:pointer;" onclick="openPneuHistoricoModal('${esc(p.id)}')">${esc(p.codigo)}</span>
+                        </div>
+                        ${renderStatusBadge(p.status)}
+                    </div>
+                    <div style="font-size:0.74rem; color:var(--text-main); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                        ${esc(p.marca || '—')}${p.medida ? ` · ${esc(p.medida)}` : ''}
+                    </div>
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:0.4rem; flex-wrap:wrap; font-size:0.7rem; color:var(--text-muted);">
+                        <span>${locTxt}</span>
+                        <span><strong>${Math.round(m.kmTotal).toLocaleString('pt-BR')}</strong> km</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:0.35rem; justify-content:flex-end; margin-top:2px;">
+                        ${actionsHtml}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    window.filterPneusSideSearch = function (val) {
+        pState.sideSearchQuery = val || '';
+        renderSidePanel();
+        if (window.lucide) lucide.createIcons();
+    };
+
+    window.setPneuSideStatusFilter = function (status, btnEl) {
+        pState.sideStatusFilter = status || 'TODOS';
+        document.querySelectorAll('#pneuSideStatusChips .pneu-side-chip').forEach(b => b.classList.remove('active'));
+        if (btnEl) btnEl.classList.add('active');
+        renderSidePanel();
+        if (window.lucide) lucide.createIcons();
+    };
+
     function renderSlotCard(posMeta, pneu, vehicleId, vehicleKmMap, canEdit, canAdd) {
+        const dropAttrs = `data-pos-code="${esc(posMeta.code)}" data-occupied-id="${pneu ? esc(pneu.id) : ''}" ondragover="handlePneuSlotDragOver(event, '${esc(posMeta.code)}', '${pneu ? esc(pneu.id) : ''}')" ondragleave="handlePneuSlotDragLeave(event)" ondrop="handlePneuSlotDrop(event, '${esc(vehicleId)}', '${esc(posMeta.code)}', '${pneu ? esc(pneu.id) : ''}')"`;
         if (!pneu) {
             return `
-                <div class="pneu-slot-card pneu-slot-empty">
+                <div class="pneu-slot-card pneu-slot-empty" ${dropAttrs}>
                     <div class="pneu-slot-pos">${esc(posMeta.code)}</div>
                     <div class="pneu-slot-label">${esc(posMeta.shortLabel)}</div>
                     <div class="pneu-slot-empty-txt">Sem pneu</div>
@@ -330,8 +602,11 @@
         const alertBadge = m.vencidoKm
             ? `<span class="pneu-mini-alert">Meta KM</span>`
             : (m.alertaSulco ? `<span class="pneu-mini-alert">Sulco</span>` : (m.alertaKm ? `<span class="pneu-mini-alert warn">Próx. Meta</span>` : ''));
+        const dragSlotAttrs = canEdit
+            ? `draggable="true" ondragstart="handlePneuDragStart(event, 'slot', '${esc(pneu.id)}', '${esc(posMeta.code)}', '${esc(vehicleId)}')" ondragend="handlePneuDragEnd(event)"`
+            : '';
         return `
-            <div class="pneu-slot-card pneu-slot-occupied${alertClass}">
+            <div class="pneu-slot-card pneu-slot-occupied${alertClass}" ${dropAttrs} ${dragSlotAttrs}>
                 <div class="pneu-slot-top">
                     <span class="pneu-slot-pos">${esc(posMeta.code)}</span>
                     ${alertBadge}
@@ -429,6 +704,7 @@
                 </div>
             </div>
         `;
+        renderSidePanel();
         if (window.lucide) lucide.createIcons();
     }
 
@@ -538,8 +814,12 @@
         renderKpis();
         populateFilterSelects();
         renderVehicleSelect();
-        if (pState.viewMode === 'map') renderMapView();
-        else renderTableView();
+        if (pState.viewMode === 'map') {
+            renderMapView();
+            renderSidePanel();
+        } else {
+            renderTableView();
+        }
         if (window.lucide) lucide.createIcons();
     }
 
@@ -1073,8 +1353,236 @@
         }
     };
 
+    // ==================== MODAL ÚNICO: TROCAR PNEU NA POSIÇÃO ====================
+    window.openPneuTrocarModal = function (oldPneuId, newPneuId, vehicleId, posCode) {
+        if (!hasPerm('edit')) {
+            notify('Sem permissão para trocar pneus.', 'error');
+            return;
+        }
+        const oldPneu = pState.pneus.find(p => p.id === oldPneuId);
+        const newPneu = pState.pneus.find(p => p.id === newPneuId);
+        const { vehicleMap, vehicleKmMap } = getVehicleMaps();
+        const veh = vehicleMap[vehicleId];
+        if (!oldPneu || !newPneu || !veh) return;
+
+        pState.activeSwapCtx = { oldPneuId, newPneuId, vehicleId, posCode };
+        const kmAtual = Math.max(Number(oldPneu.km_instalacao) || 0, Number(vehicleKmMap[vehicleId]) || 0);
+        const posMeta = getPositionMeta(posCode);
+
+        const hdr = document.getElementById('pneuTrocarHeader');
+        if (hdr) {
+            hdr.innerHTML = `
+                <div style="font-weight:800; color:var(--text-main); margin-bottom:0.25rem;">${esc(veh.placa)} · ${esc(posMeta.label)} (${esc(posMeta.code)})</div>
+                <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; font-size:0.78rem;">
+                    <span style="color:#dc2626; font-weight:800;">Sai: ${esc(oldPneu.codigo)} (${esc(oldPneu.marca || '—')})</span>
+                    <span>→</span>
+                    <span style="color:#059669; font-weight:800;">Entra: ${esc(newPneu.codigo)} (${esc(newPneu.marca || '—')})</span>
+                </div>
+            `;
+        }
+        document.getElementById('pneuTrocarData').value = todayLocalIso();
+        document.getElementById('pneuTrocarKm').value = Math.round(kmAtual);
+        document.getElementById('pneuTrocarSulcoOld').value = (oldPneu.sulco_atual_mm !== null && oldPneu.sulco_atual_mm !== undefined) ? oldPneu.sulco_atual_mm : '';
+        document.getElementById('pneuTrocarSulcoNew').value = (newPneu.sulco_atual_mm !== null && newPneu.sulco_atual_mm !== undefined) ? newPneu.sulco_atual_mm : '';
+        document.getElementById('pneuTrocarDestinoOld').value = 'EM_ESTOQUE_USADO';
+        document.getElementById('pneuTrocarCustoConserto').value = '';
+        document.getElementById('pneuTrocarOficina').value = '';
+        document.getElementById('pneuTrocarMotivoDescarte').value = '';
+        document.getElementById('pneuTrocarObs').value = '';
+        window.updatePneuTrocarPreview();
+        window.togglePneuTrocarDestinoFields();
+
+        document.getElementById('pneuTrocarModal').style.display = 'flex';
+        if (window.lucide) lucide.createIcons();
+    };
+
+    window.updatePneuTrocarPreview = function () {
+        const ctx = pState.activeSwapCtx;
+        const el = document.getElementById('pneuTrocarKmPreview');
+        if (!ctx || !el) return;
+        const oldPneu = pState.pneus.find(p => p.id === ctx.oldPneuId);
+        if (!oldPneu) return;
+        const kmTroca = parseFloat(document.getElementById('pneuTrocarKm')?.value) || 0;
+        const ciclo = Math.max(0, kmTroca - (Number(oldPneu.km_instalacao) || 0));
+        const novoAcum = (Number(oldPneu.km_acumulado) || 0) + ciclo;
+        el.innerHTML = `<strong>${esc(oldPneu.codigo)}</strong> rodou <strong>${fmtKm(ciclo)}</strong> neste veículo · Novo KM acumulado: <strong>${fmtKm(novoAcum)}</strong>`;
+    };
+
+    window.togglePneuTrocarDestinoFields = function () {
+        const dest = document.getElementById('pneuTrocarDestinoOld')?.value;
+        const consBox = document.getElementById('pneuTrocarConsertoBox');
+        const descBox = document.getElementById('pneuTrocarDescarteBox');
+        if (consBox) consBox.style.display = dest === 'EM_CONSERTO' ? 'grid' : 'none';
+        if (descBox) descBox.style.display = dest === 'DESCARTADO' ? 'block' : 'none';
+    };
+
+    window.closePneuTrocarModal = function () {
+        const modal = document.getElementById('pneuTrocarModal');
+        if (modal) modal.style.display = 'none';
+        pState.activeSwapCtx = null;
+    };
+
+    window.confirmPneuTrocar = async function () {
+        const sb = getSb();
+        const ctx = pState.activeSwapCtx;
+        if (!sb || !ctx) return;
+        const oldPneu = pState.pneus.find(p => p.id === ctx.oldPneuId);
+        const newPneu = pState.pneus.find(p => p.id === ctx.newPneuId);
+        const veh = getMState().vehicles.find(v => v.id === ctx.vehicleId);
+        if (!oldPneu || !newPneu || !veh) return;
+
+        const dataEvt = document.getElementById('pneuTrocarData')?.value || todayLocalIso();
+        const kmTroca = parseFloat(document.getElementById('pneuTrocarKm')?.value) || 0;
+        const kmInstOld = Number(oldPneu.km_instalacao) || 0;
+        if (kmTroca < kmInstOld) {
+            notify(`O KM da troca (${kmTroca}) não pode ser menor que o KM de montagem de ${oldPneu.codigo} (${kmInstOld}).`, 'error');
+            return;
+        }
+
+        const sulcoOldRaw = (document.getElementById('pneuTrocarSulcoOld')?.value || '').trim();
+        const sulcoOld = sulcoOldRaw === '' ? null : parseFloat(sulcoOldRaw);
+        const sulcoNewRaw = (document.getElementById('pneuTrocarSulcoNew')?.value || '').trim();
+        const sulcoNew = sulcoNewRaw === '' ? null : parseFloat(sulcoNewRaw);
+        const destinoOld = document.getElementById('pneuTrocarDestinoOld')?.value || 'EM_ESTOQUE_USADO';
+        const custoConserto = destinoOld === 'EM_CONSERTO' ? (parseFloat(document.getElementById('pneuTrocarCustoConserto')?.value) || 0) : 0;
+        const oficina = (document.getElementById('pneuTrocarOficina')?.value || '').trim();
+        const motivoDescarte = (document.getElementById('pneuTrocarMotivoDescarte')?.value || '').trim();
+        const obs = (document.getElementById('pneuTrocarObs')?.value || '').trim();
+        const posMeta = getPositionMeta(ctx.posCode);
+
+        const kmCicloOld = Math.max(0, kmTroca - kmInstOld);
+        const oldBackup = {
+            status: oldPneu.status,
+            veiculo_id: oldPneu.veiculo_id,
+            eixo: oldPneu.eixo,
+            lado: oldPneu.lado,
+            posicao: oldPneu.posicao,
+            km_instalacao: oldPneu.km_instalacao,
+            km_acumulado: oldPneu.km_acumulado,
+            custo_consertos: oldPneu.custo_consertos,
+            sulco_atual_mm: oldPneu.sulco_atual_mm
+        };
+
+        const btn = document.getElementById('btnConfirmPneuTrocar');
+        if (btn) btn.disabled = true;
+
+        try {
+            // 1. Retira o pneu antigo
+            const oldUpdate = {
+                status: destinoOld,
+                veiculo_id: null,
+                eixo: null,
+                lado: null,
+                posicao: null,
+                km_instalacao: 0,
+                km_acumulado: (Number(oldPneu.km_acumulado) || 0) + kmCicloOld,
+                custo_consertos: (Number(oldPneu.custo_consertos) || 0) + custoConserto,
+                sulco_atual_mm: sulcoOld !== null ? sulcoOld : oldPneu.sulco_atual_mm
+            };
+            if (destinoOld === 'DESCARTADO') {
+                oldUpdate.motivo_descarte = motivoDescarte || obs || 'Descarte na troca';
+                oldUpdate.data_descarte = dataEvt;
+            }
+            const { error: oldErr } = await sb.from('pneus').update(oldUpdate).eq('id', oldPneu.id);
+            if (oldErr) throw oldErr;
+
+            // 2. Baixa automática de 1 un. no Estoque se for pneu novo ainda não baixado
+            let estoqueBaixado = !!newPneu.estoque_baixado;
+            if (newPneu.status === 'EM_ESTOQUE_NOVO' && newPneu.estoque_item_id && !newPneu.estoque_baixado) {
+                try {
+                    const { data: prod } = await sb.from('estoque').select('estoque_atual, valor_custo').eq('id', newPneu.estoque_item_id).single();
+                    if (prod) {
+                        const newStock = Math.max(0, (parseFloat(prod.estoque_atual) || 0) - 1);
+                        await sb.from('estoque').update({ estoque_atual: newStock }).eq('id', newPneu.estoque_item_id);
+                        await sb.from('estoque_movimentacoes').insert([{
+                            item_id: newPneu.estoque_item_id,
+                            tipo: 'SAIDA',
+                            quantidade: 1,
+                            data: new Date().toISOString(),
+                            motivo: `TROCA PNEU ${newPneu.codigo} (SAIU ${oldPneu.codigo}) — ${veh.placa} (${posMeta.code})`,
+                            responsavel: getUserEmail().toUpperCase(),
+                            valor_unitario: Number(newPneu.valor_compra) || Number(prod.valor_custo) || 0,
+                            lucro: 0,
+                            empresa_id: window.currentEmpresaId || null
+                        }]);
+                        estoqueBaixado = true;
+                    }
+                } catch (stErr) {
+                    console.warn('[Pneus] Aviso ao dar baixa automática no estoque na troca:', stErr);
+                }
+            }
+
+            // 3. Monta o novo pneu na mesma posição
+            const { error: newErr } = await sb.from('pneus').update({
+                status: 'EM_USO',
+                veiculo_id: veh.id,
+                eixo: posMeta.eixo,
+                lado: posMeta.lado,
+                posicao: posMeta.code,
+                km_instalacao: kmTroca,
+                sulco_atual_mm: sulcoNew !== null ? sulcoNew : newPneu.sulco_atual_mm,
+                estoque_baixado: estoqueBaixado
+            }).eq('id', newPneu.id);
+            if (newErr) {
+                // Tenta reverter o pneu antigo em caso de falha na montagem do novo
+                await sb.from('pneus').update(oldBackup).eq('id', oldPneu.id);
+                throw newErr;
+            }
+
+            // 4. Registra as duas movimentações
+            const tipoEvtOld = destinoOld === 'EM_CONSERTO' ? 'ENVIO_CONSERTO' : (destinoOld === 'DESCARTADO' ? 'DESCARTE' : 'RETIRADA_ESTOQUE');
+            await sb.from('pneus_movimentacoes').insert([
+                {
+                    pneu_id: oldPneu.id,
+                    tipo_evento: tipoEvtOld,
+                    data_evento: dataEvt,
+                    veiculo_id: veh.id,
+                    veiculo_placa: veh.placa,
+                    eixo: posMeta.eixo,
+                    lado: posMeta.lado,
+                    posicao: posMeta.code,
+                    km_veiculo: kmTroca,
+                    km_rodado_ciclo: kmCicloOld,
+                    sulco_mm: sulcoOld,
+                    custo_evento: custoConserto,
+                    fornecedor_nome: oficina,
+                    observacao: obs || `Substituído por ${newPneu.codigo} em ${veh.placa} (${posMeta.code})`,
+                    usuario_email: getUserEmail()
+                },
+                {
+                    pneu_id: newPneu.id,
+                    tipo_evento: 'MONTAGEM',
+                    data_evento: dataEvt,
+                    veiculo_id: veh.id,
+                    veiculo_placa: veh.placa,
+                    eixo: posMeta.eixo,
+                    lado: posMeta.lado,
+                    posicao: posMeta.code,
+                    km_veiculo: kmTroca,
+                    km_rodado_ciclo: 0,
+                    sulco_mm: sulcoNew,
+                    observacao: obs || `Montado em ${veh.placa} (${posMeta.code}) no lugar de ${oldPneu.codigo}`,
+                    usuario_email: getUserEmail()
+                }
+            ]);
+
+            if (window.registrarLog) {
+                window.registrarLog('manutencao', 'ALTERAÇÃO', `Trocou pneu ${oldPneu.codigo} por ${newPneu.codigo} em ${veh.placa} (${posMeta.code}) com ${kmTroca} km`);
+            }
+            pState.selectedVehicleId = veh.id;
+            window.closePneuTrocarModal();
+            notify(`Troca concluída: ${oldPneu.codigo} retirado e ${newPneu.codigo} montado em ${posMeta.code}!`);
+            await window.renderPneusView();
+        } catch (err) {
+            console.error('[Pneus] Erro ao trocar pneu:', err);
+            notify('Erro ao trocar pneu: ' + (err.message || err), 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    };
+
     // ==================== MODAL: RODÍZIO ====================
-    window.openPneuRodizioModal = function () {
+    window.openPneuRodizioModal = function (preDraftOverride = null) {
         if (!hasPerm('edit')) {
             notify('Sem permissão para realizar rodízio.', 'error');
             return;
@@ -1084,13 +1592,18 @@
         const veh = vehicleMap[vehId];
         if (!veh) return;
         const mounted = pState.pneus.filter(p => p.status === 'EM_USO' && p.veiculo_id === vehId);
-        if (mounted.length < 2) {
+        if (mounted.length < (preDraftOverride ? 1 : 2)) {
             notify('É necessário ter pelo menos 2 pneus montados no veículo para fazer rodízio.', 'error');
             return;
         }
         pState.activeVehicleForRodizio = vehId;
         pState.rodizioDraft = {};
         mounted.forEach(p => { pState.rodizioDraft[p.id] = p.posicao; });
+        if (preDraftOverride && typeof preDraftOverride === 'object') {
+            Object.entries(preDraftOverride).forEach(([pid, pos]) => {
+                if (pos) pState.rodizioDraft[pid] = pos;
+            });
+        }
 
         document.getElementById('pneuRodizioVehicleHeader').textContent = `${veh.placa} · ${veh.modelo || ''}`;
         document.getElementById('pneuRodizioData').value = todayLocalIso();
