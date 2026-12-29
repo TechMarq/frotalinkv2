@@ -34,6 +34,7 @@
         motoristas: { pk: 'id' },
         veiculos: { pk: 'id' },
         veiculo_situacoes_log: { pk: 'id' },
+        veiculo_pendencias: { pk: 'id' },
         condutor_lancamentos_pendentes: { pk: 'id' },
 
         // Abastecimento
@@ -143,7 +144,7 @@
             tables: [
                 'veiculo_marcas', 'veiculo_motivos_inativacao', 'veiculo_seguradoras',
                 'veiculo_seguro_formas_pagamento', 'motoristas', 'veiculos', 'veiculo_situacoes_log',
-                'condutor_lancamentos_pendentes'
+                'veiculo_pendencias', 'condutor_lancamentos_pendentes'
             ]
         },
         {
@@ -256,6 +257,7 @@
         'motoristas',
         'veiculos',
         'veiculo_situacoes_log',
+        'veiculo_pendencias',
 
         // 3. Abastecimento
         'categorias_posto',

@@ -3388,6 +3388,353 @@
                 max-width: 100%;
             }
         }
+        /* ==============================================================
+           Pendências & Notas Gerais do Veículo (Alocações / Frota / App)
+           ============================================================== */
+        .filter-chip.filter-pendencias {
+            border-color: rgba(245, 158, 11, 0.38);
+            color: #b45309;
+            background: rgba(245, 158, 11, 0.1);
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+        .filter-chip.filter-pendencias.active {
+            background: #d97706 !important;
+            border-color: #b45309 !important;
+            color: #ffffff !important;
+        }
+        .filter-chip.filter-pendencias.active .filter-count {
+            background: rgba(255, 255, 255, 0.25) !important;
+            color: #ffffff !important;
+        }
+        .veh-pend-btn {
+            position: relative !important;
+            color: #64748b;
+            border-color: rgba(100, 116, 139, 0.26);
+            background: rgba(100, 116, 139, 0.06);
+        }
+        .veh-pend-btn.has-info-only {
+            color: #0284c7 !important;
+            border-color: rgba(2, 132, 199, 0.36) !important;
+            background: rgba(2, 132, 199, 0.1) !important;
+        }
+        .veh-pend-btn.has-low {
+            color: #0d9488 !important;
+            border-color: rgba(13, 148, 136, 0.42) !important;
+            background: rgba(13, 148, 136, 0.12) !important;
+        }
+        .veh-pend-btn.has-pending {
+            color: #d97706 !important;
+            border-color: rgba(245, 158, 11, 0.52) !important;
+            background: rgba(245, 158, 11, 0.16) !important;
+        }
+        .veh-pend-btn.has-urgent {
+            color: #dc2626 !important;
+            border-color: rgba(239, 68, 68, 0.55) !important;
+            background: rgba(239, 68, 68, 0.16) !important;
+            box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.12);
+        }
+        .veh-pend-badge {
+            position: absolute;
+            top: -6px;
+            right: -6px;
+            min-width: 17px;
+            height: 17px;
+            padding: 0 4px;
+            border-radius: 999px;
+            font-size: 0.62rem;
+            font-weight: 800;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #ffffff;
+            border: 1.5px solid #ffffff;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+        }
+        .veh-pend-badge.pending { background: #d97706; }
+        .veh-pend-badge.low     { background: #0d9488; }
+        .veh-pend-badge.urgent  { background: #dc2626; }
+        .veh-pend-badge.info    { background: #0284c7; }
+
+        .mob-pend-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            height: 28px;
+            padding: 0 0.6rem;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 800;
+            cursor: pointer;
+            border: 1px solid rgba(100, 116, 139, 0.28);
+            background: rgba(100, 116, 139, 0.08);
+            color: #475569;
+            white-space: nowrap;
+        }
+        .mob-pend-btn.has-info-only {
+            background: rgba(2, 132, 199, 0.12);
+            border-color: rgba(2, 132, 199, 0.36);
+            color: #0284c7;
+        }
+        .mob-pend-btn.has-low {
+            background: rgba(13, 148, 136, 0.13);
+            border-color: rgba(13, 148, 136, 0.42);
+            color: #0f766e;
+        }
+        .mob-pend-btn.has-pending {
+            background: rgba(245, 158, 11, 0.16);
+            border-color: rgba(245, 158, 11, 0.5);
+            color: #b45309;
+        }
+        .mob-pend-btn.has-urgent {
+            background: rgba(239, 68, 68, 0.16);
+            border-color: rgba(239, 68, 68, 0.5);
+            color: #dc2626;
+        }
+        .mob-pend-count {
+            min-width: 16px;
+            height: 16px;
+            padding: 0 4px;
+            border-radius: 999px;
+            font-size: 0.64rem;
+            font-weight: 900;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #ffffff;
+            background: #64748b;
+        }
+        .mob-pend-btn.has-info-only .mob-pend-count { background: #0284c7; }
+        .mob-pend-btn.has-low .mob-pend-count { background: #0d9488; }
+        .mob-pend-btn.has-pending .mob-pend-count { background: #d97706; }
+        .mob-pend-btn.has-urgent .mob-pend-count { background: #dc2626; }
+
+        /* Modal Pendências & Notas */
+        #vehiclePendenciasModal {
+            z-index: 10050;
+        }
+        #vehiclePendenciasModal.active {
+            display: flex !important;
+        }
+        .vp-dialog {
+            max-width: 980px;
+            width: 95vw;
+            max-height: 92vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            padding: 0;
+            background: var(--bg-card, #1e293b);
+            color: var(--text-main, #f8fafc);
+            border: 1px solid var(--border-card, rgba(255, 255, 255, 0.12));
+            border-radius: 16px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+            animation: slideUp 0.25s ease-out;
+        }
+        [data-theme="green_pastel"] .vp-dialog {
+            background: #ffffff;
+            color: #1a2e25;
+            border-color: rgba(45, 158, 107, 0.22);
+            box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+        }
+        .vp-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 1.15rem 1.4rem;
+            border-bottom: 1px solid var(--border-card);
+            flex-shrink: 0;
+        }
+        .vp-body {
+            display: grid;
+            grid-template-columns: 330px 1fr;
+            gap: 1.25rem;
+            padding: 1.2rem 1.4rem 1.35rem;
+            overflow-y: auto;
+            flex: 1;
+            min-height: 0;
+        }
+        .vp-form-card {
+            background: var(--bg-main);
+            border: 1px solid var(--border-card);
+            border-radius: 14px;
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.7rem;
+            align-self: start;
+        }
+        .vp-form-card label {
+            display: block;
+            font-size: 0.68rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            margin-bottom: 0.25rem;
+        }
+        .vp-input {
+            width: 100%;
+            padding: 0.55rem 0.7rem;
+            border-radius: 9px;
+            border: 1px solid var(--border-card);
+            background: var(--bg-card);
+            color: var(--text-main);
+            font-size: 0.82rem;
+            font-weight: 600;
+            box-sizing: border-box;
+        }
+        .vp-dropzone {
+            border: 1.5px dashed rgba(100, 116, 139, 0.45);
+            border-radius: 10px;
+            padding: 0.65rem 0.75rem;
+            text-align: center;
+            font-size: 0.73rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .vp-dropzone:hover,
+        .vp-dropzone.dragover {
+            border-color: var(--primary);
+            background: rgba(16, 185, 129, 0.08);
+            color: var(--primary);
+        }
+        .vp-tabs {
+            display: flex;
+            gap: 0.4rem;
+            margin-bottom: 0.75rem;
+            flex-wrap: wrap;
+        }
+        .vp-tab-btn {
+            border: 1px solid var(--border-card);
+            background: var(--bg-main);
+            color: var(--text-muted);
+            border-radius: 999px;
+            padding: 0.38rem 0.8rem;
+            font-size: 0.75rem;
+            font-weight: 800;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+        .vp-tab-btn.active {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: #ffffff;
+        }
+        .vp-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.65rem;
+            max-height: 540px;
+            overflow-y: auto;
+            padding-right: 2px;
+        }
+        .vp-item-card {
+            background: var(--bg-main);
+            border: 1px solid var(--border-card);
+            border-left: 3.5px solid #d97706;
+            border-radius: 12px;
+            padding: 0.8rem 0.95rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.45rem;
+        }
+        .vp-item-card.is-urgent { border-left-color: #dc2626; }
+        .vp-item-card.is-low    { border-left-color: #0d9488; }
+        .vp-item-card.is-info   { border-left-color: #0284c7; }
+        .vp-item-card.is-done   { border-left-color: #10b981; opacity: 0.88; }
+        .vp-item-desc {
+            font-size: 0.84rem;
+            font-weight: 600;
+            color: var(--text-main);
+            line-height: 1.4;
+            white-space: pre-wrap;
+        }
+        .vp-item-meta {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.7rem;
+            color: var(--text-muted);
+        }
+        .vp-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            padding: 2px 7px;
+            border-radius: 6px;
+            font-size: 0.66rem;
+            font-weight: 800;
+            text-transform: uppercase;
+        }
+        .vp-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            justify-content: flex-end;
+            margin-top: 0.15rem;
+        }
+        .vp-act-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 0.34rem 0.68rem;
+            border-radius: 8px;
+            border: 1px solid var(--border-card);
+            background: var(--bg-card);
+            color: var(--text-main);
+            font-size: 0.72rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .vp-act-btn.done {
+            background: rgba(16, 185, 129, 0.14);
+            border-color: rgba(16, 185, 129, 0.4);
+            color: #059669;
+        }
+        .vp-act-btn.del {
+            color: #dc2626;
+            border-color: rgba(239, 68, 68, 0.32);
+            background: rgba(239, 68, 68, 0.08);
+        }
+        .vp-file-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 8px;
+            border-radius: 7px;
+            background: rgba(15, 23, 42, 0.05);
+            border: 1px solid var(--border-card);
+            font-size: 0.7rem;
+            font-weight: 700;
+            color: var(--text-main);
+            cursor: pointer;
+        }
+        @media (max-width: 820px) {
+            .vp-dialog {
+                width: 97vw;
+                max-height: 94vh;
+            }
+            .vp-body {
+                grid-template-columns: 1fr;
+                padding: 0.9rem;
+                gap: 1rem;
+            }
+            .vp-list {
+                max-height: none;
+            }
+            .vp-act-btn {
+                padding: 0.45rem 0.75rem;
+                font-size: 0.75rem;
+            }
+        }
     </style>
 </head>
 
@@ -3538,6 +3885,11 @@
                     <button id="filter-DISPONIVEL" class="filter-chip filter-avail"
                         onclick="toggleStatusFilter('DISPONIVEL')">DISPONÍVEL <span class="filter-count"
                             id="count-status-DISPONIVEL">0</span></button>
+                    <button id="filter-PENDENCIAS" class="filter-chip filter-pendencias"
+                        onclick="toggleAlocPendenciasFilter()"
+                        title="Exibir apenas veículos com pendências abertas">
+                        <i data-lucide="clipboard-list" style="width: 13px; height: 13px;"></i> PENDÊNCIAS <span class="filter-count"
+                            id="count-status-PENDENCIAS">0</span></button>
                 </div>
                 <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
                     <button class="btn btn-secondary" id="btnStatusReportWA" onclick="openStatusReportModal()"
@@ -3638,6 +3990,12 @@
                             title="Exibir apenas veículos com alertas (seguro a vencer ou vencido)">
                             <i data-lucide="bell" style="width: 13px; height: 13px;"></i> ALERTAS <span
                                 class="filter-count" id="count-veh-alertas">0</span>
+                        </button>
+                        <button type="button" id="filter-veh-pendencias" class="filter-chip filter-pendencias"
+                            onclick="toggleVehiclePendenciasFilter()"
+                            title="Exibir apenas veículos com pendências abertas">
+                            <i data-lucide="clipboard-list" style="width: 13px; height: 13px;"></i> PENDÊNCIAS <span
+                                class="filter-count" id="count-veh-pendencias">0</span>
                         </button>
                     </div>
 
@@ -5317,7 +5675,7 @@
 
     <!-- Modal Viewer para Visualização Agradável de Anexos do Histórico (Fotos e PDFs) -->
     <div id="maintImageLightbox"
-        style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); z-index: 10020; align-items: center; justify-content: center; backdrop-filter: blur(8px); padding: 1.5rem;"
+        style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); z-index: 10080; align-items: center; justify-content: center; backdrop-filter: blur(8px); padding: 1.5rem;"
         onclick="closeMaintLightbox()">
         <div class="maint-viewer-card" onclick="event.stopPropagation()">
             <!-- Cabeçalho do Viewer -->
@@ -5352,7 +5710,85 @@
         </div>
     </div>
 
-    <script src="app.js?v=20261223_fix_foto_condutor"></script>
+    <!-- Modal: Pendências & Notas Gerais do Veículo -->
+    <div class="modal-overlay" id="vehiclePendenciasModal" onclick="if(event.target===this) closeVehiclePendenciasModal()">
+        <div class="modal-content vp-dialog">
+            <div class="vp-header">
+                <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap; min-width:0;">
+                    <div style="width:36px; height:36px; border-radius:10px; background:rgba(245,158,11,0.14); color:#d97706; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                        <i data-lucide="clipboard-list" style="width:18px; height:18px;"></i>
+                    </div>
+                    <div style="min-width:0;">
+                        <h2 style="margin:0; font-size:1.1rem; font-weight:800;">Pendências &amp; Notas do Veículo</h2>
+                        <div id="vpModalVehicleTag" style="font-size:0.76rem; font-weight:700; color:var(--text-muted);">—</div>
+                    </div>
+                </div>
+                <button type="button" class="close-btn" onclick="closeVehiclePendenciasModal()" title="Fechar (Esc)" style="background:none; border:none; font-size:1.5rem; color:var(--text-muted); cursor:pointer; line-height:1;">&times;</button>
+            </div>
+            <div id="vpSchemaMissingBanner" style="display:none; margin:0.85rem 1.4rem 0; padding:0.7rem 0.9rem; border-radius:10px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.38); color:#92400e; font-size:0.78rem; font-weight:700;">
+                Execute o script <strong>sql/69_veiculo_pendencias_notas.sql</strong> no SQL Editor do Supabase e recarregue a página para ativar Pendências &amp; Notas.
+            </div>
+            <div class="vp-body">
+                <!-- Formulário -->
+                <form id="vpForm" class="vp-form-card" onsubmit="saveVehiclePendencia(event)">
+                    <div id="vpFormTitle" style="font-size:0.78rem; font-weight:800; color:var(--primary); text-transform:uppercase; letter-spacing:0.4px;">Nova Pendência / Nota</div>
+                    <div>
+                        <label for="vpTipo">Tipo</label>
+                        <select id="vpTipo" class="vp-input" onchange="onPendenciaTipoChange(this.value)">
+                            <option value="PENDENCIA">Pendência (gera alerta até concluir)</option>
+                            <option value="INFORMATIVO">Nota Informativa (sem alerta)</option>
+                        </select>
+                    </div>
+                    <div id="vpPrioridadeGroup">
+                        <label for="vpPrioridade">Prioridade</label>
+                        <select id="vpPrioridade" class="vp-input">
+                            <option value="LEVE">Leve</option>
+                            <option value="NORMAL" selected>Normal</option>
+                            <option value="URGENTE">Urgente</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="vpDescricao">Descrição</label>
+                        <textarea id="vpDescricao" class="vp-input" rows="4" required placeholder="Ex: Necessita polimento / risco na porta direita / painel trocado com 120.000 km..." style="resize:vertical;"></textarea>
+                    </div>
+                    <div>
+                        <label>Anexos (Foto / PDF — opcional)</label>
+                        <div id="vpDropZone" class="vp-dropzone"
+                             onclick="document.getElementById('vpFileInput').click()"
+                             ondragover="event.preventDefault(); this.classList.add('dragover');"
+                             ondragleave="this.classList.remove('dragover');"
+                             ondrop="handleVpDrop(event)">
+                            Clique, arraste fotos/PDFs ou cole (Ctrl+V)
+                        </div>
+                        <input type="file" id="vpFileInput" multiple accept="image/*,.pdf" style="display:none;" onchange="handleVpFileSelect(this.files)">
+                        <div id="vpFilePreview" style="display:flex; flex-wrap:wrap; gap:0.35rem; margin-top:0.45rem;"></div>
+                    </div>
+                    <div style="display:flex; gap:0.5rem; margin-top:0.2rem;">
+                        <button type="submit" id="vpSubmitBtn" style="flex:1; height:38px; border:none; border-radius:9px; background:var(--primary); color:#ffffff; font-size:0.8rem; font-weight:800; cursor:pointer;">Adicionar Pendência</button>
+                        <button type="button" id="vpCancelEditBtn" onclick="cancelEditVehiclePendencia()" style="display:none; height:38px; padding:0 0.85rem; border:1px solid var(--border-card); border-radius:9px; background:var(--bg-card); color:var(--text-muted); font-size:0.78rem; font-weight:700; cursor:pointer;">Cancelar</button>
+                    </div>
+                </form>
+
+                <!-- Lista com abas -->
+                <div style="min-width:0; display:flex; flex-direction:column;">
+                    <div class="vp-tabs">
+                        <button type="button" id="vpTabAbertas" class="vp-tab-btn active" onclick="switchVehiclePendenciasTab('ABERTAS')">
+                            Abertas <span id="vpCountAbertas" style="background:rgba(255,255,255,0.25); padding:1px 6px; border-radius:999px; font-size:0.68rem;">0</span>
+                        </button>
+                        <button type="button" id="vpTabNotas" class="vp-tab-btn" onclick="switchVehiclePendenciasTab('NOTAS')">
+                            Notas <span id="vpCountNotas" style="background:rgba(2,132,199,0.16); color:#0284c7; padding:1px 6px; border-radius:999px; font-size:0.68rem;">0</span>
+                        </button>
+                        <button type="button" id="vpTabConcluidas" class="vp-tab-btn" onclick="switchVehiclePendenciasTab('CONCLUIDAS')">
+                            Concluídas <span id="vpCountConcluidas" style="background:rgba(16,185,129,0.16); color:#059669; padding:1px 6px; border-radius:999px; font-size:0.68rem;">0</span>
+                        </button>
+                    </div>
+                    <div id="vpList" class="vp-list"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js?v=20261229_pendencias_prio_leve"></script>
     <script src="orb_menu.js?v=20261208_hide_mobile_tools"></script>
 </body>
 

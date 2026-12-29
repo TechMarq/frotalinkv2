@@ -195,6 +195,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // ESC: Sair/Fechar
             if (e.key === 'Escape') {
+                // Se o modal de detalhes do produto do estoque estiver aberto, fecha apenas ele
+                if (document.getElementById('compraStockProductModal')?.classList.contains('active')) {
+                    e.preventDefault();
+                    if (typeof window.closeStockProductDetailsFromCompra === 'function') window.closeStockProductDetailsFromCompra();
+                    return;
+                }
                 // Se o modal de alerta de O.S. não vinculada estiver aberto, volta para editar
                 if (document.getElementById('compraOsUnlinkedAlertModal')?.classList.contains('active')) {
                     e.preventDefault();
@@ -2583,8 +2589,16 @@ window.openViewModal = async (id) => {
         }
         if (elViewOsBlock && elViewOsContent) {
             const osVeh = linkedOsObj?.veiculo_id ? (vehicles || []).find(v => String(v.id) === String(linkedOsObj.veiculo_id)) : null;
-            const osStatus = linkedOsObj?.status || 'FATURADA';
-            const osStatusLabel = osStatus === 'FATURADA' ? 'FATURADA' : (osStatus === 'EM_EXECUCAO' ? 'EM EXECUÇÃO' : (osStatus === 'CANCELADA' ? 'CANCELADA' : 'ABERTA'));
+            const osStatus = String(linkedOsObj?.status || 'FATURADA').toUpperCase();
+            const osStatusLabel = ({
+                FATURADA: 'FATURADA',
+                PARCIAL: 'PARCIAL',
+                CONCLUIDA: 'CONCLUÍDA',
+                AGENDADA: 'AGENDADA',
+                EM_EXECUCAO: 'EM EXECUÇÃO',
+                CANCELADA: 'CANCELADA',
+                ABERTA: 'ABERTA'
+            })[osStatus] || osStatus;
             const osEmissao = linkedOsObj?.data_emissao ? formatDateBR(linkedOsObj.data_emissao) : '';
             const osAgend = linkedOsObj?.data_agendamento ? formatDateBR(linkedOsObj.data_agendamento) : '';
             const osForn = linkedOsObj?.oficina_id ? (config.fornecedores || []).find(f => String(f.id) === String(linkedOsObj.oficina_id)) : null;
@@ -2659,9 +2673,10 @@ window.openViewModal = async (id) => {
             linkInfo = `<span class="placa-badge" style="font-size:0.65rem; background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; padding:2px 6px; border-radius:4px; font-weight:700;">👤 ${it.pessoa || it.vinculo_pessoa}</span>`;
         }
 
-        const isStockLinked = (it.estoque === true || it.estoque === 'true') && (it.produtoId || it.produto_id);
+        const prodIdVal = it.produtoId || it.produto_id || '';
+        const isStockLinked = (it.estoque === true || it.estoque === 'true') && !!prodIdVal;
         const stockAction = isStockLinked ? `
-            <span style="color: #1d4ed8; background: #eff6ff; border: 1px solid #bfdbfe; font-size: 0.7rem; font-weight: 800; padding: 2px 8px; border-radius: 4px; display: inline-flex; align-items: center; gap: 4px;">📦 ESTOQUE</span>
+            <span class="view-item-stock-badge" onclick="openStockProductDetailsFromCompra('${escapeViewOsHtml(prodIdVal)}')" title="Ver detalhes e histórico deste produto no Estoque">📦 ESTOQUE</span>
             <button type="button" class="btn-subst-view" onclick="openSubstituirProdutoModal('${c.id}', ${idx})" style="padding: 2px 8px; border-radius: 4px; border: 1px solid #93c5fd; background: #ffffff; color: #1d4ed8; font-size: 0.7rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; transition: all 0.2s;" title="Substituir produto vinculado no estoque"><i data-lucide="refresh-cw" style="width:11px; height:11px;"></i> Substituir Produto</button>
         ` : '';
 
@@ -2721,7 +2736,7 @@ window.openViewModal = async (id) => {
                     <div style="display: flex; align-items: flex-start; gap: 10px; flex: 1;">
                         <span style="color:${color}; font-weight:900; font-size:0.75rem; border:1px solid ${color}33; width:24px; height:24px; display:inline-flex; align-items:center; justify-content:center; border-radius:6px; background:${color}12; flex-shrink: 0; margin-top: 2px;">${label}</span>
                         <div>
-                            <h4 style="font-weight: 800; font-size: 0.95rem; color: #0f172a; margin: 0 0 0.4rem 0; line-height: 1.3;">${it.produto}</h4>
+                            <h4 ${isStockLinked ? `class="view-item-stock-title" onclick="openStockProductDetailsFromCompra('${escapeViewOsHtml(prodIdVal)}')" title="Clique para abrir os detalhes do produto no Estoque"` : ''} style="font-weight: 800; font-size: 0.95rem; color: #0f172a; margin: 0 0 0.4rem 0; line-height: 1.3;">${it.produto}</h4>
                             <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                                 <span style="font-size: 0.72rem; color: #475569; font-weight: 700; background: #f1f5f9; padding: 2px 8px; border-radius: 4px; border: 1px solid #e2e8f0;">QTD: ${qtd}</span>
                                 <span style="font-size: 0.72rem; color: #475569; font-weight: 700; background: #f1f5f9; padding: 2px 8px; border-radius: 4px; border: 1px solid #e2e8f0;">Unit: R$ ${unit.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</span>
@@ -2926,6 +2941,284 @@ window.openViewModal = async (id) => {
 };
 
 window.closeViewModal = () => { document.getElementById('viewCompraModal').classList.remove('active'); };
+
+// ==============================================================================
+//  MODAL DETALHES DO PRODUTO DO ESTOQUE DENTRO DE COMPRAS (SEM SAIR DA PÁGINA)
+// ==============================================================================
+let currentCompraStockProduct = null;
+
+function computeStockRunningSaldos(movements, currentSaldo) {
+    const sorted = (movements || []).slice().sort((a, b) => {
+        const tA = new Date(a.created_at || a.data || 0).getTime();
+        const tB = new Date(b.created_at || b.data || 0).getTime();
+        return tB - tA;
+    });
+    let runningSaldo = Number(currentSaldo) || 0;
+    return sorted.map(h => {
+        const rowSaldo = runningSaldo;
+        const qty = Number(h.quantidade) || 0;
+        if (h.tipo === 'ENTRADA' || h.tipo === 'ESTORNO') {
+            runningSaldo -= qty;
+        } else {
+            runningSaldo += qty;
+        }
+        return { ...h, rowSaldo };
+    });
+}
+
+window._compraStockHelpers = {
+    computeStockRunningSaldos
+};
+
+window.closeStockProductDetailsFromCompra = () => {
+    const modal = document.getElementById('compraStockProductModal');
+    if (modal) modal.classList.remove('active');
+    currentCompraStockProduct = null;
+};
+
+function populateCompraStockProductModal(item) {
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+
+    setTxt('csp_nome', item.nome || 'PRODUTO');
+    setTxt('csp_ref', item.ref || '---');
+    setTxt('csp_categoria', item.categoria || 'SEM CATEGORIA');
+    setTxt('csp_marca', item.marca || '---');
+    setTxt('csp_aplicacao', item.aplicacao || 'Multiveículos (Universal)');
+    setTxt('csp_ref_code', item.ref || '---');
+    setTxt('csp_data', item.created_at ? new Date(item.created_at).toLocaleDateString('pt-BR') : '---');
+
+    const locParts = [];
+    if (item.local_setor) locParts.push(`Set: ${item.local_setor}`);
+    if (item.local_rua) locParts.push(`Rua: ${item.local_rua}`);
+    if (item.local_prateleira) locParts.push(`Prat: ${item.local_prateleira}`);
+    if (item.local_nivel) locParts.push(`Niv: ${item.local_nivel}`);
+    if (item.local_gaveta) locParts.push(`Gav: ${item.local_gaveta}`);
+    setTxt('csp_localizacao', locParts.length > 0 ? locParts.join(' | ') : 'NÃO DEFINIDA');
+
+    const fmtBRL = (v) => `R$ ${(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    setTxt('csp_custo', fmtBRL(item.valor_custo));
+    setTxt('csp_venda', fmtBRL(item.valor_venda));
+
+    const unit = item.unidade || 'UN';
+    setTxt('csp_saldo_final', `${item.estoque_atual ?? 0} ${unit}`);
+    setTxt('csp_unidade_label', unit);
+
+    const qtyInput = document.getElementById('csp_adjust_new_qty');
+    if (qtyInput) qtyInput.value = item.estoque_atual ?? 0;
+    const reasonInput = document.getElementById('csp_adjust_reason');
+    if (reasonInput) reasonInput.value = '';
+
+    const canAjuste = (String(window.currentUserRole || '').toLowerCase() === 'admin') ||
+        (typeof canDo === 'function' ? (canDo('estoque_ajuste', 'edit') || canDo('estoque_ajuste', 'add') || canDo('estoque_ajuste', 'view')) : false);
+    const adjustForm = document.getElementById('csp_adjust_form');
+    if (adjustForm) adjustForm.style.display = canAjuste ? 'block' : 'none';
+}
+
+window.openStockProductDetailsFromCompra = async (productId) => {
+    if (!productId) return;
+    const modal = document.getElementById('compraStockProductModal');
+    if (!modal) return;
+
+    const client = window.authClient || supabaseClient;
+    let item = null;
+    if (client) {
+        try {
+            const { data, error } = await client.from('estoque').select('*').eq('id', productId).maybeSingle();
+            if (!error && data) item = data;
+        } catch (err) {
+            console.warn('[Compras -> Estoque Modal] Erro ao buscar produto:', err);
+        }
+    }
+    if (!item) {
+        item = (inventoryProducts || []).find(p => String(p.id) === String(productId)) || null;
+    }
+    if (!item) {
+        alert('Produto não encontrado no cadastro de Estoque.');
+        return;
+    }
+
+    currentCompraStockProduct = item;
+    populateCompraStockProductModal(item);
+    modal.classList.add('active');
+    if (window.lucide) lucide.createIcons();
+
+    await loadCompraStockProductHistory(item);
+};
+
+async function loadCompraStockProductHistory(item) {
+    const tbody = document.getElementById('csp_history_body');
+    if (!tbody || !item) return;
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:2rem; color:#64748b; font-weight:600;">Carregando histórico...</td></tr>';
+
+    const client = window.authClient || supabaseClient;
+    if (!client) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:2rem; color:#ef4444;">Sem conexão com o banco.</td></tr>';
+        return;
+    }
+
+    const esc = (s) => String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    try {
+        const { data, error } = await client
+            .from('estoque_movimentacoes')
+            .select('*')
+            .eq('item_id', item.id)
+            .order('created_at', { ascending: false })
+            .order('data', { ascending: false })
+            .limit(25);
+        if (error) throw error;
+
+        const rows = computeStockRunningSaldos(data || [], item.estoque_atual);
+        if (rows.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:2rem; color:#64748b; font-weight:600;">Nenhuma movimentação registrada.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = rows.map(h => {
+            const date = h.data ? new Date(h.data).toLocaleDateString('pt-BR') : '---';
+            const isEstorno = h.tipo === 'ESTORNO';
+            const isAjuste = !!(h.motivo && String(h.motivo).startsWith('[AJUSTE]'));
+            let displayTipo = h.tipo || '---';
+            let color = '#10b981';
+            if (isAjuste) {
+                displayTipo = 'AJUSTE';
+                color = '#3b82f6';
+            } else if (h.tipo === 'SAIDA') {
+                color = '#ef4444';
+            } else if (isEstorno) {
+                color = '#f59e0b';
+            }
+            const isCancelled = !!(h.motivo && String(h.motivo).includes('[CANCELADA]'));
+            const motivoRaw = String(h.motivo || '---');
+
+            let vendaCodigo = null;
+            if (motivoRaw.includes('VENDA:')) {
+                const mv = motivoRaw.match(/VENDA:\s*([A-Za-z0-9_-]+)/i);
+                if (mv) vendaCodigo = mv[1].trim();
+            }
+            let compraNumNota = null;
+            if (motivoRaw.includes('COMPRA') || motivoRaw.includes('NOTA #') || motivoRaw.includes('NC-') || motivoRaw.includes('SUBSTITUIÇÃO')) {
+                const mn = motivoRaw.match(/Nota\s*#([A-Za-z0-9_-]+)/i);
+                if (mn) compraNumNota = mn[1].trim();
+                else {
+                    const mc = motivoRaw.match(/(NC-[A-Za-z0-9_-]+)/i);
+                    if (mc) compraNumNota = mc[1].trim();
+                }
+            }
+
+            let cellContent = '';
+            if (isAjuste && !compraNumNota) {
+                const reasonClean = esc(motivoRaw.replace('[AJUSTE] ', ''));
+                const userEmail = (h.responsavel && String(h.responsavel).includes('@')) ? esc(h.responsavel) : '';
+                cellContent = `<div style="font-size:0.74rem; color:#334155; font-weight:600;">${reasonClean}</div>${userEmail ? `<div style="font-size:0.66rem; color:#94a3b8; font-weight:500; margin-top:2px;">por ${userEmail}</div>` : ''}`;
+            } else if (vendaCodigo) {
+                const parts = motivoRaw.split(' | ');
+                const mainPart = esc(parts[0] || '');
+                const salePart = esc(parts[1] || `VENDA: ${vendaCodigo}`);
+                cellContent = `<div style="font-size:0.74rem; color:#334155; font-weight:600;">${mainPart}</div><div style="margin-top:4px;"><span style="display:inline-flex; align-items:center; gap:4px; color:#059669; background:#ecfdf5; border:1px solid #a7f3d0; padding:2px 8px; border-radius:6px; font-weight:800; font-size:0.7rem;"><i data-lucide="shopping-cart" style="width:11px; height:11px;"></i> ${salePart}</span></div>`;
+            } else if (compraNumNota) {
+                const parts = motivoRaw.split(' | ');
+                const mainPart = esc(parts[0] || '');
+                const fornPart = parts[1] ? `<div style="color:#059669; font-weight:700; font-size:0.7rem; margin-top:4px; line-height:1.2;">${esc(parts[1])}</div>` : '';
+                cellContent = `<div><span style="display:inline-flex; align-items:center; gap:5px; color:#0284c7; background:#f0f9ff; border:1px solid #bae6fd; padding:3px 8px; border-radius:6px; font-weight:800; font-size:0.7rem;"><i data-lucide="file-text" style="width:11px; height:11px; color:#0284c7;"></i> ${mainPart}</span></div>${fornPart}`;
+            } else {
+                const parts = motivoRaw.split(' | ');
+                cellContent = parts.length > 1
+                    ? `${esc(parts[0])}<br><span style="color:#059669; font-weight:700;">${esc(parts.slice(1).join(' | '))}</span>`
+                    : esc(motivoRaw);
+            }
+
+            return `
+                <tr>
+                    <td style="color:#475569; font-size:0.73rem; font-weight:700; padding:0.44rem 0.45rem; border-bottom:1px solid #f1f5f9; white-space:nowrap;">${date}</td>
+                    <td style="padding:0.44rem 0.45rem; border-bottom:1px solid #f1f5f9; white-space:nowrap;"><span style="color:${isCancelled ? '#9ca3af' : color}; font-weight:800; font-size:0.68rem; ${isCancelled ? 'text-decoration:line-through;' : ''}">${esc(displayTipo)}</span></td>
+                    <td style="font-weight:800; font-size:0.78rem; color:#0f172a; text-align:center; padding:0.44rem 0.45rem; border-bottom:1px solid #f1f5f9; white-space:nowrap; ${isCancelled ? 'text-decoration:line-through; opacity:0.5;' : ''}">${Math.round(Number(h.quantidade) || 0)}</td>
+                    <td style="font-weight:900; color:#059669; text-align:center; font-size:0.8rem; padding:0.44rem 0.45rem; border-bottom:1px solid #f1f5f9; white-space:nowrap;">${Math.round(Number(h.rowSaldo) || 0)}</td>
+                    <td style="color:#0f172a; font-weight:700; font-size:0.73rem; text-align:right; padding:0.44rem 0.45rem; border-bottom:1px solid #f1f5f9; white-space:nowrap; ${isCancelled ? 'text-decoration:line-through;' : ''}">R$ ${(parseFloat(h.valor_unitario) || 0).toFixed(2)}</td>
+                    <td style="font-size:0.72rem; color:${isCancelled ? '#ef4444' : '#475569'}; padding:0.44rem 0.45rem; border-bottom:1px solid #f1f5f9;">${cellContent}</td>
+                </tr>
+            `;
+        }).join('');
+        if (window.lucide) lucide.createIcons();
+    } catch (err) {
+        console.error('[Compras -> Estoque Modal] Erro ao carregar histórico:', err);
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:2rem; color:#ef4444;">Erro ao carregar histórico.</td></tr>';
+    }
+}
+
+window.saveCompraStockQuickAdjustment = async () => {
+    const canAjuste = (String(window.currentUserRole || '').toLowerCase() === 'admin') ||
+        (typeof canDo === 'function' ? (canDo('estoque_ajuste', 'edit') || canDo('estoque_ajuste', 'add') || canDo('estoque_ajuste', 'view')) : false);
+    if (!canAjuste) {
+        alert('Você não possui permissão para ajustar saldo / inventário de estoque.');
+        return;
+    }
+    const item = currentCompraStockProduct;
+    if (!item) return;
+
+    const newQty = parseFloat(document.getElementById('csp_adjust_new_qty')?.value);
+    const reason = (document.getElementById('csp_adjust_reason')?.value || '').trim();
+    if (isNaN(newQty)) {
+        alert('Por favor, informe um saldo válido.');
+        return;
+    }
+    if (!reason) {
+        alert('Por favor, informe o MOTIVO do ajuste de estoque.');
+        return;
+    }
+    const prevQty = Number(item.estoque_atual) || 0;
+    const diff = newQty - prevQty;
+    if (diff === 0) {
+        alert('O novo saldo é igual ao atual. Nenhuma alteração necessária.');
+        return;
+    }
+
+    const dbTipo = diff > 0 ? 'ENTRADA' : 'SAIDA';
+    const userEmail = (window.currentUser?.email || window.currentUserAccess?.email || localStorage.getItem('user_email') || 'operador@frotalink.com').toLowerCase();
+    const btn = document.getElementById('btnCspSaveAdjust');
+    if (btn) btn.disabled = true;
+
+    const client = window.authClient || supabaseClient;
+    try {
+        const movementObj = {
+            item_id: item.id,
+            tipo: dbTipo,
+            quantidade: Math.abs(diff),
+            motivo: `[AJUSTE] ${reason}`,
+            responsavel: userEmail,
+            valor_unitario: Number(item.valor_custo) || 0,
+            data: new Date().toISOString(),
+            empresa_id: window.currentEmpresaId || null,
+            ...(dbTipo === 'SAIDA' ? { plano_contas_codigo: '04.018.0091', plano_contas_nome: 'SAIDAS DE ESTOQUE' } : {})
+        };
+
+        const { error: moveError } = await client.from('estoque_movimentacoes').insert([movementObj]);
+        if (moveError) throw moveError;
+
+        const { error: itemError } = await client.from('estoque').update({ estoque_atual: newQty }).eq('id', item.id);
+        if (itemError) throw itemError;
+
+        item.estoque_atual = newQty;
+        [inventoryProducts, config.produtos].forEach(list => {
+            const mem = (list || []).find(p => String(p.id) === String(item.id));
+            if (mem) mem.estoque_atual = newQty;
+        });
+
+        if (typeof window.registrarLog === 'function') {
+            window.registrarLog('estoque', 'AJUSTE', `Ajuste manual via Compras no item ${item.nome}: ${prevQty} → ${newQty} (${reason})`);
+        }
+
+        populateCompraStockProductModal(item);
+        await loadCompraStockProductHistory(item);
+        alert('Ajuste de inventário salvo com sucesso!');
+    } catch (err) {
+        console.error('[Compras -> Estoque Modal] Erro no ajuste:', err);
+        alert('Erro ao salvar ajuste de inventário: ' + (err.message || err));
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+};
 
 window.closeCompraModal = () => { 
     document.getElementById('compraModal').classList.remove('active'); 

@@ -67,6 +67,62 @@
         return { total: itens.length, pending, faturado, concluido, done: faturado + concluido };
     }
 
+    function normalizeOsMatchText(str) {
+        return String(str || '')
+            .replace(/\[ID:[^\]]+\]\s*/gi, '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .toUpperCase();
+    }
+
+    function mergeNotaNumbersLocal(notasArr) {
+        const parts = [];
+        const seen = new Set();
+        (Array.isArray(notasArr) ? notasArr : []).forEach(raw => {
+            String(raw || '').split(/[,;|]+/).forEach(tok => {
+                const s = tok.trim();
+                if (!s) return;
+                const k = s.toUpperCase();
+                if (!seen.has(k)) {
+                    seen.add(k);
+                    parts.push(s);
+                }
+            });
+        });
+        return parts.length > 0 ? parts.join(', ') : null;
+    }
+
+    function computeOsStatusFromItemsLocal(items, osHead) {
+        const arr = Array.isArray(items) ? items : [];
+        const cur = String(osHead?.status || 'ABERTA').toUpperCase();
+        if (cur === 'CANCELADA') return 'CANCELADA';
+        if (arr.length === 0) return cur || 'ABERTA';
+        let pending = 0, faturado = 0, concluido = 0;
+        arr.forEach(it => {
+            const st = String(it?.status || 'PENDENTE').toUpperCase();
+            if (st === 'FATURADO') faturado++;
+            else if (st === 'CONCLUIDO') concluido++;
+            else pending++;
+        });
+        if (pending === arr.length) {
+            if (osHead?.data_agendamento) return 'AGENDADA';
+            if (cur === 'EM_EXECUCAO') return 'EM_EXECUCAO';
+            return 'ABERTA';
+        }
+        if (pending > 0) return 'PARCIAL';
+        if (faturado > 0) return 'FATURADA';
+        if (concluido > 0) return 'CONCLUIDA';
+        return cur || 'ABERTA';
+    }
+
+    window._osReopenHelpers = {
+        normalizeOsMatchText,
+        mergeNotaNumbersLocal,
+        computeOsStatusFromItemsLocal
+    };
+
     function getOSDaysOpen(dataEmissao, refDate = new Date()) {
         if (!dataEmissao) return null;
         const raw = String(dataEmissao).slice(0, 10);
@@ -465,8 +521,8 @@
                 itens: [...(os.manutencao_os_itens || [])].sort((a, b) => (a.ordem || 0) - (b.ordem || 0))
             }));
 
-            // Auto-reconciliação: garante que O.S. já vinculadas a compras (ex: falha anterior de sync) passem para FATURADA
-            const openOsList = posState.ordensServico.filter(os => os.status === 'ABERTA' || os.status === 'EM_EXECUCAO');
+            // Auto-reconciliação segura item a item: cruza com compra_itens antes de baixar (nunca fecha O.S. inteira cegamente)
+            const openOsList = posState.ordensServico.filter(os => ['ABERTA', 'AGENDADA', 'EM_EXECUCAO'].includes(os.status));
             if (openOsList.length > 0) {
                 try {
                     const openOsIds = openOsList.map(o => o.id);
@@ -476,44 +532,120 @@
                         .in('manutencao_os_id', openOsIds);
                     if (!lcErr && Array.isArray(linkedCompras) && linkedCompras.length > 0) {
                         const comprasByOsId = {};
+                        const linkedCompraIds = [];
                         linkedCompras.forEach(cp => {
-                            if (cp?.manutencao_os_id && !comprasByOsId[String(cp.manutencao_os_id)]) {
-                                comprasByOsId[String(cp.manutencao_os_id)] = cp;
-                            }
+                            if (!cp?.manutencao_os_id || !cp?.id) return;
+                            const key = String(cp.manutencao_os_id);
+                            if (!comprasByOsId[key]) comprasByOsId[key] = [];
+                            comprasByOsId[key].push(cp);
+                            linkedCompraIds.push(String(cp.id));
                         });
-                        const nowIso = new Date().toISOString();
-                        for (const os of openOsList) {
-                            const comp = comprasByOsId[String(os.id)];
-                            if (!comp) continue;
-                            // Se a O.S. já possui rastreio parcial/individual por item, não sobrescreve cegamente para FATURADA
-                            const hasItemTracking = (os.itens || []).some(it => it.status && String(it.status).toUpperCase() !== 'PENDENTE');
-                            if (hasItemTracking) continue;
-                            const fatPayload = {
-                                status: 'FATURADA',
-                                compra_id: comp.id,
-                                numero_nota: comp.numero_nota || comp.id,
-                                faturada_em: comp.created_at || nowIso,
-                                updated_at: nowIso
-                            };
-                            const { error: recErr } = await sb
-                                .from('manutencao_ordens_servico')
-                                .update(fatPayload)
-                                .eq('id', os.id);
-                            if (!recErr) {
-                                Object.assign(os, fatPayload);
-                                const origemIds = Array.from(new Set([
-                                    ...(Array.isArray(os.origem_manutencao_ids) ? os.origem_manutencao_ids : []),
-                                    ...((os.itens || []).map(it => it.manutencao_origem_id).filter(Boolean))
-                                ].map(String)));
-                                if (origemIds.length > 0) {
-                                    await sb.from('manutencoes')
-                                        .update({
-                                            status: 'CONCLUIDO',
-                                            autorizacao_motivo: `Concluído automaticamente pelo faturamento da ${os.numero_os || 'O.S.'} (Nota #${fatPayload.numero_nota})`,
-                                            autorizado_em: nowIso
-                                        })
-                                        .in('id', origemIds)
-                                        .eq('status', 'AGENDADO');
+
+                        const { data: cItensData, error: ciErr } = await sb
+                            .from('compra_itens')
+                            .select('compra_id, servico_id, produto')
+                            .in('compra_id', linkedCompraIds);
+
+                        if (!ciErr && Array.isArray(cItensData)) {
+                            const cItensByCompra = {};
+                            cItensData.forEach(ci => {
+                                const cid = String(ci.compra_id || '');
+                                if (!cItensByCompra[cid]) cItensByCompra[cid] = [];
+                                cItensByCompra[cid].push(ci);
+                            });
+
+                            const nowIso = new Date().toISOString();
+                            for (const os of openOsList) {
+                                const osCompras = comprasByOsId[String(os.id)] || [];
+                                if (osCompras.length === 0) continue;
+
+                                // Se a O.S. já possui rastreio parcial/individual por item, não sobrescreve
+                                const hasItemTracking = (os.itens || []).some(it => it.status && String(it.status).toUpperCase() !== 'PENDENTE');
+                                if (hasItemTracking) continue;
+
+                                const matchedItems = [];
+                                const matchedIds = new Set();
+
+                                for (const comp of osCompras) {
+                                    const compItens = cItensByCompra[String(comp.id)] || [];
+                                    if (compItens.length === 0) continue;
+                                    const usedCiIdx = new Set();
+                                    const osMatchedForComp = [];
+
+                                    (os.itens || []).forEach(oi => {
+                                        if (matchedIds.has(String(oi.id))) return;
+                                        const oiDesc = normalizeOsMatchText(oi.descricao);
+                                        const hitIdx = compItens.findIndex((ci, idx) => {
+                                            if (usedCiIdx.has(idx)) return false;
+                                            if (oi.servico_id && ci.servico_id && String(oi.servico_id) === String(ci.servico_id)) return true;
+                                            const ciDesc = normalizeOsMatchText(ci.produto);
+                                            return !!(oiDesc && ciDesc && oiDesc === ciDesc);
+                                        });
+                                        if (hitIdx !== -1) {
+                                            usedCiIdx.add(hitIdx);
+                                            matchedIds.add(String(oi.id));
+                                            osMatchedForComp.push(oi);
+                                        }
+                                    });
+
+                                    if (osMatchedForComp.length > 0) {
+                                        const notaStr = String(comp.numero_nota || comp.id);
+                                        const compAt = comp.created_at || nowIso;
+                                        const { error: itUpdErr } = await sb
+                                            .from('manutencao_os_itens')
+                                            .update({
+                                                status: 'FATURADO',
+                                                compra_id: String(comp.id),
+                                                numero_nota: notaStr,
+                                                concluido_em: compAt
+                                            })
+                                            .in('id', osMatchedForComp.map(x => x.id));
+
+                                        if (!itUpdErr) {
+                                            osMatchedForComp.forEach(oi => {
+                                                oi.status = 'FATURADO';
+                                                oi.compra_id = String(comp.id);
+                                                oi.numero_nota = notaStr;
+                                                oi.concluido_em = compAt;
+                                                matchedItems.push(oi);
+                                            });
+                                        }
+                                    }
+                                }
+
+                                // Se nenhum item da O.S. casou com itens da nota, NÃO altera a O.S.
+                                if (matchedItems.length === 0) continue;
+
+                                const nextStatus = computeOsStatusFromItemsLocal(os.itens, os);
+                                const fatItems = (os.itens || []).filter(i => String(i.status || '').toUpperCase() === 'FATURADO');
+                                const mergedNotas = mergeNotaNumbersLocal(fatItems.map(i => i.numero_nota));
+                                const lastCompraId = fatItems.length > 0 ? (fatItems[fatItems.length - 1].compra_id || null) : null;
+                                const fatPayload = {
+                                    status: nextStatus,
+                                    compra_id: lastCompraId,
+                                    numero_nota: mergedNotas,
+                                    faturada_em: (nextStatus === 'FATURADA' || nextStatus === 'PARCIAL') ? (os.faturada_em || nowIso) : null,
+                                    updated_at: nowIso
+                                };
+                                const { error: recErr } = await sb
+                                    .from('manutencao_ordens_servico')
+                                    .update(fatPayload)
+                                    .eq('id', os.id);
+                                if (!recErr) {
+                                    Object.assign(os, fatPayload);
+                                    const origemIds = Array.from(new Set(
+                                        matchedItems.map(it => it.manutencao_origem_id).filter(Boolean).map(String)
+                                    ));
+                                    if (origemIds.length > 0) {
+                                        await sb.from('manutencoes')
+                                            .update({
+                                                status: 'CONCLUIDO',
+                                                autorizacao_motivo: `Concluído automaticamente pelo faturamento da ${os.numero_os || 'O.S.'} (Nota #${fatPayload.numero_nota})`,
+                                                autorizado_em: nowIso
+                                            })
+                                            .in('id', origemIds)
+                                            .eq('status', 'AGENDADO');
+                                    }
                                 }
                             }
                         }
@@ -3046,6 +3178,7 @@
             </div>
         ` : '';
 
+        const canReopenItem = os.status !== 'CANCELADA' && hasPerm('manutencao_emissao_os', 'edit');
         const itensHtml = itens.length > 0 ? itens.map((it, idx) => {
             const acao = findLookupName(ms.acoes, it.acao_id, '');
             const tipo = findLookupName(ms.tipos, it.tipo_id, '');
@@ -3058,6 +3191,12 @@
             } else {
                 itStatusBadge = `<span style="font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: rgba(245,158,11,0.14); color: #b45309; border: 1px solid rgba(245,158,11,0.34);">Pendente</span>`;
             }
+            const reopenBtnHtml = (canReopenItem && itStatus !== 'PENDENTE') ? `
+                <button type="button" onclick="reopenOSItem('${os.id}', '${it.id}')" title="Reabrir este item como pendente (permite vincular em outra nota ou manutenção)"
+                        style="font-size: 0.68rem; font-weight: 800; padding: 2px 8px; border-radius: 6px; background: rgba(245,158,11,0.12); color: #b45309; border: 1px solid rgba(245,158,11,0.34); cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                    <i data-lucide="rotate-ccw" style="width: 11px; height: 11px;"></i> Reabrir item
+                </button>
+            ` : '';
             let controleTxt = 'Sem controle futuro';
             if (it.controle_proxima_troca === 'KM' && it.intervalo_km) {
                 controleTxt = `A cada ${parseFloat(it.intervalo_km).toLocaleString('pt-BR')} km`;
@@ -3070,8 +3209,9 @@
                         <div style="font-weight: 800; font-size: 0.88rem; color: var(--text-main);">
                             <span style="color: #1a7a50; margin-right: 4px;">${idx + 1}.</span> ${esc(it.descricao || 'Serviço sem descrição')}
                         </div>
-                        <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                        <div style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center;">
                             ${itStatusBadge}
+                            ${reopenBtnHtml}
                             ${acao ? `<span style="font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: rgba(59,130,246,0.12); color: #1d4ed8; border: 1px solid rgba(59,130,246,0.28);">${esc(acao)}</span>` : ''}
                             ${tipo ? `<span style="font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: rgba(16,185,129,0.12); color: #047857; border: 1px solid rgba(16,185,129,0.28);">${esc(tipo)}</span>` : ''}
                             ${it.plano_nome ? `<span style="font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: rgba(139,92,246,0.12); color: #6d28d9; border: 1px solid rgba(139,92,246,0.28);">${esc(it.plano_nome)}</span>` : ''}
@@ -3184,6 +3324,115 @@
         bodyEl.scrollTop = 0;
         modal.classList.add('active');
         if (window.lucide) lucide.createIcons();
+    };
+
+    // --------------------------------------------------------------------------
+    //  REABERTURA INDIVIDUAL DE ITEM DA O.S.
+    // --------------------------------------------------------------------------
+    window.reopenOSItem = async function (osId, itemId) {
+        if (!hasPerm('manutencao_emissao_os', 'edit')) {
+            return notify('Você não tem permissão para reabrir itens de Ordem de Serviço.', 'error');
+        }
+        const os = (posState.ordensServico || []).find(o => String(o.id) === String(osId));
+        if (!os) return;
+        const item = (os.itens || []).find(i => String(i.id) === String(itemId));
+        if (!item) return;
+        if (isOsItemPending(item)) {
+            return notify('Este item já está pendente.', 'info');
+        }
+
+        const itemLabel = item.descricao || 'Serviço';
+        const osLabel = os.numero_os || 'O.S.';
+        const ok = confirm(
+            `Deseja reabrir o item "${itemLabel}" na ${osLabel}?\n\n` +
+            `Ele voltará para PENDENTE e a O.S. passará para PARCIAL (ou ABERTA/AGENDADA se não restarem itens baixados), ficando disponível novamente em Compras e Manutenção Manual.`
+        );
+        if (!ok) return;
+
+        const sb = getSb();
+        if (!sb) return notify('Conexão com o banco de dados não disponível.', 'error');
+
+        const prevCompraId = item.compra_id || os.compra_id || null;
+        const nowIso = new Date().toISOString();
+
+        try {
+            const { error: itErr } = await sb
+                .from('manutencao_os_itens')
+                .update({
+                    status: 'PENDENTE',
+                    compra_id: null,
+                    numero_nota: null,
+                    manutencao_id: null,
+                    concluido_em: null,
+                    concluido_por: null
+                })
+                .eq('id', item.id);
+            if (itErr) throw itErr;
+
+            item.status = 'PENDENTE';
+            item.compra_id = null;
+            item.numero_nota = null;
+            item.manutencao_id = null;
+            item.concluido_em = null;
+            item.concluido_por = null;
+
+            const nextStatus = computeOsStatusFromItemsLocal(os.itens, os);
+            const fatItems = (os.itens || []).filter(i => String(i.status || '').toUpperCase() === 'FATURADO');
+            const nextNotas = mergeNotaNumbersLocal(fatItems.map(i => i.numero_nota));
+            const nextCompraId = fatItems.length > 0 ? (fatItems[fatItems.length - 1].compra_id || null) : null;
+
+            const headPayload = {
+                status: nextStatus,
+                compra_id: nextCompraId,
+                numero_nota: nextNotas,
+                faturada_em: (nextStatus === 'FATURADA' || nextStatus === 'PARCIAL') ? (os.faturada_em || nowIso) : null,
+                concluida_manualmente: false,
+                concluida_em: null,
+                concluida_por: null,
+                motivo_conclusao: null,
+                updated_at: nowIso
+            };
+
+            let { error: headErr } = await sb
+                .from('manutencao_ordens_servico')
+                .update(headPayload)
+                .eq('id', os.id);
+            if (headErr && String(headErr.code || '') === '42703') {
+                const { concluida_manualmente, concluida_em, concluida_por, motivo_conclusao, ...fallbackHead } = headPayload;
+                const retry = await sb
+                    .from('manutencao_ordens_servico')
+                    .update(fallbackHead)
+                    .eq('id', os.id);
+                headErr = retry.error;
+            }
+            if (headErr) throw headErr;
+
+            Object.assign(os, headPayload);
+
+            // Se a compra anterior não referencia mais nenhum item desta O.S., limpa o vínculo no cabeçalho da compra para evitar re-vínculo acidental
+            if (prevCompraId && !(os.itens || []).some(i => String(i.compra_id || '') === String(prevCompraId))) {
+                try {
+                    await sb
+                        .from('compras')
+                        .update({ manutencao_os_id: null, manutencao_os_numero: null })
+                        .eq('id', String(prevCompraId))
+                        .eq('manutencao_os_id', os.id);
+                } catch (cpErr) {
+                    console.warn('[Reabrir Item O.S.] Aviso ao limpar vínculo antigo em compras:', cpErr);
+                }
+            }
+
+            if (typeof window.registrarLog === 'function') {
+                window.registrarLog('manutencao', 'ALTERAÇÃO', `Reabriu item "${itemLabel}" na ${osLabel} — status atualizado para ${nextStatus}.`);
+            }
+
+            renderOSView();
+            window.openOSDetailModal(os.id);
+            notify(`Item "${itemLabel}" reaberto! ${osLabel} agora está ${nextStatus}.`, 'success');
+        } catch (err) {
+            console.error('[Reabrir Item O.S.] Erro:', err);
+            notify('Erro ao reabrir item da O.S.: ' + (err?.message || err), 'error');
+        }
     };
 
     // --------------------------------------------------------------------------

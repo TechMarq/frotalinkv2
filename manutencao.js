@@ -4993,6 +4993,10 @@ window.openCompraDetailsFromMaint = async function(compraRef) {
         document.getElementById('viewAdicionaisSection').style.display = 'none';
         document.getElementById('viewParcelasSection').style.display = 'none';
         document.getElementById('viewObsSection').style.display = 'none';
+        const resetOsBadge = document.getElementById('viewOsBadge');
+        if (resetOsBadge) { resetOsBadge.style.display = 'none'; resetOsBadge.innerHTML = ''; }
+        const resetOsBlock = document.getElementById('viewOsInfoBlock');
+        if (resetOsBlock) resetOsBlock.style.display = 'none';
 
         modal.classList.add('active');
         if (window.lucide) lucide.createIcons();
@@ -5062,6 +5066,44 @@ window.openCompraDetailsFromMaint = async function(compraRef) {
         const maintTypes = maintTypesRes?.data || [];
         const maintActions = maintActionsRes?.data || [];
 
+        // 3b. Buscar Ordem de Serviço (O.S.) vinculada (cabeçalho ou itens)
+        let linkedOsObj = null;
+        try {
+            if (compra.manutencao_os_id) {
+                const { data: osById } = await client
+                    .from('manutencao_ordens_servico')
+                    .select('*, manutencao_os_itens(*)')
+                    .eq('id', compra.manutencao_os_id)
+                    .maybeSingle();
+                if (osById) linkedOsObj = osById;
+            }
+            if (!linkedOsObj) {
+                const { data: osByCompra } = await client
+                    .from('manutencao_ordens_servico')
+                    .select('*, manutencao_os_itens(*)')
+                    .eq('compra_id', String(compra.id))
+                    .limit(1);
+                if (osByCompra && osByCompra.length > 0) linkedOsObj = osByCompra[0];
+            }
+            if (!linkedOsObj) {
+                const { data: osItRef } = await client
+                    .from('manutencao_os_itens')
+                    .select('os_id')
+                    .eq('compra_id', String(compra.id))
+                    .limit(1);
+                if (osItRef && osItRef.length > 0 && osItRef[0].os_id) {
+                    const { data: osFromItem } = await client
+                        .from('manutencao_ordens_servico')
+                        .select('*, manutencao_os_itens(*)')
+                        .eq('id', osItRef[0].os_id)
+                        .maybeSingle();
+                    if (osFromItem) linkedOsObj = osFromItem;
+                }
+            }
+        } catch (osFetchErr) {
+            console.warn('[Manutenção -> Detalhes Compra] Aviso ao buscar O.S. vinculada:', osFetchErr);
+        }
+
         // 4. Renderizar tudo com a mecânica oficial do Compras
         renderCompraModalInMaint({
             compra,
@@ -5075,7 +5117,8 @@ window.openCompraDetailsFromMaint = async function(compraRef) {
             centrosCusto,
             vehicles,
             maintTypes,
-            maintActions
+            maintActions,
+            linkedOsObj
         });
 
     } catch (err) {
@@ -5086,7 +5129,7 @@ window.openCompraDetailsFromMaint = async function(compraRef) {
 };
 
 function renderCompraModalInMaint(ctx) {
-    const { compra: c, itens, adicionais, parcelas, fornData, espData, pgtoData, catData, centrosCusto, vehicles, maintTypes, maintActions } = ctx;
+    const { compra: c, itens, adicionais, parcelas, fornData, espData, pgtoData, catData, centrosCusto, vehicles, maintTypes, maintActions, linkedOsObj } = ctx;
 
     // Código, Data e Número
     document.getElementById('viewCodUnico').innerText = 'COD: ' + (c.id || 'N/A');
@@ -5123,6 +5166,63 @@ function renderCompraModalInMaint(ctx) {
         planoContasFormatted = c.categoria_nome || c.categoriaNome;
     }
     document.getElementById('viewPlanoContas').innerText = planoContasFormatted;
+
+    // Ordem de Serviço (O.S.) vinculada
+    const escOsHtml = (str) => String(str == null ? '' : str)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const normOsText = (str) => String(str || '')
+        .replace(/\[ID:[^\]]+\]\s*/gi, '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toUpperCase();
+    const linkedOsNum = linkedOsObj?.numero_os || c.manutencao_os_numero || '';
+    const linkedOsItens = linkedOsObj?.manutencao_os_itens || linkedOsObj?.itens || [];
+    const elViewOsBadge = document.getElementById('viewOsBadge');
+    const elViewOsBlock = document.getElementById('viewOsInfoBlock');
+    const elViewOsContent = document.getElementById('viewOsInfoContent');
+
+    if (linkedOsNum) {
+        if (elViewOsBadge) {
+            elViewOsBadge.style.display = 'inline-flex';
+            elViewOsBadge.innerHTML = `<i data-lucide="clipboard-list" style="width:13px; height:13px;"></i> ${escOsHtml(linkedOsNum)}`;
+        }
+        if (elViewOsBlock && elViewOsContent) {
+            const osVeh = linkedOsObj?.veiculo_id ? vehicles.find(v => String(v.id) === String(linkedOsObj.veiculo_id)) : null;
+            const osStatus = String(linkedOsObj?.status || 'FATURADA').toUpperCase();
+            const osStatusMap = {
+                FATURADA: 'FATURADA',
+                PARCIAL: 'PARCIAL',
+                CONCLUIDA: 'CONCLUÍDA',
+                AGENDADA: 'AGENDADA',
+                EM_EXECUCAO: 'EM EXECUÇÃO',
+                CANCELADA: 'CANCELADA',
+                ABERTA: 'ABERTA'
+            };
+            const osStatusLabel = osStatusMap[osStatus] || osStatus;
+            const osEmissao = linkedOsObj?.data_emissao ? formatCompraDateBR(linkedOsObj.data_emissao) : '';
+            const osAgend = linkedOsObj?.data_agendamento ? formatCompraDateBR(linkedOsObj.data_agendamento) : '';
+            const osFornName = linkedOsObj?.oficina_id && fornData && String(fornData.id) === String(linkedOsObj.oficina_id)
+                ? (fornData.nome_fantasia || fornData.nome || '')
+                : '';
+            const doneCount = linkedOsItens.filter(x => x.status && String(x.status).toUpperCase() !== 'PENDENTE').length;
+            elViewOsContent.innerHTML = `
+                <span style="background:#4f46e5; color:#ffffff; padding:2px 9px; border-radius:6px; font-family:'JetBrains Mono', monospace; font-weight:800; font-size:0.78rem;">${escOsHtml(linkedOsNum)}</span>
+                <span style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; padding:2px 8px; border-radius:999px; font-size:0.7rem; font-weight:800;">${escOsHtml(osStatusLabel)}</span>
+                ${osVeh ? `<span style="background:#ffffff; color:#0f172a; border:1px solid #c7d2fe; padding:2px 8px; border-radius:6px; font-size:0.76rem; font-weight:800;">🚗 ${escOsHtml(osVeh.placa)}${osVeh.modelo ? ' • ' + escOsHtml(osVeh.modelo) : ''}</span>` : ''}
+                ${osFornName ? `<span style="font-size:0.78rem; color:#312e81;">Oficina: <strong>${escOsHtml(osFornName)}</strong></span>` : ''}
+                ${osEmissao ? `<span style="font-size:0.78rem; color:#4338ca;">Emissão: <strong>${escOsHtml(osEmissao)}</strong></span>` : ''}
+                ${osAgend ? `<span style="font-size:0.78rem; color:#6d28d9;">Agend.: <strong>${escOsHtml(osAgend)}</strong></span>` : ''}
+                ${linkedOsItens.length > 0 ? `<span style="font-size:0.76rem; color:#4338ca;">(${doneCount}/${linkedOsItens.length} baixado(s) na O.S.)</span>` : ''}
+            `;
+            elViewOsBlock.style.display = 'block';
+        }
+    } else {
+        if (elViewOsBadge) { elViewOsBadge.style.display = 'none'; elViewOsBadge.innerHTML = ''; }
+        if (elViewOsBlock) elViewOsBlock.style.display = 'none';
+    }
 
     // Usuário de registro e data
     const usuarioNome = c.usuario_registro || c.responsavel || 'SISTEMA';
@@ -5179,6 +5279,30 @@ function renderCompraModalInMaint(ctx) {
 
             // Manutenção Vinculada
             const hasMaint = it.maint_control;
+            const itemSrvId = it.servico_id || '';
+            const itemNormDesc = normOsText(it.produto);
+            let isLinkedToOs = false;
+            if (linkedOsNum) {
+                const osItensByThisCompra = linkedOsItens.filter(osIt => String(osIt.compra_id || '') === String(c.id));
+                const matchPool = osItensByThisCompra.length > 0
+                    ? osItensByThisCompra
+                    : linkedOsItens.filter(osIt => osIt.status && String(osIt.status).toUpperCase() !== 'PENDENTE');
+                const poolToUse = matchPool.length > 0 ? matchPool : linkedOsItens;
+                if (poolToUse.length > 0) {
+                    isLinkedToOs = poolToUse.some(osIt => {
+                        if (itemSrvId && osIt.servico_id && String(itemSrvId) === String(osIt.servico_id)) return true;
+                        const osNormDesc = normOsText(osIt.descricao);
+                        if (!itemNormDesc || !osNormDesc) return false;
+                        return itemNormDesc === osNormDesc ||
+                            (itemNormDesc.length >= 4 && osNormDesc.length >= 4 && (itemNormDesc.includes(osNormDesc) || osNormDesc.includes(itemNormDesc)));
+                    });
+                } else {
+                    isLinkedToOs = Boolean(hasMaint);
+                }
+            }
+            const osItemBadge = isLinkedToOs
+                ? `<span style="color: #4338ca; background: #eef2ff; border: 1px solid #c7d2fe; font-size: 0.7rem; font-weight: 800; padding: 2px 8px; border-radius: 4px; display: inline-flex; align-items: center; gap: 4px;" title="Item vinculado à Ordem de Serviço ${escOsHtml(linkedOsNum)}">📋 ${escOsHtml(linkedOsNum)}</span>`
+                : '';
             const typeObj = maintTypes.find(t => t.id == it.maint_tipo_id);
             const actionObj = maintActions.find(a => a.id == it.maint_acao_id);
             const tipoDesc = typeObj ? typeObj.descricao : null;
@@ -5213,6 +5337,7 @@ function renderCompraModalInMaint(ctx) {
                                     <span style="font-size: 0.72rem; color: #475569; font-weight: 700; background: #f1f5f9; padding: 2px 8px; border-radius: 4px; border: 1px solid #e2e8f0;">Unit: R$ ${unit.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</span>
                                     <span style="color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0; font-size: 0.7rem; font-weight: 800; padding: 2px 8px; border-radius: 4px;">${ccName}</span>
                                     ${linkInfo}
+                                    ${osItemBadge}
                                     ${stockAction}
                                 </div>
                                 ${it.observacao ? `

@@ -131,6 +131,556 @@ function toggleVehicleAlertsFilter() {
 }
 window.toggleVehicleAlertsFilter = toggleVehicleAlertsFilter;
 
+// ==============================================================================
+//  PENDÊNCIAS & NOTAS GERAIS DO VEÍCULO (ALOCAÇÕES, FROTA, DETALHES E APP)
+// ==============================================================================
+let vehiclePendenciasMap = {};
+let isAlocPendenciasFilterActive = false;
+let isVehPendenciasFilterActive = false;
+let currentPendenciasVehicleId = null;
+let currentPendenciasTab = 'ABERTAS';
+let editingPendenciaId = null;
+let pendenciaDraftFiles = [];
+let pendenciaExistingAnexos = [];
+window._pendenciasSchemaMissing = false;
+
+const PENDENCIA_PRIORITIES = {
+    URGENTE: { rank: 0, label: 'Urgente', bg: 'rgba(239,68,68,0.14)',   color: '#dc2626', border: 'rgba(239,68,68,0.36)' },
+    NORMAL:  { rank: 1, label: 'Normal',  bg: 'rgba(245,158,11,0.14)',  color: '#b45309', border: 'rgba(245,158,11,0.36)' },
+    LEVE:    { rank: 2, label: 'Leve',    bg: 'rgba(13,148,136,0.13)',  color: '#0f766e', border: 'rgba(13,148,136,0.34)' }
+};
+
+function summarizeVehiclePendencias(list) {
+    const arr = Array.isArray(list) ? list : [];
+    let openCount = 0;
+    let urgentCount = 0;
+    let normalCount = 0;
+    let leveCount = 0;
+    let infoCount = 0;
+    let doneCount = 0;
+    arr.forEach(p => {
+        const tipo = String(p?.tipo || 'PENDENCIA').toUpperCase();
+        const status = String(p?.status || 'ABERTA').toUpperCase();
+        const prio = String(p?.prioridade || 'NORMAL').toUpperCase();
+        if (status === 'CONCLUIDA') {
+            doneCount++;
+        } else if (tipo === 'INFORMATIVO') {
+            infoCount++;
+        } else {
+            openCount++;
+            if (prio === 'URGENTE') urgentCount++;
+            else if (prio === 'LEVE') leveCount++;
+            else normalCount++;
+        }
+    });
+    const badgeState = urgentCount > 0 ? 'urgent' : (normalCount > 0 ? 'pending' : (leveCount > 0 ? 'low' : (infoCount > 0 ? 'info' : 'none')));
+    const badgeCount = openCount > 0 ? openCount : (infoCount > 0 ? infoCount : 0);
+    return { openCount, urgentCount, normalCount, leveCount, infoCount, doneCount, badgeState, badgeCount };
+}
+
+window._vehiclePendenciasHelpers = {
+    summarizeVehiclePendencias,
+    PENDENCIA_PRIORITIES
+};
+
+function escapePendHtml(str) {
+    return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function getPendenciaUserName() {
+    return (window.currentUserAccess?.nome_completo || window.currentUserAccess?.nome || window.currentUser?.email || localStorage.getItem('user_email') || 'Sistema');
+}
+
+function canWriteVehiclePendencia() {
+    if (String(window.currentUserRole || '').toLowerCase() === 'admin') return true;
+    if (typeof canDo === 'function') {
+        return !!(canDo('frota_alocacoes', 'edit') || canDo('frota_alocacoes', 'add') || canDo('frota_veiculos', 'edit') || canDo('frota_veiculos', 'add'));
+    }
+    return true;
+}
+
+function getVehiclePendenciasList(vehicleId) {
+    return vehiclePendenciasMap[String(vehicleId)] || [];
+}
+
+function getVehiclePendenciasSummary(vehicleId) {
+    return summarizeVehiclePendencias(getVehiclePendenciasList(vehicleId));
+}
+
+function renderVehiclePendenciasDesktopBtn(vehicleId) {
+    const s = getVehiclePendenciasSummary(vehicleId);
+    const stateCls = s.badgeState === 'urgent' ? 'has-urgent' : (s.badgeState === 'pending' ? 'has-pending' : (s.badgeState === 'low' ? 'has-low' : (s.badgeState === 'info' ? 'has-info-only' : '')));
+    const iconName = s.badgeState === 'urgent' ? 'alert-circle' : 'clipboard-list';
+    const badgeHtml = s.badgeCount > 0 ? `<span class="veh-pend-badge ${s.badgeState}">${s.badgeCount}</span>` : '';
+    const prioParts = [];
+    if (s.urgentCount > 0) prioParts.push(`${s.urgentCount} urgente`);
+    if (s.normalCount > 0) prioParts.push(`${s.normalCount} normal`);
+    if (s.leveCount > 0) prioParts.push(`${s.leveCount} leve`);
+    const prioTxt = prioParts.length > 0 ? ` (${prioParts.join(', ')})` : '';
+    const titleTxt = s.openCount > 0
+        ? `${s.openCount} pendência(s) aberta(s)${prioTxt}${s.infoCount > 0 ? ` • ${s.infoCount} nota(s)` : ''}`
+        : (s.infoCount > 0 ? `${s.infoCount} nota(s) informativa(s) — clique para ver` : 'Pendências e Notas do Veículo');
+    return `<button type="button" class="btn-edit veh-pend-btn ${stateCls}" onclick="event.stopPropagation(); openVehiclePendenciasModal('${vehicleId}')" title="${escapePendHtml(titleTxt)}">
+        <i data-lucide="${iconName}" style="width: 16px;"></i>${badgeHtml}
+    </button>`;
+}
+
+function renderVehiclePendenciasMobileBtn(vehicleId) {
+    const s = getVehiclePendenciasSummary(vehicleId);
+    const stateCls = s.badgeState === 'urgent' ? 'has-urgent' : (s.badgeState === 'pending' ? 'has-pending' : (s.badgeState === 'low' ? 'has-low' : (s.badgeState === 'info' ? 'has-info-only' : '')));
+    const iconName = s.badgeState === 'urgent' ? 'alert-circle' : 'clipboard-list';
+    const labelTxt = s.openCount > 0 ? 'Pend.' : 'Notas';
+    const countHtml = s.badgeCount > 0 ? `<span class="mob-pend-count">${s.badgeCount}</span>` : '';
+    return `<button type="button" class="mob-pend-btn ${stateCls}" onclick="event.stopPropagation(); openVehiclePendenciasModal('${vehicleId}')" title="Pendências e Notas do Veículo">
+        <i data-lucide="${iconName}" style="width: 13px; height: 13px;"></i>
+        <span>${labelTxt}</span>
+        ${countHtml}
+    </button>`;
+}
+
+async function fetchVehiclePendencias() {
+    if (!client) return;
+    try {
+        const { data, error } = await client
+            .from('veiculo_pendencias')
+            .select('*')
+            .order('created_at', { ascending: false });
+        if (error) {
+            const code = String(error.code || '').toUpperCase();
+            if (code === '42P01' || code === 'PGRST205') {
+                window._pendenciasSchemaMissing = true;
+                vehiclePendenciasMap = {};
+                return;
+            }
+            console.warn('[Pendências] Aviso ao buscar:', error.message);
+            return;
+        }
+        window._pendenciasSchemaMissing = false;
+        const map = {};
+        (data || []).forEach(row => {
+            const key = String(row.veiculo_id);
+            if (!map[key]) map[key] = [];
+            map[key].push(row);
+        });
+        vehiclePendenciasMap = map;
+    } catch (err) {
+        console.warn('[Pendências] Erro inesperado:', err);
+    }
+}
+
+window.toggleAlocPendenciasFilter = function () {
+    isAlocPendenciasFilterActive = !isAlocPendenciasFilterActive;
+    const btn = document.getElementById('filter-PENDENCIAS');
+    if (btn) btn.classList.toggle('active', isAlocPendenciasFilterActive);
+    renderVehicles();
+};
+
+window.toggleVehiclePendenciasFilter = function () {
+    isVehPendenciasFilterActive = !isVehPendenciasFilterActive;
+    const btn = document.getElementById('filter-veh-pendencias');
+    if (btn) btn.classList.toggle('active', isVehPendenciasFilterActive);
+    renderFullVehicles();
+};
+
+window.onPendenciaTipoChange = function (tipo) {
+    const prioGrp = document.getElementById('vpPrioridadeGroup');
+    if (prioGrp) prioGrp.style.display = tipo === 'INFORMATIVO' ? 'none' : 'block';
+    const submitBtn = document.getElementById('vpSubmitBtn');
+    if (submitBtn && !editingPendenciaId) {
+        submitBtn.textContent = tipo === 'INFORMATIVO' ? 'Adicionar Nota' : 'Adicionar Pendência';
+    }
+};
+
+function renderVpFilePreview() {
+    const el = document.getElementById('vpFilePreview');
+    if (!el) return;
+    const existingHtml = pendenciaExistingAnexos.map((a, idx) => `
+        <span class="vp-file-pill" title="Anexo salvo">
+            <i data-lucide="paperclip" style="width:11px; height:11px;"></i>
+            <span style="max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapePendHtml(a.nome || 'Anexo')}</span>
+            <button type="button" onclick="removeVpExistingAnexo(${idx})" style="background:none; border:none; color:#dc2626; font-weight:900; cursor:pointer; padding:0 2px;">&times;</button>
+        </span>
+    `).join('');
+    const draftHtml = pendenciaDraftFiles.map((f, idx) => `
+        <span class="vp-file-pill" style="background:rgba(16,185,129,0.1); border-color:rgba(16,185,129,0.35);">
+            <i data-lucide="upload" style="width:11px; height:11px; color:#059669;"></i>
+            <span style="max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapePendHtml(f.name)}</span>
+            <button type="button" onclick="removeVpDraftFile(${idx})" style="background:none; border:none; color:#dc2626; font-weight:900; cursor:pointer; padding:0 2px;">&times;</button>
+        </span>
+    `).join('');
+    el.innerHTML = existingHtml + draftHtml;
+    if (window.lucide) lucide.createIcons();
+}
+
+window.handleVpFileSelect = function (files) {
+    if (!files || files.length === 0) return;
+    Array.from(files).forEach(f => {
+        if (f && f.size <= 15 * 1024 * 1024) pendenciaDraftFiles.push(f);
+        else alert(`O arquivo "${f?.name}" excede 15 MB e foi ignorado.`);
+    });
+    const inp = document.getElementById('vpFileInput');
+    if (inp) inp.value = '';
+    renderVpFilePreview();
+};
+
+window.handleVpDrop = function (e) {
+    e.preventDefault();
+    e.currentTarget?.classList.remove('dragover');
+    if (e.dataTransfer?.files?.length) window.handleVpFileSelect(e.dataTransfer.files);
+};
+
+window.removeVpDraftFile = function (idx) {
+    pendenciaDraftFiles.splice(idx, 1);
+    renderVpFilePreview();
+};
+
+window.removeVpExistingAnexo = function (idx) {
+    pendenciaExistingAnexos.splice(idx, 1);
+    renderVpFilePreview();
+};
+
+function handleVpPasteEvent(e) {
+    const modal = document.getElementById('vehiclePendenciasModal');
+    if (!modal || !modal.classList.contains('active')) return;
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    const files = [];
+    for (const it of items) {
+        if (it.kind === 'file') {
+            const f = it.getAsFile();
+            if (f) files.push(f);
+        }
+    }
+    if (files.length > 0) window.handleVpFileSelect(files);
+}
+
+window.switchVehiclePendenciasTab = function (tab) {
+    currentPendenciasTab = tab || 'ABERTAS';
+    const setAct = (id, active) => { const el = document.getElementById(id); if (el) el.classList.toggle('active', active); };
+    setAct('vpTabAbertas', currentPendenciasTab === 'ABERTAS');
+    setAct('vpTabNotas', currentPendenciasTab === 'NOTAS');
+    setAct('vpTabConcluidas', currentPendenciasTab === 'CONCLUIDAS');
+    renderVehiclePendenciasList();
+};
+
+function renderVehiclePendenciasList() {
+    const listEl = document.getElementById('vpList');
+    if (!listEl || !currentPendenciasVehicleId) return;
+    const all = getVehiclePendenciasList(currentPendenciasVehicleId);
+    const s = summarizeVehiclePendencias(all);
+
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setTxt('vpCountAbertas', s.openCount);
+    setTxt('vpCountNotas', s.infoCount);
+    setTxt('vpCountConcluidas', s.doneCount);
+
+    let items = [];
+    if (currentPendenciasTab === 'ABERTAS') {
+        const getPrioRank = (p) => (PENDENCIA_PRIORITIES[String(p?.prioridade || 'NORMAL').toUpperCase()] || PENDENCIA_PRIORITIES.NORMAL).rank;
+        items = all.filter(p => p.status !== 'CONCLUIDA' && p.tipo !== 'INFORMATIVO')
+            .sort((a, b) => getPrioRank(a) - getPrioRank(b) || new Date(b.created_at) - new Date(a.created_at));
+    } else if (currentPendenciasTab === 'NOTAS') {
+        items = all.filter(p => p.status !== 'CONCLUIDA' && p.tipo === 'INFORMATIVO');
+    } else {
+        items = all.filter(p => p.status === 'CONCLUIDA')
+            .sort((a, b) => new Date(b.concluido_em || b.updated_at || b.created_at) - new Date(a.concluido_em || a.updated_at || a.created_at));
+    }
+
+    if (items.length === 0) {
+        const emptyMsg = currentPendenciasTab === 'ABERTAS'
+            ? 'Nenhuma pendência aberta para este veículo.'
+            : (currentPendenciasTab === 'NOTAS' ? 'Nenhuma nota informativa registrada.' : 'Nenhuma pendência concluída ainda.');
+        listEl.innerHTML = `<div style="text-align:center; padding:2.25rem 1rem; color:var(--text-muted); font-size:0.82rem; border:1px dashed var(--border-card); border-radius:12px;">${emptyMsg}</div>`;
+        return;
+    }
+
+    const canWrite = canWriteVehiclePendencia();
+    listEl.innerHTML = items.map(p => {
+        const isInfo = p.tipo === 'INFORMATIVO';
+        const isDone = p.status === 'CONCLUIDA';
+        const prioKey = String(p.prioridade || 'NORMAL').toUpperCase();
+        const prioMeta = PENDENCIA_PRIORITIES[prioKey] || PENDENCIA_PRIORITIES.NORMAL;
+        const cardCls = isDone ? 'is-done' : (isInfo ? 'is-info' : (prioKey === 'URGENTE' ? 'is-urgent' : (prioKey === 'LEVE' ? 'is-low' : '')));
+        const createdStr = p.created_at ? new Date(p.created_at).toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '';
+        const doneStr = p.concluido_em ? new Date(p.concluido_em).toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '';
+
+        const anexos = Array.isArray(p.anexos) ? p.anexos : [];
+        const anexosHtml = anexos.length > 0 ? `<div style="display:flex; flex-wrap:wrap; gap:0.35rem; margin-top:2px;">` + anexos.map(a => {
+            const isPdf = String(a.tipo || a.nome || '').toLowerCase().includes('pdf') || String(a.url || '').toLowerCase().endsWith('.pdf');
+            const safeUrl = escapePendHtml(a.url || '');
+            const safeNome = escapePendHtml(a.nome || 'Anexo');
+            return `<span class="vp-file-pill" onclick="window.openMaintLightbox('${safeUrl}', '${safeNome}', '${isPdf ? 'pdf' : 'image'}')" title="Visualizar anexo">
+                <i data-lucide="${isPdf ? 'file-text' : 'image'}" style="width:12px; height:12px; color:#0284c7;"></i>
+                <span style="max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${safeNome}</span>
+            </span>`;
+        }).join('') + `</div>` : '';
+
+        return `
+            <div class="vp-item-card ${cardCls}">
+                <div style="display:flex; flex-wrap:wrap; gap:0.35rem; align-items:center;">
+                    ${isInfo ? `<span class="vp-chip" style="background:rgba(2,132,199,0.12); color:#0284c7; border:1px solid rgba(2,132,199,0.3);">Informativo</span>` : `<span class="vp-chip" style="background:${prioMeta.bg}; color:${prioMeta.color}; border:1px solid ${prioMeta.border};">${escapePendHtml(prioMeta.label)}</span>`}
+                    ${isDone ? `<span class="vp-chip" style="background:rgba(16,185,129,0.14); color:#059669; border:1px solid rgba(16,185,129,0.34);">Concluída</span>` : ''}
+                </div>
+                <div class="vp-item-desc">${escapePendHtml(p.descricao || '')}</div>
+                ${anexosHtml}
+                <div class="vp-item-meta">
+                    <span>Criado por <strong>${escapePendHtml(p.criado_por || 'Sistema')}</strong>${createdStr ? ` em ${createdStr}` : ''}</span>
+                    ${isDone ? `<span>• Concluída por <strong>${escapePendHtml(p.concluido_por || 'Sistema')}</strong>${doneStr ? ` em ${doneStr}` : ''}</span>` : ''}
+                </div>
+                ${canWrite ? `
+                    <div class="vp-actions">
+                        ${!isInfo && !isDone ? `<button type="button" class="vp-act-btn done" onclick="toggleCompleteVehiclePendencia('${p.id}', true)"><i data-lucide="check" style="width:13px; height:13px;"></i> Concluir</button>` : ''}
+                        ${isDone ? `<button type="button" class="vp-act-btn" onclick="toggleCompleteVehiclePendencia('${p.id}', false)"><i data-lucide="rotate-ccw" style="width:13px; height:13px;"></i> Reabrir</button>` : ''}
+                        <button type="button" class="vp-act-btn" onclick="editVehiclePendencia('${p.id}')"><i data-lucide="edit-2" style="width:12px; height:12px;"></i> Editar</button>
+                        <button type="button" class="vp-act-btn del" onclick="deleteVehiclePendencia('${p.id}')"><i data-lucide="trash-2" style="width:12px; height:12px;"></i> Excluir</button>
+                    </div>
+                ` : ''}
+            </div>
+        `;
+    }).join('');
+    if (window.lucide) lucide.createIcons();
+}
+
+window.openVehiclePendenciasModal = async function (vehicleId) {
+    const v = vehicles.find(x => String(x.id) === String(vehicleId));
+    if (!v) return;
+    currentPendenciasVehicleId = v.id;
+    window.cancelEditVehiclePendencia(true);
+
+    const tag = document.getElementById('vpModalVehicleTag');
+    if (tag) tag.textContent = `${v.placa} • ${v.modelo || ''}`;
+
+    const banner = document.getElementById('vpSchemaMissingBanner');
+    if (banner) banner.style.display = window._pendenciasSchemaMissing ? 'block' : 'none';
+
+    const form = document.getElementById('vpForm');
+    if (form) form.style.display = canWriteVehiclePendencia() ? 'flex' : 'none';
+
+    const s = getVehiclePendenciasSummary(v.id);
+    currentPendenciasTab = s.openCount > 0 ? 'ABERTAS' : (s.infoCount > 0 ? 'NOTAS' : 'ABERTAS');
+    window.switchVehiclePendenciasTab(currentPendenciasTab);
+
+    const modal = document.getElementById('vehiclePendenciasModal');
+    if (modal) {
+        modal.style.display = 'flex';
+        modal.classList.add('active');
+    }
+    document.addEventListener('paste', handleVpPasteEvent);
+    if (window.lucide) lucide.createIcons();
+};
+
+window.closeVehiclePendenciasModal = function () {
+    const modal = document.getElementById('vehiclePendenciasModal');
+    if (modal) {
+        modal.style.display = 'none';
+        modal.classList.remove('active');
+    }
+    document.removeEventListener('paste', handleVpPasteEvent);
+    currentPendenciasVehicleId = null;
+    window.cancelEditVehiclePendencia(true);
+};
+
+window.cancelEditVehiclePendencia = function (silent = false) {
+    editingPendenciaId = null;
+    pendenciaDraftFiles = [];
+    pendenciaExistingAnexos = [];
+    const form = document.getElementById('vpForm');
+    if (form) form.reset();
+    const tipoEl = document.getElementById('vpTipo');
+    if (tipoEl) tipoEl.value = 'PENDENCIA';
+    const prioEl = document.getElementById('vpPrioridade');
+    if (prioEl) prioEl.value = 'NORMAL';
+    window.onPendenciaTipoChange('PENDENCIA');
+    const titleEl = document.getElementById('vpFormTitle');
+    if (titleEl) titleEl.textContent = 'Nova Pendência / Nota';
+    const cancelBtn = document.getElementById('vpCancelEditBtn');
+    if (cancelBtn) cancelBtn.style.display = 'none';
+    renderVpFilePreview();
+    if (!silent) document.getElementById('vpDescricao')?.focus();
+};
+
+window.editVehiclePendencia = function (pendId) {
+    if (!currentPendenciasVehicleId) return;
+    const p = getVehiclePendenciasList(currentPendenciasVehicleId).find(x => String(x.id) === String(pendId));
+    if (!p) return;
+    editingPendenciaId = p.id;
+    pendenciaDraftFiles = [];
+    pendenciaExistingAnexos = Array.isArray(p.anexos) ? [...p.anexos] : [];
+
+    document.getElementById('vpTipo').value = p.tipo || 'PENDENCIA';
+    document.getElementById('vpPrioridade').value = p.prioridade || 'NORMAL';
+    document.getElementById('vpDescricao').value = p.descricao || '';
+    window.onPendenciaTipoChange(p.tipo || 'PENDENCIA');
+
+    const titleEl = document.getElementById('vpFormTitle');
+    if (titleEl) titleEl.textContent = 'Editando Registro';
+    const submitBtn = document.getElementById('vpSubmitBtn');
+    if (submitBtn) submitBtn.textContent = 'Salvar Alteração';
+    const cancelBtn = document.getElementById('vpCancelEditBtn');
+    if (cancelBtn) cancelBtn.style.display = 'inline-block';
+
+    renderVpFilePreview();
+    document.getElementById('vpDescricao')?.focus();
+};
+
+window.saveVehiclePendencia = async function (e) {
+    if (e) e.preventDefault();
+    if (!client || !currentPendenciasVehicleId) return;
+    if (!canWriteVehiclePendencia()) {
+        alert('Você não tem permissão para registrar pendências.');
+        return;
+    }
+    if (window._pendenciasSchemaMissing) {
+        alert('Execute o script sql/69_veiculo_pendencias_notas.sql no SQL Editor do Supabase antes de salvar.');
+        return;
+    }
+
+    const tipo = document.getElementById('vpTipo')?.value || 'PENDENCIA';
+    const prioridade = tipo === 'INFORMATIVO' ? 'NORMAL' : (document.getElementById('vpPrioridade')?.value || 'NORMAL');
+    const descricao = (document.getElementById('vpDescricao')?.value || '').trim();
+    if (!descricao) return;
+
+    const btn = document.getElementById('vpSubmitBtn');
+    if (btn) btn.disabled = true;
+
+    try {
+        // Upload de novos anexos no bucket veiculo-historico
+        const uploadedAnexos = [];
+        for (const f of pendenciaDraftFiles) {
+            const safeName = String(f.name || 'anexo').replace(/[^a-zA-Z0-9._-]/g, '_');
+            const path = `pendencias/${currentPendenciasVehicleId}/${Date.now()}_${Math.random().toString(36).slice(2, 6)}_${safeName}`;
+            const { error: upErr } = await client.storage.from('veiculo-historico').upload(path, f, { upsert: true });
+            if (upErr) {
+                console.warn('[Pendências] Falha no upload de anexo:', upErr.message);
+                continue;
+            }
+            const { data: pubData } = client.storage.from('veiculo-historico').getPublicUrl(path);
+            uploadedAnexos.push({
+                nome: f.name,
+                tipo: f.type || '',
+                path,
+                url: pubData?.publicUrl || ''
+            });
+        }
+
+        const finalAnexos = [...pendenciaExistingAnexos, ...uploadedAnexos];
+        const userNome = getPendenciaUserName();
+        const nowIso = new Date().toISOString();
+        const key = String(currentPendenciasVehicleId);
+        if (!vehiclePendenciasMap[key]) vehiclePendenciasMap[key] = [];
+
+        if (editingPendenciaId) {
+            const { data: saved, error } = await client
+                .from('veiculo_pendencias')
+                .update({ tipo, prioridade, descricao, anexos: finalAnexos, updated_at: nowIso })
+                .eq('id', editingPendenciaId)
+                .select()
+                .single();
+            if (error) throw error;
+            const idx = vehiclePendenciasMap[key].findIndex(x => String(x.id) === String(editingPendenciaId));
+            if (idx !== -1) vehiclePendenciasMap[key][idx] = saved;
+        } else {
+            const { data: saved, error } = await client
+                .from('veiculo_pendencias')
+                .insert([{
+                    veiculo_id: currentPendenciasVehicleId,
+                    tipo,
+                    categoria: 'GERAL',
+                    prioridade,
+                    descricao,
+                    status: 'ABERTA',
+                    anexos: finalAnexos,
+                    criado_por: userNome,
+                    empresa_id: window.currentEmpresaId || null
+                }])
+                .select()
+                .single();
+            if (error) throw error;
+            vehiclePendenciasMap[key].unshift(saved);
+            currentPendenciasTab = tipo === 'INFORMATIVO' ? 'NOTAS' : 'ABERTAS';
+        }
+
+        const vehObj = vehicles.find(v => String(v.id) === key);
+        if (typeof window.registrarLog === 'function') {
+            window.registrarLog('frota', editingPendenciaId ? 'ALTERAÇÃO' : 'INCLUSÃO', `${editingPendenciaId ? 'Editou' : 'Registrou'} ${tipo === 'INFORMATIVO' ? 'nota informativa' : 'pendência'} no veículo ${vehObj?.placa || key}: ${descricao}`);
+        }
+
+        window.cancelEditVehiclePendencia(true);
+        window.switchVehiclePendenciasTab(currentPendenciasTab);
+        renderAll();
+    } catch (err) {
+        if (String(err?.message || '').includes('veiculo_pendencias_prioridade_check')) {
+            alert('Execute o script sql/70_pendencias_prioridade_leve.sql no SQL Editor do Supabase para habilitar a prioridade "Leve".');
+        } else {
+            alert('Erro ao salvar pendência/nota: ' + (err.message || err));
+        }
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+};
+
+window.toggleCompleteVehiclePendencia = async function (pendId, markDone) {
+    if (!client || !currentPendenciasVehicleId) return;
+    if (!canWriteVehiclePendencia()) return;
+    const key = String(currentPendenciasVehicleId);
+    const list = vehiclePendenciasMap[key] || [];
+    const target = list.find(x => String(x.id) === String(pendId));
+    if (!target) return;
+
+    const nowIso = new Date().toISOString();
+    const userNome = getPendenciaUserName();
+    const payload = markDone
+        ? { status: 'CONCLUIDA', concluido_por: userNome, concluido_em: nowIso, updated_at: nowIso }
+        : { status: 'ABERTA', concluido_por: null, concluido_em: null, updated_at: nowIso };
+
+    try {
+        const { data: saved, error } = await client
+            .from('veiculo_pendencias')
+            .update(payload)
+            .eq('id', pendId)
+            .select()
+            .single();
+        if (error) throw error;
+        const idx = list.findIndex(x => String(x.id) === String(pendId));
+        if (idx !== -1) list[idx] = saved;
+
+        const vehObj = vehicles.find(v => String(v.id) === key);
+        if (typeof window.registrarLog === 'function') {
+            window.registrarLog('frota', 'ALTERAÇÃO', `${markDone ? 'Concluiu' : 'Reabriu'} pendência no veículo ${vehObj?.placa || key}: ${target.descricao}`);
+        }
+
+        renderVehiclePendenciasList();
+        renderAll();
+    } catch (err) {
+        alert('Erro ao atualizar status da pendência: ' + (err.message || err));
+    }
+};
+
+window.deleteVehiclePendencia = async function (pendId) {
+    if (!client || !currentPendenciasVehicleId) return;
+    if (!canWriteVehiclePendencia()) return;
+    if (!confirm('Excluir este registro permanentemente?')) return;
+
+    const key = String(currentPendenciasVehicleId);
+    const list = vehiclePendenciasMap[key] || [];
+    const target = list.find(x => String(x.id) === String(pendId));
+    try {
+        const paths = (target?.anexos || []).map(a => a.path).filter(Boolean);
+        if (paths.length > 0) {
+            try { await client.storage.from('veiculo-historico').remove(paths); } catch (_) {}
+        }
+        const { error } = await client.from('veiculo_pendencias').delete().eq('id', pendId);
+        if (error) throw error;
+        vehiclePendenciasMap[key] = list.filter(x => String(x.id) !== String(pendId));
+        if (editingPendenciaId === pendId) window.cancelEditVehiclePendencia(true);
+        renderVehiclePendenciasList();
+        renderAll();
+    } catch (err) {
+        alert('Erro ao excluir registro: ' + (err.message || err));
+    }
+};
+
 // --- Seleção de Veículos para Exportação (PDF / Excel) ---
 let selectedVehicleIds = new Set();
 window.selectedVehicleIds = selectedVehicleIds;
@@ -1159,10 +1709,13 @@ function openVehicleDetail(id) {
             <span style="display: flex; align-items: center; gap: 0.4rem;">
                 <i data-lucide="shield-check" style="width: 17px; height: 17px; color: var(--primary);"></i> Seguro
             </span>
-            <button type="button" class="btn btn-secondary" onclick="openVehicleInsuranceModal('${v.id}')" 
-                style="height: 30px; padding: 0 0.85rem; font-size: 0.76rem; font-weight: 700; color: #15803d; border-color: rgba(45,158,107,0.3); background: rgba(45,158,107,0.1); display: inline-flex; align-items: center; gap: 0.35rem;">
-                <i data-lucide="copy" style="width: 13px; height: 13px;"></i> Copiar Dados do Seguro (WhatsApp)
-            </button>
+            <div style="display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
+                ${renderVehiclePendenciasMobileBtn(v.id)}
+                <button type="button" class="btn btn-secondary" onclick="openVehicleInsuranceModal('${v.id}')" 
+                    style="height: 30px; padding: 0 0.85rem; font-size: 0.76rem; font-weight: 700; color: #15803d; border-color: rgba(45,158,107,0.3); background: rgba(45,158,107,0.1); display: inline-flex; align-items: center; gap: 0.35rem;">
+                    <i data-lucide="copy" style="width: 13px; height: 13px;"></i> Copiar Dados do Seguro (WhatsApp)
+                </button>
+            </div>
         </div>
         <div class="detail-item full-width"><strong>Condutor Principal (Seguro)</strong>${v.motoristas?.nome_completo ? `<span style="color:#059669; font-weight:700;">${v.motoristas.nome_completo}</span>` : '-'}</div>
         <div class="detail-item"><strong>Tipo de Seguro</strong>${renderTipoSeguroBadge(v.tipo_seguro)}</div>
@@ -1972,6 +2525,11 @@ function renderVehicles() {
 
     const searchWords = searchTerm.split(/\s+/).filter(w => w);
     const filtered = activeVehicles.filter(v => {
+        // Filtro de Pendências Abertas (Alocações)
+        if (isAlocPendenciasFilterActive && getVehiclePendenciasSummary(v.id).openCount === 0) {
+            return false;
+        }
+
         // Filtro por Status rápido (Botões - Seleção Múltipla)
         if (currentStatusFilters.length > 0) {
             let currentStatus = (v.status_alocacao || 'DISPONIVEL').toUpperCase();
@@ -2216,6 +2774,7 @@ function renderVehicles() {
                 case 'actions':
                     return `<td class="col-actions" style="text-align: center;">
                         <div class="table-actions" style="justify-content: center;">
+                            ${renderVehiclePendenciasDesktopBtn(v.id)}
                             <button class="btn-edit" onclick="event.stopPropagation(); openVehicleInsuranceModal('${v.id}')" title="Dados do Seguro (Copiar para WhatsApp)" style="color: #10b981; border-color: rgba(16, 185, 129, 0.3); background: rgba(16, 185, 129, 0.08);">
                                 <i data-lucide="shield-check" style="width: 16px;"></i>
                             </button>
@@ -2367,7 +2926,8 @@ function renderVehicles() {
                                 `}
                                 ${prazoTagMob}
                             </div>
-                            <div style="display: flex; align-items: center; gap: 0.45rem;">
+                            <div style="display: flex; align-items: center; gap: 0.4rem;">
+                                ${renderVehiclePendenciasMobileBtn(v.id)}
                                 <button type="button" onclick="event.stopPropagation(); openVehicleInsuranceModal('${v.id}')"
                                     title="Dados do Seguro (Copiar para WhatsApp)"
                                     style="display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 0.65rem; border-radius: 999px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #059669; font-size: 0.72rem; font-weight: 800; cursor: pointer;">
@@ -2618,6 +3178,10 @@ function updateStatusCounts() {
     for (const [key, value] of Object.entries(counts)) {
         const el = document.getElementById(`count-status-${key}`);
         if (el) el.innerText = value;
+    }
+    const pendCountEl = document.getElementById('count-status-PENDENCIAS');
+    if (pendCountEl) {
+        pendCountEl.innerText = activeVehicles.filter(v => getVehiclePendenciasSummary(v.id).openCount > 0).length;
     }
 }
 
@@ -4735,6 +5299,11 @@ function renderFullVehicles() {
 
     const searchWords = searchTerm.split(/\s+/).filter(w => w);
     const filtered = vehicles.filter(v => {
+        // Se filtro exclusivo de pendências estiver ativo:
+        if (isVehPendenciasFilterActive && getVehiclePendenciasSummary(v.id).openCount === 0) {
+            return false;
+        }
+
         // Se filtro exclusivo de alertas estiver ativo:
         if (isVehicleAlertsFilterActive) {
             const alertInfo = getVehicleAlertInfo(v);
@@ -4818,6 +5387,7 @@ function renderFullVehicles() {
         </button>`;
 
         return `<div class="table-actions">
+            ${renderVehiclePendenciasDesktopBtn(v.id)}
             ${insuranceBtn}
             ${driveBtn}
             ${canvasBtn}
@@ -4959,13 +5529,12 @@ function renderFullVehicles() {
                                     ${v.ano_fabricacao || v.ano_modelo ? `${v.ano_fabricacao || ''}/${v.ano_modelo || ''} • ` : ''}${v.tipo_combustivel || 'Flex'} • Chassi: ${(v.chassi || '---').slice(-6)}
                                 </span>
                             </div>
-                            ${(driveUrl || canvasUrl) ? `
-                                <div class="mob-driver-row" style="margin-top: 4px; gap: 8px;">
-                                    <button type="button" onclick="event.stopPropagation(); openVehicleInsuranceModal('${v.id}')" style="background:none; border:none; padding:0; display:inline-flex; align-items:center; gap:3px; font-size:0.68rem; color:#10b981; font-weight:700; cursor:pointer;"><i data-lucide="shield-check" style="width:11px; height:11px;"></i> Seguro</button>
-                                    ${driveUrl ? `<a href="${driveUrl}" target="_blank" onclick="event.stopPropagation();" style="display:inline-flex; align-items:center; gap:3px; font-size:0.68rem; color:#3b82f6; text-decoration:none;"><i data-lucide="folder" style="width:11px; height:11px;"></i> Drive</a>` : ''}
-                                    ${canvasUrl ? `<a href="${canvasUrl}" target="_blank" onclick="event.stopPropagation();" style="display:inline-flex; align-items:center; gap:3px; font-size:0.68rem; color:#f59e0b; text-decoration:none;"><i data-lucide="file-warning" style="width:11px; height:11px;"></i> Avarias</a>` : ''}
-                                </div>
-                            ` : ''}
+                            <div class="mob-driver-row" style="margin-top: 6px; gap: 6px; flex-wrap: wrap; align-items: center;">
+                                ${renderVehiclePendenciasMobileBtn(v.id)}
+                                <button type="button" onclick="event.stopPropagation(); openVehicleInsuranceModal('${v.id}')" style="display:inline-flex; align-items:center; gap:3px; height:28px; padding:0 0.6rem; border-radius:999px; background:#ecfdf5; border:1px solid #a7f3d0; font-size:0.7rem; color:#059669; font-weight:800; cursor:pointer;"><i data-lucide="shield-check" style="width:12px; height:12px;"></i> Seguro</button>
+                                ${driveUrl ? `<a href="${driveUrl}" target="_blank" onclick="event.stopPropagation();" style="display:inline-flex; align-items:center; gap:3px; font-size:0.68rem; color:#3b82f6; text-decoration:none; font-weight:700;"><i data-lucide="folder" style="width:11px; height:11px;"></i> Drive</a>` : ''}
+                                ${canvasUrl ? `<a href="${canvasUrl}" target="_blank" onclick="event.stopPropagation();" style="display:inline-flex; align-items:center; gap:3px; font-size:0.68rem; color:#f59e0b; text-decoration:none; font-weight:700;"><i data-lucide="file-warning" style="width:11px; height:11px;"></i> Avarias</a>` : ''}
+                            </div>
                         </div>
                         <div class="mob-card-chevron">
                             <i data-lucide="chevron-right" style="width: 16px; height: 16px; color: var(--text-muted);"></i>
@@ -4977,6 +5546,16 @@ function renderFullVehicles() {
     }
 
     if (window.lucide) lucide.createIcons();
+    const vehPendCountEl = document.getElementById('count-veh-pendencias');
+    if (vehPendCountEl) {
+        vehPendCountEl.innerText = vehicles.filter(v => {
+            if (typeof currentVehicleStatusFilter !== 'undefined') {
+                if (currentVehicleStatusFilter === 'ATIVO' && v.status === 'INATIVO') return false;
+                if (currentVehicleStatusFilter === 'INATIVO' && v.status !== 'INATIVO') return false;
+            }
+            return getVehiclePendenciasSummary(v.id).openCount > 0;
+        }).length;
+    }
     updateVehicleSelectionUI();
 }
 
@@ -5332,6 +5911,7 @@ async function fetchVehicles() {
             console.error('Falha na injeção de KM:', kmErr);
         }
 
+        await fetchVehiclePendencias();
         renderAll();
     } catch (err) {
         console.error('Erro ao buscar veículos:', err);
@@ -5423,6 +6003,11 @@ function getFilteredVehicles() {
     const searchWords = searchTerm.split(/\s+/).filter(w => w);
 
     let filtered = vehicles.filter(v => {
+        // Se filtro exclusivo de pendências estiver ativo:
+        if (isVehPendenciasFilterActive && getVehiclePendenciasSummary(v.id).openCount === 0) {
+            return false;
+        }
+
         // Se filtro exclusivo de alertas estiver ativo:
         if (isVehicleAlertsFilterActive) {
             const alertInfo = getVehicleAlertInfo(v);
@@ -6792,6 +7377,7 @@ window.addEventListener('keydown', (e) => {
         const modalsToClose = [
             { el: document.getElementById('maintDiscardConfirmModal'), closeFn: () => typeof closeMaintDiscardConfirmModal === 'function' && closeMaintDiscardConfirmModal() },
             { el: document.getElementById('maintImageLightbox'), closeFn: () => typeof closeMaintLightbox === 'function' && closeMaintLightbox() },
+            { el: document.getElementById('vehiclePendenciasModal'), closeFn: () => typeof closeVehiclePendenciasModal === 'function' && closeVehiclePendenciasModal() },
             { el: document.getElementById('editMaintLogModal'), closeFn: () => typeof closeEditMaintLogModal === 'function' && closeEditMaintLogModal() },
             { el: document.getElementById('addModal'), closeFn: closeAddModal },
             { el: document.getElementById('driverModal'), closeFn: closeDriverModal },
